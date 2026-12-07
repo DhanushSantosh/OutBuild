@@ -145,7 +145,7 @@ func runOpenCode(ctx context.Context, config Config, invocation model.Invocation
 	arguments := openCodeAdapter{}.Arguments(config)
 	command := exec.Command(config.Executable, arguments...)
 	command.Dir = config.WorkDir
-	command.Env = append(os.Environ(), opencodePermissionEnv(config.PermissionMode))
+	command.Env = append(config.childEnvironment(), opencodePermissionEnv(config.PermissionMode))
 	command.Stdin = strings.NewReader(claudeUserPrompt(invocation))
 	stdout := &boundedBuffer{limit: maxAgentOutputBytes}
 	stderr := &boundedBuffer{limit: maxAgentOutputBytes}

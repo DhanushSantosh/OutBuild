@@ -52,6 +52,8 @@ type Service struct {
 	// internal/worker's standalone worker-loop Service instances, is
 	// completely unaffected).
 	AmbiguousActor bool
+	// CheckSigner authorizes the caller context before any signing key is loaded.
+	CheckSigner func(actor string, registering model.PrincipalType) error
 }
 
 func New(root string) *Service {
@@ -513,23 +515,26 @@ func (s *Service) Execute(actor, typ, id string, payload any) (model.Event, erro
 // back to the existing PassphrasePrompt behavior unchanged, so every
 // existing caller (CLI, MCP) is unaffected.
 func (s *Service) ExecuteWithPassphrase(actor, typ, id string, payload any, passphrase string) (model.Event, error) {
+	return s.execute(actor, typ, id, payload, passphrase, 0)
+}
+
+func (s *Service) authorizeSigner(actor, typ string) error {
 	if s.AmbiguousActor {
-		return model.Event{}, fmt.Errorf(
-			"refusing to sign %s as %q: this actor was resolved from the shared, machine-wide"+
-				" active-profile default, and this project has more than one locally-registered"+
-				" identity to choose between -- pass --actor explicitly, or set AGENT_COMMS_ACTOR"+
-				" (both required for any invocation with no recognized provider session, e.g. an"+
-				" opencode-based agent or a background script); run `agent-comms profile current`"+
-				" to see exactly how this was resolved", typ, actor,
-		)
+		return fmt.Errorf("refusing to sign %s as %q: the machine-wide active profile is ambiguous because this project has more than one locally-registered identity; select an identity with --actor or AGENT_COMMS_ACTOR, or inspect `agent-comms profile current`", typ, actor)
+	}
+	if s.CheckSigner != nil {
+		return s.CheckSigner(actor, "")
+	}
+	return nil
+}
+
+func (s *Service) execute(actor, typ, id string, payload any, passphrase string, expectedSequence uint64) (model.Event, error) {
+	if err := s.authorizeSigner(actor, typ); err != nil {
+		return model.Event{}, err
 	}
 	if s.remoteErr != nil {
 		return model.Event{}, s.remoteErr
 	}
-	return s.executeRemote(actor, typ, id, payload, passphrase)
-}
-
-func (s *Service) executeRemote(actor, typ, id string, payload any, passphrase string) (model.Event, error) {
 	cfg, err := s.Store.Config()
 	if err != nil {
 		return model.Event{}, err
@@ -542,7 +547,7 @@ func (s *Service) executeRemote(actor, typ, id string, payload any, passphrase s
 	if err != nil {
 		return model.Event{}, err
 	}
-	return s.executeRemoteWithCredential(cfg, actor, typ, id, payload, credential)
+	return s.executeRemoteWithCredential(cfg, actor, typ, id, payload, credential, expectedSequence)
 }
 
 // elevateCredentialIfNeeded swaps in actor's elevated credential when
@@ -623,6 +628,7 @@ func (s *Service) executeRemoteWithCredential(
 	actor, typ, id string,
 	payload any,
 	credential identity.Credential,
+	expectedSequence uint64,
 ) (model.Event, error) {
 	raw, err := model.EncodePayload(typ, payload)
 	if err != nil {
@@ -631,6 +637,7 @@ func (s *Service) executeRemoteWithCredential(
 	command := controlplane.Command{
 		ProjectID: cfg.ProjectID, Actor: actor, Type: typ, EntityID: id,
 		Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC(),
+		ExpectedSequence: expectedSequence,
 	}
 	if typ == "agent.register" {
 		command.PublicKey = credential.PublicKey
@@ -663,6 +670,11 @@ func (s *Service) executeRemoteWithCredential(
 // Register generates the principal credential and records the registration
 // through the configured authoritative daemon.
 func (s *Service) Register(actor, display string, pt model.PrincipalType) (model.Event, error) {
+	if s.CheckSigner != nil {
+		if err := s.CheckSigner(actor, pt); err != nil {
+			return model.Event{}, err
+		}
+	}
 	cfg, e := s.Store.Config()
 	if e != nil {
 		return model.Event{}, e
@@ -680,7 +692,7 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 	if _, exists := st.Agents[actor]; exists {
 		return model.Event{}, errors.New("principal already exists")
 	}
-	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.register", actor, payload, cred)
+	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.register", actor, payload, cred, 0)
 	if e != nil {
 		return model.Event{}, e
 	}
@@ -747,6 +759,9 @@ func (s *Service) CanSponsorRegistration(actor string) (bool, error) {
 		(principal.Role == model.RoleOrchestrator || principal.PrincipalType == model.PrincipalHuman), nil
 }
 func (s *Service) RotateKey(actor string) (model.Event, error) {
+	if err := s.authorizeSigner(actor, "agent.rotate-key"); err != nil {
+		return model.Event{}, err
+	}
 	cfg, e := s.Store.Config()
 	if e != nil {
 		return model.Event{}, e
@@ -801,6 +816,9 @@ func (s *Service) RotateKey(actor string) (model.Event, error) {
 // event lands. The elevated credential is then stored locally under
 // identity.ElevatedActor(actor), distinct from the primary one.
 func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
+	if err := s.authorizeSigner(actor, "agent.elevate-key"); err != nil {
+		return model.Event{}, err
+	}
 	cfg, e := s.Store.Config()
 	if e != nil {
 		return model.Event{}, e
@@ -814,7 +832,7 @@ func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 		return model.Event{}, e
 	}
 	payload := model.AgentElevatedKeyRegistered{PublicKey: elevated.PublicKey}
-	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.elevate-key", actor, payload, primary)
+	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.elevate-key", actor, payload, primary, 0)
 	if e != nil {
 		return model.Event{}, e
 	}
@@ -868,6 +886,9 @@ type DeleteProjectResult struct {
 // local file removal, because the daemon (personal mode especially) may
 // still hold the runtime directory's files open.
 func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) (DeleteProjectResult, error) {
+	if err := s.authorizeSigner(actor, "project.delete"); err != nil {
+		return DeleteProjectResult{}, err
+	}
 	cfg, err := s.Store.Config()
 	if err != nil {
 		return DeleteProjectResult{}, err
@@ -1013,6 +1034,9 @@ func removeRuntimeDirectoryWithRetry(path string) error {
 }
 
 func (s *Service) AddArtifact(actor, path string) (model.Event, error) {
+	if err := s.authorizeSigner(actor, "artifact.add"); err != nil {
+		return model.Event{}, err
+	}
 	cfg, e := s.Store.Config()
 	if e != nil {
 		return model.Event{}, e

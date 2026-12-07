@@ -73,7 +73,9 @@ func (a *openCodeLiveAdapter) Execute(ctx context.Context, config Config, invoca
 	if a.server == nil {
 		start := a.start
 		if start == nil {
-			start = startOpenCodeOwnedServer
+			start = func(ctx context.Context, workDir string) (*ownedLiveServer, error) {
+				return startOpenCodeOwnedServer(ctx, workDir, config.childEnvironment()...)
+			}
 		}
 		server, err := start(ctx, a.workDir)
 		if err != nil {

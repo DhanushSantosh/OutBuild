@@ -1129,6 +1129,12 @@ func TestWriteRefusesAmbiguousLegacyActorAcrossMultipleProfiles(t *testing.T) {
 		t.Fatalf("refusal did not explain itself as ambiguous-actor related; stdout=%s stderr=%s", out.String(), errBuf.String())
 	}
 
+	out.Reset()
+	errBuf.Reset()
+	if err := Run([]string{"agent", "rotate-key", "--project", d, "--json"}, &out, &errBuf); err == nil || !strings.Contains(err.Error(), "more than one locally-registered identity") {
+		t.Fatalf("expected the ambiguous key rotation to be refused, got %v: %s", err, out.String())
+	}
+
 	// The same write, made explicit, must succeed -- the guard blocks
 	// ambiguity, not the write itself.
 	out.Reset()

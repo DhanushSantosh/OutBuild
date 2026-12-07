@@ -99,6 +99,9 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 		// wrapper's own environment with the identity actually resolved
 		// for this invocation.
 		env = append(env, "AGENT_COMMS_ACTOR="+opts.Actor)
+		if opts.ProjectID != "" {
+			env = append(env, "AGENT_COMMS_AGENT_ID="+opts.Actor, "AGENT_COMMS_PROJECT_ID="+opts.ProjectID)
+		}
 	}
 	attr := &syscall.ProcAttr{
 		Env: env,

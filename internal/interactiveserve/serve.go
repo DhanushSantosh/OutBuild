@@ -81,6 +81,9 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 		// hand in the shell) with the identity actually resolved for this
 		// invocation -- the explicit, resolved value should win.
 		cmd.Env = append(cmd.Env, "AGENT_COMMS_ACTOR="+opts.Actor)
+		if opts.ProjectID != "" {
+			cmd.Env = append(cmd.Env, "AGENT_COMMS_AGENT_ID="+opts.Actor, "AGENT_COMMS_PROJECT_ID="+opts.ProjectID)
+		}
 	}
 	w, h, sizeErr := term.GetSize(fd)
 	if sizeErr != nil {

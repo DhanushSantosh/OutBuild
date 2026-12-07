@@ -695,6 +695,17 @@ func (c *cli) statusCmd() *cobra.Command {
 // alarm identical to one nobody has picked up in a long time.
 var attentionPendingConsumerGrace = 30 * time.Second
 
+type attentionAction struct {
+	Subject      string    `json:"subject"`
+	From         string    `json:"from"`
+	Status       string    `json:"status"`
+	CreatedAt    time.Time `json:"created_at,omitzero"`
+	AgeSeconds   int64     `json:"age_seconds"`
+	LastActivity time.Time `json:"last_activity,omitzero"`
+	TaskID       string    `json:"task_id,omitempty"`
+	ExternalRef  string    `json:"external_ref,omitempty"`
+}
+
 func (c *cli) attentionCmd() *cobra.Command {
 	return &cobra.Command{Use: "attention", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		state, err := c.svc.State()
@@ -741,26 +752,50 @@ func (c *cli) attentionCmd() *cobra.Command {
 				degradedRuntimes[id] = runtime
 			}
 		}
+		openActions := make(map[string]attentionAction)
+		for id, message := range state.Messages {
+			if message.Kind != "ACTION" {
+				continue
+			}
+			for _, recipient := range message.Recipients {
+				if recipient.Principal != c.actor || (recipient.Status != "PENDING" && recipient.Status != "ACCEPTED") {
+					continue
+				}
+				action := attentionAction{
+					Subject: message.Subject, From: message.From, Status: recipient.Status,
+					TaskID: message.TaskID, ExternalRef: state.Tasks[message.TaskID].ExternalRef,
+					CreatedAt: message.CreatedAt, LastActivity: message.CreatedAt,
+				}
+				if !message.CreatedAt.IsZero() {
+					action.AgeSeconds = int64(max(0, now.Sub(message.CreatedAt)) / time.Second)
+				}
+				if recipient.At != nil {
+					action.LastActivity = *recipient.At
+				}
+				openActions[id] = action
+				break
+			}
+		}
 		result := map[string]any{
 			"blocked_tasks": blockedTasks, "pending_approvals": pendingApprovals,
 			"waiting_invocations": waitingInvocations, "pending_consumer_invocations": pendingConsumerInvocations,
-			"failed_deliveries": failedDeliveries, "degraded_runtimes": degradedRuntimes,
+			"failed_deliveries": failedDeliveries, "degraded_runtimes": degradedRuntimes, "open_actions": openActions,
 		}
 		total := len(blockedTasks) + len(pendingApprovals) + len(waitingInvocations) + len(pendingConsumerInvocations) +
-			len(failedDeliveries) + len(degradedRuntimes)
+			len(failedDeliveries) + len(degradedRuntimes) + len(openActions)
 		status := cliui.StatusSuccess
 		if total > 0 {
 			status = cliui.StatusWarning
 		}
+		fields := []cliui.Field{
+			{Label: "Open ACTIONs", Value: fmt.Sprint(len(openActions))},
+			{Label: "Blocked tasks", Value: fmt.Sprint(len(blockedTasks))}, {Label: "Pending approvals", Value: fmt.Sprint(len(pendingApprovals))},
+			{Label: "Waiting invocations", Value: fmt.Sprint(len(waitingInvocations))}, {Label: "Awaiting a consumer", Value: fmt.Sprint(len(pendingConsumerInvocations))},
+			{Label: "Failed deliveries", Value: fmt.Sprint(len(failedDeliveries))}, {Label: "Degraded runtimes", Value: fmt.Sprint(len(degradedRuntimes))},
+		}
 		return c.emitDocument("attention", result, cliui.Document{
-			Title: "Attention queue", Status: status,
-			Fields: []cliui.Field{
-				{Label: "Blocked tasks", Value: fmt.Sprint(len(blockedTasks))}, {Label: "Pending approvals", Value: fmt.Sprint(len(pendingApprovals))},
-				{Label: "Waiting invocations", Value: fmt.Sprint(len(waitingInvocations))}, {Label: "Awaiting a consumer", Value: fmt.Sprint(len(pendingConsumerInvocations))},
-				{Label: "Failed deliveries", Value: fmt.Sprint(len(failedDeliveries))},
-				{Label: "Degraded runtimes", Value: fmt.Sprint(len(degradedRuntimes))},
-			},
-			Hint: "Use --details to inspect every item requiring intervention.",
+			Title: "Attention queue", Status: status, Fields: fields,
+			Hint: "Use --details or --json to inspect items requiring intervention.",
 		})
 	}}
 }

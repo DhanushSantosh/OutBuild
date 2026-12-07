@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/DhanushSantosh/AgentComms/internal/acpclient"
 	"github.com/DhanushSantosh/AgentComms/internal/model"
@@ -70,7 +69,7 @@ func (codexACPAdapter) Execute(ctx context.Context, config Config, invocation mo
 	session, err := acpclient.Dial(ctx, acpclient.Config{
 		Command:        "npx",
 		Args:           []string{"-y", "@agentclientprotocol/codex-acp"},
-		Env:            append(os.Environ(), "INITIAL_AGENT_MODE="+agentMode),
+		Env:            append(config.childEnvironment(), "INITIAL_AGENT_MODE="+agentMode),
 		Dir:            config.WorkDir,
 		Cwd:            config.WorkDir,
 		AllowEdits:     func() bool { return allowEdits },

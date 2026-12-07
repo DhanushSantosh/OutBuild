@@ -163,7 +163,15 @@ func (c *cli) documentCmd() *cobra.Command {
 		if body == "" {
 			return errors.New("body is required (use --body or --body-file)")
 		}
-		v, e := c.svc.Execute(c.actor, "document.update", id, model.DocumentPayload{Title: title, Body: body, Tags: tags})
+		payload := model.DocumentPayload{Title: title, Body: body, Tags: tags}
+		var v model.Event
+		var e error
+		if cmd.Flags().Changed("base-version") {
+			baseVersion, _ := cmd.Flags().GetInt("base-version")
+			v, e = c.svc.UpdateDocument(c.actor, id, baseVersion, payload)
+		} else {
+			v, e = c.svc.Execute(c.actor, "document.update", id, payload)
+		}
 		if e != nil {
 			return e
 		}
@@ -171,6 +179,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	}}
 	update.Flags().String("id", "", "document ID")
 	_ = update.MarkFlagRequired("id")
+	update.Flags().Int("base-version", 0, "require this exact current document version")
 	update.Flags().StringVar(&title, "title", "", "title")
 	update.Flags().StringVar(&body, "body", "", "body")
 	update.Flags().StringVar(&bodyFile, "body-file", "", "read body from file (bypasses CLI arg limits)")

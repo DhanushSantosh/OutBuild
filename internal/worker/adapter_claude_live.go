@@ -39,6 +39,7 @@ func (claudeLiveAdapter) Execute(ctx context.Context, config Config, invocation 
 		return "", err
 	}
 	if err := client.Register(ctx, config.RuntimeID, claudeserve.ProcessConfig{
+		ProjectID: config.ProjectID, Actor: config.Actor,
 		Executable: claudeExecutable, WorkDir: config.WorkDir,
 		PermissionMode: config.PermissionMode, SystemPrompt: claudeSystemPrompt(config.Actor),
 		AgentCommsPath: config.AgentCommsPath, Model: config.Model,

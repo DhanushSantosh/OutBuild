@@ -61,6 +61,7 @@ func (codexLiveAdapter) Execute(ctx context.Context, config Config, invocation m
 		threadID = loadCodexLiveThreadID(config.WorkDir, config.RuntimeID)
 	}
 	boundThreadID, err := client.Register(ctx, config.RuntimeID, codexserve.ProcessConfig{
+		ProjectID: config.ProjectID, Actor: config.Actor,
 		Executable: codexExecutable, WorkDir: config.WorkDir,
 		Sandbox: config.Sandbox, AddDirs: config.CodexAddDirs,
 		IgnoreUserConfig: config.CodexIgnoreUserConfig, Model: config.Model,

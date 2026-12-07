@@ -50,7 +50,7 @@ func runCLIAdapter(ctx context.Context, config Config, adapter cliAdapter, invoc
 	arguments := adapter.Arguments(config)
 	command := exec.Command(config.Executable, arguments...)
 	command.Dir = config.WorkDir
-	command.Env = os.Environ()
+	command.Env = config.childEnvironment()
 	command.Stdin = strings.NewReader(prompt)
 	stdout := &boundedBuffer{limit: maxAgentOutputBytes}
 	stderr := &boundedBuffer{limit: maxAgentOutputBytes}

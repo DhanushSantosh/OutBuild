@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+
+	"github.com/DhanushSantosh/AgentComms/internal/identity"
 )
 
 const (
@@ -23,6 +25,8 @@ var ErrUserConfigIsolationUnsupported = errors.New("codex-live cannot isolate us
 
 // ProcessConfig describes one persistent Codex app-server process.
 type ProcessConfig struct {
+	ProjectID        string   `json:"project_id,omitempty"`
+	Actor            string   `json:"actor,omitempty"`
 	Executable       string   `json:"executable"`
 	WorkDir          string   `json:"work_dir"`
 	Sandbox          string   `json:"sandbox"`
@@ -116,7 +120,7 @@ func (p *Process) start(ctx context.Context) (startErr error) {
 	arguments := []string{"app-server"}
 	command := exec.CommandContext(context.WithoutCancel(ctx), p.config.Executable, arguments...)
 	command.Dir = p.config.WorkDir
-	command.Env = os.Environ()
+	command.Env = identity.RuntimeEnvironment(os.Environ(), p.config.ProjectID, p.config.Actor)
 	stdin, err := command.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("codexserve: open stdin: %w", err)

@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/AgentComms/internal/identity"
 	"github.com/DhanushSantosh/AgentComms/internal/model"
 	"github.com/DhanushSantosh/AgentComms/internal/service"
 	"github.com/google/uuid"
@@ -47,6 +48,7 @@ type invocationAction struct {
 type Config struct {
 	Service               *service.Service
 	Actor                 string
+	ProjectID             string
 	RuntimeID             string
 	SessionID             string
 	Adapter               string
@@ -63,6 +65,10 @@ type Config struct {
 	AgentCommsPath        string
 	Once                  bool
 	Status                func(string)
+}
+
+func (c Config) childEnvironment() []string {
+	return identity.RuntimeEnvironment(os.Environ(), c.ProjectID, c.Actor)
 }
 
 type Worker struct {

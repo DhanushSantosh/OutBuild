@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/DhanushSantosh/AgentComms/internal/acpclient"
 	"github.com/DhanushSantosh/AgentComms/internal/model"
@@ -57,7 +56,7 @@ func (openCodeACPAdapter) Execute(ctx context.Context, config Config, invocation
 	session, err := acpclient.Dial(ctx, acpclient.Config{
 		Command:        "opencode",
 		Args:           []string{"acp", "--cwd", config.WorkDir, "--pure"},
-		Env:            append(os.Environ(), openCodeACPPermissionEnv),
+		Env:            append(config.childEnvironment(), openCodeACPPermissionEnv),
 		Dir:            config.WorkDir,
 		Cwd:            config.WorkDir,
 		AllowEdits:     func() bool { return config.PermissionMode == "acceptEdits" },

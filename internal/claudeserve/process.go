@@ -15,6 +15,8 @@ import (
 	"sync"
 
 	"github.com/DhanushSantosh/AgentComms/internal/claudepath"
+
+	"github.com/DhanushSantosh/AgentComms/internal/identity"
 )
 
 const (
@@ -24,6 +26,8 @@ const (
 
 // ProcessConfig describes one persistent Claude Code stream-json process.
 type ProcessConfig struct {
+	ProjectID      string  `json:"project_id,omitempty"`
+	Actor          string  `json:"actor,omitempty"`
 	Executable     string  `json:"executable"`
 	WorkDir        string  `json:"work_dir"`
 	PermissionMode string  `json:"permission_mode"`
@@ -114,7 +118,7 @@ func (p *Process) start(ctx context.Context) error {
 
 	command := exec.CommandContext(context.WithoutCancel(ctx), p.config.Executable, arguments...)
 	command.Dir = p.config.WorkDir
-	command.Env = os.Environ()
+	command.Env = identity.RuntimeEnvironment(os.Environ(), p.config.ProjectID, p.config.Actor)
 	stdin, err := command.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("claudeserve: open stdin: %w", err)

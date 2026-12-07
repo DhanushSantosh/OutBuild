@@ -200,8 +200,12 @@ func (c *cli) runtimeCmd() *cobra.Command {
 					return fmt.Errorf("resolve Agent Comms executable: %w", pathErr)
 				}
 			}
+			cfg, err := c.svc.Store.Config()
+			if err != nil {
+				return err
+			}
 			instance, err := runtimeworker.New(runtimeworker.Config{
-				Service: c.svc, Actor: c.actor, RuntimeID: runtimeID, SessionID: workerSessionID,
+				Service: c.svc, Actor: c.actor, ProjectID: cfg.ProjectID, RuntimeID: runtimeID, SessionID: workerSessionID,
 				Adapter: workerAdapter, Executable: executable, WorkDir: c.svc.Store.Root,
 				Model: workerModel, PermissionMode: permissionMode, Sandbox: sandbox,
 				CodexAddDirs: codexAddDirs, CodexIgnoreUserConfig: codexIgnoreUserConfig,
@@ -531,8 +535,12 @@ func (c *cli) runInteractiveServe(ctx context.Context, runtimeID string, command
 			runErr = fmt.Errorf("mark interactive runtime offline: %w", offlineErr)
 		}
 	}()
+	cfg, err := c.svc.Store.Config()
+	if err != nil {
+		return err
+	}
 	code, err := interactiveserve.Serve(serveCtx, interactiveserve.ServeOptions{
-		ProjectRoot: c.svc.Store.Root, RuntimeID: runtimeID, Command: command, Actor: c.actor,
+		ProjectRoot: c.svc.Store.Root, ProjectID: cfg.ProjectID, RuntimeID: runtimeID, Command: command, Actor: c.actor,
 		OnStarted: func(pid int) {
 			if len(command) == 0 {
 				return

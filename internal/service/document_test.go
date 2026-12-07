@@ -1,7 +1,10 @@
 package service_test
 
 import (
+	"errors"
 	"testing"
+
+	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
 
 	"github.com/DhanushSantosh/AgentComms/internal/model"
 )
@@ -37,5 +40,31 @@ func TestDocumentLifecycleAndValidation(t *testing.T) {
 				t.Fatal("invalid document transition succeeded")
 			}
 		})
+	}
+}
+
+func TestUpdateDocumentUsesExistingEventAndRejectsStaleVersion(t *testing.T) {
+	s := setup(t)
+	first := model.DocumentPayload{Title: "Guide", Body: "First version"}
+	second := model.DocumentPayload{Title: "Guide", Body: "Second version"}
+	must(t, s, "owner", "document.create", "guide", first)
+	event, err := s.UpdateDocument("owner", "guide", 1, second)
+	if err != nil || event.Type != "document.update" {
+		t.Fatalf("expected a legacy-compatible update, got %s, %v", event.Type, err)
+	}
+	_, err = s.UpdateDocument("owner", "guide", 1, first)
+	var conflict *controlplane.Error
+	if !errors.As(err, &conflict) || conflict.Code != controlplane.CodeStalePrecondition {
+		t.Fatalf("expected a stale precondition, got %v", err)
+	}
+	st, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc := st.Documents["guide"]; doc.Version != 2 || doc.Body != second.Body {
+		t.Fatalf("stale writer changed document: %+v", doc)
+	}
+	if err = s.Verify(0, 0); err != nil {
+		t.Fatal(err)
 	}
 }

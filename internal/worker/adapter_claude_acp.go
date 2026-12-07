@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/DhanushSantosh/AgentComms/internal/acpclient"
 	"github.com/DhanushSantosh/AgentComms/internal/model"
@@ -46,7 +45,7 @@ func (claudeACPAdapter) Execute(ctx context.Context, config Config, invocation m
 	session, err := acpclient.Dial(ctx, acpclient.Config{
 		Command:        "npx",
 		Args:           []string{"-y", "@agentclientprotocol/claude-agent-acp"},
-		Env:            os.Environ(),
+		Env:            config.childEnvironment(),
 		Dir:            config.WorkDir,
 		Cwd:            config.WorkDir,
 		AllowEdits:     func() bool { return config.PermissionMode == "acceptEdits" },

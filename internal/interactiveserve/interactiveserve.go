@@ -41,6 +41,7 @@ import (
 // can reference the same type without duplicating it.
 type ServeOptions struct {
 	ProjectRoot string
+	ProjectID   string
 	RuntimeID   string
 	Command     []string
 

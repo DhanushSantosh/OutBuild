@@ -448,20 +448,27 @@ func (c *cli) root() *cobra.Command {
 					return e
 				}
 			}
+			providerSessionID, _ := sessionbind.Capture()
+			managedActor := strings.TrimSpace(os.Getenv("AGENT_COMMS_AGENT_ID"))
+			managedProject := strings.TrimSpace(os.Getenv("AGENT_COMMS_PROJECT_ID"))
+			hostLabel := strings.TrimSpace(os.Getenv("AGENT_COMMS_HOST_LABEL"))
 			environmentActor := os.Getenv("AGENT_COMMS_ACTOR")
+			if managedActor != "" {
+				environmentActor = managedActor
+			}
 			userConfig := identity.UserConfig{Profiles: map[string]identity.Profile{}}
-			needsUserConfig := c.actor == "" && (c.profile != "" || environmentActor == "")
+			needsUserConfig := providerSessionID != "" || hostLabel != "" ||
+				(c.actor == "" && (c.profile != "" || environmentActor == ""))
 			if needsUserConfig {
 				userConfig, e = identity.LoadUserConfig()
 				if e != nil {
 					return fmt.Errorf("load identity profiles: %w", e)
 				}
 			}
-			providerSessionID, _ := sessionbind.Capture()
 			c.actorResolution, e = identity.ResolveActor(identity.ActorResolutionRequest{
 				ProjectID: cfg.ProjectID, ProjectOwner: cfg.Owner,
 				ExplicitActor: c.actor, ExplicitProfile: c.profile,
-				EnvironmentActor: environmentActor, HostLabel: os.Getenv("AGENT_COMMS_HOST_LABEL"),
+				EnvironmentActor: environmentActor, HostLabel: hostLabel,
 				ProviderSessionID: providerSessionID,
 				UserConfig:        userConfig,
 				// Only the TUI: a real, attached, interactive terminal session
@@ -510,6 +517,7 @@ func (c *cli) root() *cobra.Command {
 			// source is either explicit or already provably unambiguous.
 			c.svc.AmbiguousActor = c.actorResolution.Source == identity.ActorSourceActiveProfile &&
 				userConfig.ProfileCountForProject(cfg.ProjectID) > 1
+			c.configureSigner(cfg, userConfig, providerSessionID, hostLabel, managedActor, managedProject, cmd.Name() == "mcp")
 			return nil
 		}}
 	r.AddGroup(

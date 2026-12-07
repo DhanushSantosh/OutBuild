@@ -38,8 +38,11 @@ func TestInboxUnreadReflectsPerRecipientObligation(t *testing.T) {
 	must("agent", "activate", "--actor", "owner", "--id", "claude-recipient-a", "--role", "AGENT", "--scope", "src")
 	must("agent", "register", "--actor", "owner", "--id", "claude-recipient-b")
 	must("agent", "activate", "--actor", "owner", "--id", "claude-recipient-b", "--role", "AGENT", "--scope", "src")
+	must("task", "create", "--actor", "owner", "--id", "linked-work", "--branch", "fixture", "--title", "Fixture", "--resource", "src", "--external-ref", "fixture/repo#42")
+	must("task", "claim", "--actor", "owner", "--id", "linked-work")
+	must("task", "start", "--actor", "owner", "--id", "linked-work")
 	must("message", "post", "--actor", "owner", "--id", "two-recipients", "--kind", "ACTION",
-		"--to", "claude-recipient-a", "--to", "claude-recipient-b", "--subject", "Please review", "--body", "Details")
+		"--to", "claude-recipient-a", "--to", "claude-recipient-b", "--subject", "Please review", "--body", "Details", "--task", "linked-work")
 
 	// recipient-a acknowledges its own copy; recipient-b never acts.
 	must("message", "ack", "--actor", "claude-recipient-a", "--id", "two-recipients")
@@ -61,6 +64,36 @@ func TestInboxUnreadReflectsPerRecipientObligation(t *testing.T) {
 	if _, stillUnread := recipientBInbox["two-recipients"]; !stillUnread {
 		t.Fatalf("recipient-b (never acted) should still see the message as unread: %s", out.String())
 	}
+
+	checkAttention := func(actor, want string) {
+		t.Helper()
+		must("attention", "--actor", actor)
+		var result struct {
+			OpenActions map[string]attentionAction `json:"open_actions"`
+		}
+		if err := json.Unmarshal(extractResult(t, out.Bytes()), &result); err != nil {
+			t.Fatal(err)
+		}
+		action, exists := result.OpenActions["two-recipients"]
+		if want == "" {
+			if exists {
+				t.Fatalf("%s unexpectedly sees another recipient's obligation: %+v", actor, action)
+			}
+			return
+		}
+		if !exists || action.Status != want || action.Subject != "Please review" || action.LastActivity.IsZero() ||
+			action.TaskID != "linked-work" || action.ExternalRef != "fixture/repo#42" {
+			t.Fatalf("%s wants %s ACTION with activity, got %+v", actor, want, action)
+		}
+	}
+	checkAttention("claude-recipient-a", "ACCEPTED")
+	checkAttention("claude-recipient-b", "PENDING")
+	checkAttention("owner", "")
+	must("task", "complete", "--actor", "owner", "--id", "linked-work")
+	checkAttention("claude-recipient-a", "ACCEPTED")
+	must("message", "complete", "--actor", "claude-recipient-a", "--id", "two-recipients")
+	checkAttention("claude-recipient-a", "")
+	checkAttention("claude-recipient-b", "PENDING")
 }
 
 // TestInboxLimitIsDeterministic is the regression test for UX-05's other

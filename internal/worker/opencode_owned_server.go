@@ -23,9 +23,10 @@ type ownedLiveServer struct {
 	once    sync.Once
 }
 
-func startOpenCodeOwnedServer(ctx context.Context, workDir string) (*ownedLiveServer, error) {
+func startOpenCodeOwnedServer(ctx context.Context, workDir string, env ...string) (*ownedLiveServer, error) {
 	cmd := exec.Command("opencode", "serve", "--hostname", "127.0.0.1", "--port", "0")
 	cmd.Dir = workDir
+	cmd.Env = env
 	return startOwnedLiveServer(ctx, cmd, workDir)
 }
 

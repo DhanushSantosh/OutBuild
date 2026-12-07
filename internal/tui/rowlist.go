@@ -253,7 +253,7 @@ func rowListStyles(p palette) rowStyles {
 	return rowStyles{
 		Header:   lipgloss.NewStyle().Bold(true).Foreground(p.muted).Padding(0, 1),
 		Cell:     lipgloss.NewStyle().Foreground(p.text).Padding(0, 1),
-		Selected: lipgloss.NewStyle().Bold(true).Foreground(p.ink).Background(p.cyan).Padding(0, 1),
+		Selected: lipgloss.NewStyle().Bold(true).Foreground(p.ink).Background(p.accent).Padding(0, 1),
 	}
 }
 
@@ -394,7 +394,7 @@ func (r RowList) View(p palette, st model.State, actor string, w, h int) string 
 	}
 	if h >= 2 && len(rows) > visibleRowCount(h) {
 		position := fmt.Sprintf("↕ %d–%d/%d · ↑↓ PgUp/PgDn", top+1, end, len(rows))
-		lines = append(lines, lipgloss.NewStyle().Foreground(p.cyan).Render(ansi.Truncate(position, w, "…")))
+		lines = append(lines, lipgloss.NewStyle().Foreground(p.accent).Render(ansi.Truncate(position, w, "…")))
 	}
 	// No key footer here any more: the selected row's actions, [i]
 	// inspect and the navigation keys all render in keyhints.go's bar at
@@ -732,20 +732,20 @@ func (m Model) renderConfirm(p palette) string {
 	}
 	if m.confirm.localDraft {
 		rows := []string{
-			lipgloss.NewStyle().Foreground(p.amber).Bold(true).Render("REVIEW / Local draft deletion"),
+			lipgloss.NewStyle().Foreground(p.warning).Bold(true).Render("REVIEW / Local draft deletion"),
 			m.confirm.prompt,
 			"",
 			lipgloss.NewStyle().Foreground(p.muted).Render("This deletes one local draft and frees its quota; it does not change project history."),
-			lipgloss.NewStyle().Foreground(p.amber).Render(buttons),
+			lipgloss.NewStyle().Foreground(p.warning).Render(buttons),
 		}
 		return m.confirmFrame(p).Render(strings.Join(rows, "\n"))
 	}
 	rows := []string{
-		lipgloss.NewStyle().Foreground(p.amber).Bold(true).Render("REVIEW / Signed change"),
+		lipgloss.NewStyle().Foreground(p.warning).Bold(true).Render("REVIEW / Signed change"),
 		m.confirm.prompt,
 		"",
 		lipgloss.NewStyle().Foreground(p.muted).Render("This action becomes part of project history."),
-		lipgloss.NewStyle().Foreground(p.amber).Render(buttons),
+		lipgloss.NewStyle().Foreground(p.warning).Render(buttons),
 	}
 	return m.confirmFrame(p).Render(strings.Join(rows, "\n"))
 }
@@ -762,7 +762,7 @@ func (m Model) renderConfirm(p palette) string {
 // keep it, and the Hardwrap has nothing left to split.
 func (m Model) confirmFrame(p palette) lipgloss.Style {
 	return lipgloss.NewStyle().Width(m.contentWidth()).BorderLeft(true).
-		BorderStyle(lipgloss.ThickBorder()).BorderForeground(p.amber).PaddingLeft(2)
+		BorderStyle(lipgloss.ThickBorder()).BorderForeground(p.warning).PaddingLeft(2)
 }
 func (m Model) dispatchEvent(typ, id string, payload any) (tea.Model, tea.Cmd) {
 	return m.dispatchEventWithPassphrase(typ, id, payload, "")

@@ -276,7 +276,7 @@ func (m Model) invocationDeliveryDetails(p palette, width int) string {
 	sort.Slice(deliveries, func(left, right int) bool {
 		return deliveries[left].Attempt < deliveries[right].Attempt
 	})
-	rows := []string{lipgloss.NewStyle().Foreground(p.violet).Bold(true).Render("DELIVERY PIPELINE / " + id), fmt.Sprintf(
+	rows := []string{lipgloss.NewStyle().Foreground(p.secondary).Bold(true).Render("DELIVERY PIPELINE / " + id), fmt.Sprintf(
 		"consumer %s  runtime %s",
 		empty(string(invocation.ConsumerMode), string(model.ConsumerModeEither)),
 		empty(invocation.PreferredRuntimeID, "automatic"),
@@ -304,7 +304,7 @@ func (m Model) invocationDeliveryDetails(p palette, width int) string {
 	}
 	return lipgloss.NewStyle().Foreground(p.text).MaxWidth(width).
 		BorderLeft(true).BorderStyle(lipgloss.ThickBorder()).
-		BorderForeground(p.violet).PaddingLeft(1).Render(strings.Join(rows, "\n"))
+		BorderForeground(p.secondary).PaddingLeft(1).Render(strings.Join(rows, "\n"))
 }
 
 // deliveryPipelineChips renders one attempt's progress through RFC 0013's
@@ -349,9 +349,9 @@ func stageFor(done bool) stageState {
 func stageChip(p palette, label string, state stageState) string {
 	switch state {
 	case stageDone:
-		return lipgloss.NewStyle().Foreground(p.cyan).Render("✓" + label)
+		return lipgloss.NewStyle().Foreground(p.accent).Render("✓" + label)
 	case stageFailed:
-		return lipgloss.NewStyle().Foreground(p.red).Render("✕" + label)
+		return lipgloss.NewStyle().Foreground(p.danger).Render("✕" + label)
 	default:
 		return lipgloss.NewStyle().Foreground(p.muted).Render("○" + label)
 	}

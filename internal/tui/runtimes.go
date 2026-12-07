@@ -302,7 +302,7 @@ func (m Model) runtimeDetailPane(p palette, width int) string {
 		return ""
 	}
 	rows := []string{
-		lipgloss.NewStyle().Foreground(p.violet).Bold(true).Render("RUNTIME DETAIL / " + id),
+		lipgloss.NewStyle().Foreground(p.secondary).Bold(true).Render("RUNTIME DETAIL / " + id),
 		settingLine("Connector", detail.connector),
 		settingLine("Local PTY", detail.ptyState),
 		settingLine("Config health", detail.configHealth),
@@ -318,12 +318,12 @@ func (m Model) runtimeDetailPane(p palette, width int) string {
 			if len(lines) > 8 {
 				lines = lines[len(lines)-8:]
 			}
-			previewHeader := lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("LIVE PTY PREVIEW")
+			previewHeader := lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("LIVE PTY PREVIEW")
 			previewBody := lipgloss.NewStyle().Foreground(p.muted).Render(strings.Join(lines, "\n"))
 			rows = append(rows, "", previewHeader, previewBody)
 		}
 	}
 	return lipgloss.NewStyle().Foreground(p.text).MaxWidth(width).
 		BorderLeft(true).BorderStyle(lipgloss.ThickBorder()).
-		BorderForeground(p.violet).PaddingLeft(1).Render(strings.Join(rows, "\n"))
+		BorderForeground(p.secondary).PaddingLeft(1).Render(strings.Join(rows, "\n"))
 }

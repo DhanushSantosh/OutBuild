@@ -250,7 +250,7 @@ func (m Model) settingsDomainRail(p palette, width int) string {
 		style := lipgloss.NewStyle().Foreground(p.muted)
 		if index == m.settingsCursor {
 			marker = "▌ "
-			style = style.Foreground(p.cyan).Bold(true)
+			style = style.Foreground(p.accent).Bold(true)
 		}
 		rows = append(rows, style.Render(marker+section.name))
 	}
@@ -259,7 +259,7 @@ func (m Model) settingsDomainRail(p palette, width int) string {
 
 func (m Model) settingsSelectedDomain(p palette) string {
 	section := settingsSections[m.settingsCursor]
-	return lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("▌ " + section.label + " / " + section.name)
+	return lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("▌ " + section.label + " / " + section.name)
 }
 
 func (m Model) settingsControl(p palette, width int) string {
@@ -273,7 +273,7 @@ func (m Model) settingsControl(p palette, width int) string {
 	innerWidth := max(1, width-6)
 	section := settingsSections[m.settingsCursor]
 	rows := []string{
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render(section.label + " / " + section.name),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render(section.label + " / " + section.name),
 		lipgloss.NewStyle().Foreground(p.muted).Render(wrapText(section.summary, innerWidth)), "",
 	}
 	settings := model.EffectiveProjectSettings(m.state.ProjectSettings)
@@ -286,7 +286,7 @@ func (m Model) settingsControl(p palette, width int) string {
 			settingLine("Summary boundary", fmt.Sprintf("%d chars", settings.SummaryLimit)),
 			settingLine("Artifact boundary", fmt.Sprintf("%d MiB", settings.ArtifactLimitBytes/(1024*1024))),
 			settingLine("Review gate", enabledLabel(settings.RequireReview)),
-			"", lipgloss.NewStyle().Foreground(p.amber).Render("[e] edit and sign project policy"),
+			"", lipgloss.NewStyle().Foreground(p.warning).Render("[e] edit and sign project policy"),
 		)
 	case 1:
 		activeAgents, policies := 0, len(m.state.InvocationPolicies)
@@ -300,7 +300,7 @@ func (m Model) settingsControl(p palette, width int) string {
 			settingLine("Invocation policies", strconv.Itoa(policies)),
 			settingLine("Your authority", m.actorAuthority()),
 			"", wrapText("Manage activation, suspension, roles, scopes, keys, and per-agent invocation trust.", innerWidth),
-			"", lipgloss.NewStyle().Foreground(p.amber).Render("[e] open agent administration"),
+			"", lipgloss.NewStyle().Foreground(p.warning).Render("[e] open agent administration"),
 		)
 	case 2:
 		online := 0
@@ -313,7 +313,7 @@ func (m Model) settingsControl(p palette, width int) string {
 			settingLine("Registered", strconv.Itoa(len(m.state.AgentRuntimes))),
 			settingLine("Online", strconv.Itoa(online)),
 			wrapText("Connectors use configuration references; secret values are never entered in this screen.", innerWidth),
-			"", lipgloss.NewStyle().Foreground(p.amber).Render("[e] open runtime administration"),
+			"", lipgloss.NewStyle().Foreground(p.warning).Render("[e] open runtime administration"),
 		)
 	case 3:
 		rows = append(rows,
@@ -323,25 +323,25 @@ func (m Model) settingsControl(p palette, width int) string {
 			settingLine("Cache sequence", strconv.FormatUint(m.state.Integrity.CacheSequence, 10)),
 			settingLine("Chain verified", enabledLabel(m.state.Integrity.Verified)),
 			"", wrapText("Internal runtime storage is hidden by default. Use Audit & health for diagnostics.", innerWidth),
-			"", lipgloss.NewStyle().Foreground(p.red).Bold(true).Render("[e] DANGER ZONE -- permanently delete this project"),
+			"", lipgloss.NewStyle().Foreground(p.danger).Bold(true).Render("[e] DANGER ZONE -- permanently delete this project"),
 		)
 	case 4:
 		rows = append(rows,
 			settingLine("Keys set", strconv.Itoa(len(m.state.Env))),
 			wrapText("Plain-text, project-scoped configuration values -- never store secrets here.", innerWidth),
-			"", lipgloss.NewStyle().Foreground(p.amber).Render("[e] open environment administration"),
+			"", lipgloss.NewStyle().Foreground(p.warning).Render("[e] open environment administration"),
 		)
 	}
 
 	role := m.actorAuthority()
 	rows = append(rows, "",
-		lipgloss.NewStyle().Foreground(p.amber).Bold(true).Render("◈ SIGNED GOVERNANCE")+"  "+
+		lipgloss.NewStyle().Foreground(p.warning).Bold(true).Render("◈ SIGNED GOVERNANCE")+"  "+
 			lipgloss.NewStyle().Foreground(p.muted).Render(fmt.Sprintf("(Actor: %s · Role: %s)", m.actor, role)),
 		lipgloss.NewStyle().Foreground(p.muted).Render(wrapText(
 			"Validated by authority & visible project-wide. Internal data directory hidden by default.", innerWidth)),
 	)
 
-	return lipgloss.NewStyle().Width(width).Border(lipgloss.NormalBorder()).BorderForeground(p.cyan).Padding(1, 2).Render(strings.Join(rows, "\n"))
+	return lipgloss.NewStyle().Width(width).Border(lipgloss.NormalBorder()).BorderForeground(p.accent).Padding(1, 2).Render(strings.Join(rows, "\n"))
 }
 
 func (m Model) actorAuthority() string {

@@ -20,34 +20,20 @@ import (
 // ...), the command palette overlay, the inspector, and text helpers.
 // Split out of model.go.
 
-type palette struct{ ink, cyan, amber, red, violet, muted, text color.Color }
+type palette struct{ ink, accent, warning, danger, secondary, muted, text color.Color }
 
-// One palette, the high-contrast one. Nothing here paints a background
-// except an inverted badge (ink text on cyan or red); ink is a text
-// color on a colored bar, never a fill. Everything the TUI draws sits
-// on the terminal's own background, which is a deliberate trade: it
-// means the TUI never fights a terminal's theme or blanks out its
-// wallpaper, and it means these colors have to carry on their own. They
-// are picked for a dark background. A light one will wash out the muted
-// grey and the amber -- run the terminal dark, which is what the
-// transparency is for.
-// There used to be two -- a muted
-// default and this, toggled with "h" and remembered in user config --
-// which meant every surface had to be checked twice, the dim default was
-// what most people ever saw, and the accessible option was a preference
-// you had to know to go looking for. The remaining colors are chosen to
-// carry meaning (cyan = live/selected, amber = caution and identity, red
-// = failure, violet = secondary) against whatever background the
-// terminal itself provides; the body pane no longer paints one.
+// The terminal supplies the background. These colors are tuned for dark
+// terminals, with foreground contrast for body text, borders and statuses.
+// Selected rows and badges use a dark ink on the colored fill.
 func colors() palette {
 	return palette{
-		ink:    lipgloss.Color("#000000"),
-		cyan:   lipgloss.Color("#00FFFF"),
-		amber:  lipgloss.Color("#FFFF00"),
-		red:    lipgloss.Color("#FF4444"),
-		violet: lipgloss.Color("#DD88FF"),
-		muted:  lipgloss.Color("#BBBBBB"),
-		text:   lipgloss.Color("#FFFFFF"),
+		ink:       lipgloss.Color("#10201E"),
+		accent:    lipgloss.Color("#64D8B5"),
+		warning:   lipgloss.Color("#F1BD70"),
+		danger:    lipgloss.Color("#FF8499"),
+		secondary: lipgloss.Color("#B5A9F5"),
+		muted:     lipgloss.Color("#A1AFBD"),
+		text:      lipgloss.Color("#E7EFF7"),
 	}
 }
 
@@ -108,10 +94,10 @@ func (m Model) statusBanner(p palette, width int) string {
 		return ""
 	}
 	if m.err != nil {
-		return lipgloss.NewStyle().Foreground(p.red).Render(ansi.Truncate("Error: "+m.err.Error(), width, "…"))
+		return lipgloss.NewStyle().Foreground(p.danger).Render(ansi.Truncate("Error: "+m.err.Error(), width, "…"))
 	}
 	if m.notice != "" {
-		return lipgloss.NewStyle().Foreground(p.cyan).Render(ansi.Truncate("Notice: "+m.notice, width, "…"))
+		return lipgloss.NewStyle().Foreground(p.accent).Render(ansi.Truncate("Notice: "+m.notice, width, "…"))
 	}
 	return ""
 }
@@ -307,7 +293,7 @@ func wrapAtHyphens(text string, width int) []string {
 }
 
 func (m Model) renderSidebar(p palette, w, h int) (view string, hubLine []int) {
-	titleStyle := lipgloss.NewStyle().Foreground(p.cyan).Bold(true)
+	titleStyle := lipgloss.NewStyle().Foreground(p.accent).Bold(true)
 	title := titleStyle.Render(sidebarTitleText)
 	activeHub := m.activeHubIndex()
 	headingStyle := lipgloss.NewStyle().Foreground(p.muted)
@@ -323,7 +309,7 @@ func (m Model) renderSidebar(p palette, w, h int) (view string, hubLine []int) {
 		style := lipgloss.NewStyle().Foreground(p.muted)
 		if i == activeHub {
 			marker = "▌ "
-			style = style.Foreground(p.cyan).Bold(true)
+			style = style.Foreground(p.accent).Bold(true)
 		}
 		hubLine[i] = len(rows)
 		rows = append(rows, style.Render(marker+hub.Name), "")
@@ -379,7 +365,7 @@ func (m Model) renderSidebar(p palette, w, h int) (view string, hubLine []int) {
 			style := lipgloss.NewStyle().Foreground(p.muted)
 			if i == activeHub {
 				marker = "▌ "
-				style = style.Foreground(p.cyan).Bold(true)
+				style = style.Foreground(p.accent).Bold(true)
 			}
 			hubLine[i] = len(rows)
 			// w-4, not w-2: the outer style below adds Padding(1) (1
@@ -571,7 +557,7 @@ func (m Model) renderBody(p palette, w, h int) string {
 			// Truncated, not just styled: at a narrow contentW this
 			// indicator is itself long enough to wrap, and the single
 			// line reserved for it above would not have covered that.
-			scrollInfo := lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render(ansi.Truncate(
+			scrollInfo := lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render(ansi.Truncate(
 				fmt.Sprintf(" ⇡⇣ Scroll %d-%d of %d (PgUp/PgDn/Wheel)", m.scrollOffset+1, end, len(lines)),
 				contentW, "…"),
 			)
@@ -621,9 +607,9 @@ func (m Model) commandRail(p palette, width int) string {
 	sequence := max(m.state.Integrity.ServerSequence, m.state.Integrity.CacheSequence)
 	freshness := empty(m.state.Integrity.Connectivity, "LOCAL")
 	hub := navigationHubs[m.activeHubIndex()].Name
-	left := lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("LIVE")
+	left := lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("LIVE")
 	if m.staleReads >= staleReadThreshold {
-		left = lipgloss.NewStyle().Foreground(p.ink).Background(p.red).Bold(true).
+		left = lipgloss.NewStyle().Foreground(p.ink).Background(p.danger).Bold(true).
 			Render(fmt.Sprintf("⚠ STALE (%d failed reads)", m.staleReads))
 	}
 	detail := fmt.Sprintf("  %s / %s  ·  %s  ·  seq %d", hub, views[m.view], freshness, sequence)
@@ -672,9 +658,9 @@ func (m Model) commandRail(p palette, width int) string {
 	// this rail is truncated from the right end to hold it to one line,
 	// so an over-long toast would have pushed the actor off the screen
 	// instead of shortening itself.
-	rendered := lipgloss.NewStyle().Foreground(p.amber).Render(right)
+	rendered := lipgloss.NewStyle().Foreground(p.warning).Render(right)
 	if room := toastRoom(detail); toast != "" && room >= railToastMinWidth {
-		badge := lipgloss.NewStyle().Foreground(p.ink).Background(p.cyan).Bold(true).
+		badge := lipgloss.NewStyle().Foreground(p.ink).Background(p.accent).Bold(true).
 			Render(" " + ansi.Truncate(toast, room-2, "…") + " ")
 		rendered = badge + "  " + rendered
 		rightLen = lipgloss.Width(rendered)
@@ -719,13 +705,13 @@ func (m Model) renderHubTabs(p palette, width int) (view string, tabRange [][2]i
 		style := lipgloss.NewStyle().Foreground(p.muted).Padding(0, 1)
 		if name == current {
 			if entered {
-				style = style.Foreground(p.ink).Background(p.cyan).Bold(true)
+				style = style.Foreground(p.ink).Background(p.accent).Bold(true)
 			} else {
 				// Selected but not entered: cyan text on the ordinary
 				// background, no fill -- deliberately lighter than the
 				// solid "entered" look above, not just a different color
 				// for its own sake.
-				style = style.Foreground(p.cyan).Bold(true)
+				style = style.Foreground(p.accent).Bold(true)
 			}
 		}
 		rendered := style.Render(label)
@@ -763,7 +749,7 @@ func (m Model) formRows(p palette) (rows []string, fieldLine []int) {
 		title, hint = m.formSpec.Title, m.formSpec.Hint
 	}
 	rows = []string{
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("EDIT / " + title),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("EDIT / " + title),
 		lipgloss.NewStyle().Foreground(p.muted).Render(hint),
 		"",
 	}
@@ -775,7 +761,7 @@ func (m Model) formRows(p palette) (rows []string, fieldLine []int) {
 		focused := i == m.formFocus
 		if focused {
 			marker = "▌ "
-			style = style.Foreground(p.cyan).Bold(true)
+			style = style.Foreground(p.accent).Bold(true)
 		}
 		var options []string
 		if m.formSpec != nil && i < len(m.formSpec.Fields) {
@@ -793,26 +779,26 @@ func (m Model) formRows(p palette) (rows []string, fieldLine []int) {
 	}
 	formFooterParts := []string{}
 	if focusedIsPicker {
-		formFooterParts = append(formFooterParts, lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("[←/→]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("cycle value"))
+		formFooterParts = append(formFooterParts, lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("[←/→]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("cycle value"))
 	}
 	formFooterParts = append(formFooterParts,
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("[tab/shift+tab]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("navigate"),
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("[enter]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("submit"),
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("[esc]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("cancel"),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("[tab/shift+tab]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("navigate"),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("[enter]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("submit"),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("[esc]")+" "+lipgloss.NewStyle().Foreground(p.muted).Render("cancel"),
 	)
 	rows = append(rows, strings.Join(formFooterParts, " · "))
 	if m.notice != "" {
-		rows = append(rows, lipgloss.NewStyle().Foreground(p.amber).Render(m.notice))
+		rows = append(rows, lipgloss.NewStyle().Foreground(p.warning).Render(m.notice))
 	}
 	if m.err != nil {
-		rows = append(rows, lipgloss.NewStyle().Foreground(p.red).Render(m.err.Error()))
+		rows = append(rows, lipgloss.NewStyle().Foreground(p.danger).Render(m.err.Error()))
 	}
 	return rows, fieldLine
 }
 func (m Model) renderForm(p palette) string {
 	rows, _ := m.formRows(p)
 	return lipgloss.NewStyle().BorderLeft(true).BorderStyle(lipgloss.ThickBorder()).
-		BorderForeground(p.cyan).PaddingLeft(2).MaxWidth(m.formMaxWidth()).
+		BorderForeground(p.accent).PaddingLeft(2).MaxWidth(m.formMaxWidth()).
 		Render(strings.Join(rows, "\n"))
 }
 
@@ -867,7 +853,7 @@ func scrollViewport(p palette, content string, width, height, offset int, keys s
 	end := min(len(lines), start+window)
 	indicator := fmt.Sprintf("↕ %d–%d/%d · %s", start+1, end, len(lines), keys)
 	return strings.Join(lines[start:end], "\n") + "\n" +
-		lipgloss.NewStyle().Foreground(p.cyan).Render(ansi.Truncate(indicator, width, "…"))
+		lipgloss.NewStyle().Foreground(p.accent).Render(ansi.Truncate(indicator, width, "…"))
 }
 
 func viewportStart(content string, width, height, offset int) int {
@@ -984,7 +970,7 @@ func (m Model) overview(p palette) string {
 	// No key strip of its own any more: keyhints.go's bar renders the
 	// overview's real keys (and the global ones) at the foot of the pane,
 	// on every view rather than only this one.
-	return lipgloss.NewStyle().Foreground(p.cyan).Render(status) + "\n\n" + top + "\n\n" + activity
+	return lipgloss.NewStyle().Foreground(p.accent).Render(status) + "\n\n" + top + "\n\n" + activity
 }
 
 func (m Model) section(p palette, title, subtitle, body string, width int) string {
@@ -1181,7 +1167,7 @@ func (m Model) attentionRows() []string {
 func (m Model) attention(p palette) string {
 	rows := m.attentionRows()
 	if len(rows) == 0 {
-		return lipgloss.NewStyle().Foreground(p.cyan).Render("✓ CLEAR") + "\n" +
+		return lipgloss.NewStyle().Foreground(p.accent).Render("✓ CLEAR") + "\n" +
 			lipgloss.NewStyle().Foreground(p.muted).Render("No intervention needed.")
 	}
 	return strings.Join(rows, "\n")
@@ -1199,7 +1185,7 @@ func (m Model) attentionPreview(p palette, width int) string {
 		preview = append(preview, ansi.Truncate(row, max(1, width), "…"))
 	}
 	if remaining := len(rows) - visible; remaining > 0 {
-		preview = append(preview, lipgloss.NewStyle().Foreground(p.cyan).Render(
+		preview = append(preview, lipgloss.NewStyle().Foreground(p.accent).Render(
 			ansi.Truncate(fmt.Sprintf("+%d more · open related tabs", remaining), max(1, width), "…")))
 	}
 	return strings.Join(preview, "\n")
@@ -1239,13 +1225,13 @@ func (m Model) integrity(p palette) string {
 func (m Model) findingsSummary(p palette) string {
 	heading := lipgloss.NewStyle().Foreground(p.text).Bold(true).Render("Doctor findings")
 	if len(m.findings) == 0 {
-		return heading + "\n  " + lipgloss.NewStyle().Foreground(p.cyan).Render("✓ No findings.")
+		return heading + "\n  " + lipgloss.NewStyle().Foreground(p.accent).Render("✓ No findings.")
 	}
 	rows := []string{heading}
 	for _, f := range m.findings {
-		color := p.amber
+		color := p.warning
 		if f.Severity == "ERROR" {
-			color = p.red
+			color = p.danger
 		}
 		rows = append(rows, "  "+lipgloss.NewStyle().Foreground(color).Bold(true).Render(f.Severity+" "+f.Code)+"  "+f.Message)
 		if f.Guidance != "" {
@@ -1337,7 +1323,7 @@ func (m Model) paletteLayout(p palette) (panel string, matchLine []int) {
 		placeholder = lipgloss.NewStyle().Foreground(p.muted).Render(" type to filter")
 	}
 	rows := []string{
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("COMMANDS"),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("COMMANDS"),
 		lipgloss.NewStyle().Foreground(p.muted).Render("Go to a workspace or start an action."),
 		"",
 		lipgloss.NewStyle().Foreground(p.muted).Render("Command"),
@@ -1347,7 +1333,7 @@ func (m Model) paletteLayout(p palette) (panel string, matchLine []int) {
 	}
 	matches := m.paletteMatches()
 	if len(matches) == 0 {
-		rows = append(rows, lipgloss.NewStyle().Foreground(p.amber).Render("No matching command"))
+		rows = append(rows, lipgloss.NewStyle().Foreground(p.warning).Render("No matching command"))
 	} else {
 		heading := fmt.Sprintf("Matches (%d)", len(matches))
 		if strings.TrimSpace(m.query) == "" {
@@ -1393,7 +1379,7 @@ func (m Model) paletteLayout(p palette) (panel string, matchLine []int) {
 			}
 			matchLine[index] = len(rows)
 			if index == selected {
-				rows = append(rows, lipgloss.NewStyle().Foreground(p.ink).Background(p.cyan).Bold(true).
+				rows = append(rows, lipgloss.NewStyle().Foreground(p.ink).Background(p.accent).Bold(true).
 					Render(text+strings.Repeat(" ", pad)+tag))
 				continue
 			}
@@ -1416,7 +1402,7 @@ func (m Model) paletteLayout(p palette) (panel string, matchLine []int) {
 	// on a terminal with a background image is the one thing on screen
 	// that blanks it out.
 	panel = lipgloss.NewStyle().Width(width).Border(lipgloss.NormalBorder()).
-		BorderForeground(p.cyan).Foreground(p.text).Padding(1, 2).
+		BorderForeground(p.accent).Foreground(p.text).Padding(1, 2).
 		Render(strings.Join(rows, "\n"))
 	for i := range matchLine {
 		if matchLine[i] >= 0 {
@@ -1437,7 +1423,7 @@ func (m Model) compactPaletteLayout(p palette) (string, []int) {
 	visible := max(1, m.height-7)
 	start, end := paletteWindow(len(matches), selected, visible)
 	rows := []string{
-		lipgloss.NewStyle().Foreground(p.cyan).Bold(true).Render("COMMANDS"),
+		lipgloss.NewStyle().Foreground(p.accent).Bold(true).Render("COMMANDS"),
 		lipgloss.NewStyle().Foreground(p.text).Render(ansi.Truncate("> "+m.query+"█", inner, "…")),
 		lipgloss.NewStyle().Foreground(p.muted).Render(fmt.Sprintf("%d commands · %d-%d", len(matches), start+1, end)),
 	}
@@ -1450,13 +1436,13 @@ func (m Model) compactPaletteLayout(p palette) (string, []int) {
 		matchLine[i] = len(rows)
 		style := lipgloss.NewStyle().Foreground(p.text)
 		if i == selected {
-			style = style.Foreground(p.ink).Background(p.cyan).Bold(true)
+			style = style.Foreground(p.ink).Background(p.accent).Bold(true)
 		}
 		rows = append(rows, style.Render(label))
 	}
 	rows = append(rows, lipgloss.NewStyle().Foreground(p.muted).Render(ansi.Truncate("↑↓ choose · Enter open · Esc close", inner, "…")))
 	panel := lipgloss.NewStyle().Width(width).Border(lipgloss.NormalBorder()).
-		BorderForeground(p.cyan).Padding(0, 1).Render(strings.Join(rows, "\n"))
+		BorderForeground(p.accent).Padding(0, 1).Render(strings.Join(rows, "\n"))
 	for i := range matchLine {
 		if matchLine[i] >= 0 {
 			matchLine[i]++ // top border; compact panel has no top padding
@@ -1574,7 +1560,7 @@ func (m Model) renderInspector(p palette, width int) string {
 	}
 	v := views[m.view]
 	var lines []string
-	headerStyle := lipgloss.NewStyle().Foreground(p.cyan).Bold(true)
+	headerStyle := lipgloss.NewStyle().Foreground(p.accent).Bold(true)
 	titleStyle := lipgloss.NewStyle().Foreground(p.text).Bold(true)
 	mutedStyle := lipgloss.NewStyle().Foreground(p.muted)
 
@@ -1653,7 +1639,7 @@ func (m Model) renderInspector(p palette, width int) string {
 		Width(max(4, width-2)).
 		BorderLeft(true).
 		BorderStyle(lipgloss.ThickBorder()).
-		BorderForeground(p.cyan).
+		BorderForeground(p.accent).
 		PaddingLeft(1).
 		Render(strings.Join(lines, "\n"))
 }

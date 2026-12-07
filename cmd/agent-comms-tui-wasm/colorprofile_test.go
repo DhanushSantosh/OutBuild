@@ -35,14 +35,8 @@ func (b *syncBuf) String() string {
 	return b.buf.String()
 }
 
-// cyanTrueColorSGR is the exact truecolor SGR escape lipgloss emits for
-// internal/tui/view.go's colors().cyan (#00FFFF = rgb(0,255,255)) -- e.g.
-// the "LIVE" label in commandRail. Its presence/absence in captured
-// output is the test oracle for whether the color profile bubbletea
-// negotiated actually let color through, or stripped it. It was
-// rgb(86,214,201) while the TUI still had a second, muted palette to
-// pick from; there is one palette now, the high-contrast one.
-const cyanTrueColorSGR = "38;2;0;255;255"
+// The LIVE label uses the terminal control room's mint accent.
+const accentTrueColorSGR = "38;2;100;216;181"
 
 // runTUIAndCapture bootstraps the same real demo service/model wasm_main.go
 // uses, runs it through tui.Run with the given extra options, feeds it a
@@ -130,7 +124,7 @@ func TestRunWithoutColorProfileStripsColor(t *testing.T) {
 	// regardless (syncBuf, like jsOutputWriter, has no Fd()), so detection
 	// must land on NoTTY here no matter what.
 	got := runTUIAndCapture(t, tea.WithEnvironment([]string{}))
-	if strings.Contains(got, cyanTrueColorSGR) {
+	if strings.Contains(got, accentTrueColorSGR) {
 		t.Fatalf("expected NO truecolor SGR code with no explicit color profile (bubbletea's default detection should have stripped it against a non-tty writer), but found one in: %q", got)
 	}
 }
@@ -147,7 +141,7 @@ func TestRunWithColorProfileTrueColorSurvivesToOutput(t *testing.T) {
 	// to run under, so a pass here can only be explained by the explicit
 	// WithColorProfile option, not by the host's own terminal.
 	got := runTUIAndCapture(t, tea.WithColorProfile(colorprofile.TrueColor), tea.WithEnvironment([]string{}))
-	if !strings.Contains(got, cyanTrueColorSGR) {
-		t.Fatalf("expected the truecolor SGR code %q to survive with an explicit WithColorProfile(TrueColor), but it did not appear in: %q", cyanTrueColorSGR, got)
+	if !strings.Contains(got, accentTrueColorSGR) {
+		t.Fatalf("expected the truecolor SGR code %q to survive with an explicit WithColorProfile(TrueColor), but it did not appear in: %q", accentTrueColorSGR, got)
 	}
 }

@@ -136,7 +136,7 @@ func hintGrid(p palette, hints []keyHint, width int) []string {
 	if 2*cellWidth+gap <= width {
 		perRow = 2
 	}
-	keyStyle := lipgloss.NewStyle().Foreground(p.cyan)
+	keyStyle := lipgloss.NewStyle().Foreground(p.accent)
 	labelStyle := lipgloss.NewStyle().Foreground(p.muted)
 	pad := func(text string, to int) string {
 		return text + strings.Repeat(" ", max(0, to-lipgloss.Width(text)))
@@ -176,7 +176,7 @@ func renderHintRow(p palette, hints []keyHint, width int) string {
 	if len(hints) == 0 || width <= 0 {
 		return ""
 	}
-	keyStyle := lipgloss.NewStyle().Foreground(p.cyan).Bold(true)
+	keyStyle := lipgloss.NewStyle().Foreground(p.accent).Bold(true)
 	labelStyle := lipgloss.NewStyle().Foreground(p.muted)
 	parts := make([]string, 0, len(hints))
 	hidden := 0

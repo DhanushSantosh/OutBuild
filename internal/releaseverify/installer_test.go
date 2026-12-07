@@ -1,6 +1,7 @@
 package releaseverify
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,35 +13,58 @@ import (
 )
 
 func TestInstallerAuthenticatesVerifierBeforeExecution(t *testing.T) {
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		t.Skip("fixture models the linux/amd64 installer path")
+	if (runtime.GOOS != "linux" && runtime.GOOS != "darwin") || (runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64") {
+		t.Skip("fixture models the supported Linux and macOS installer paths")
 	}
 
 	repoRoot := filepath.Clean(filepath.Join("..", ".."))
 	installer := filepath.Join(repoRoot, "install.sh")
 	version := "v9.9.9"
-	cliName := "agent-comms-linux-amd64"
-	verifierName := "agent-comms-verify-linux-amd64"
+	target := runtime.GOOS + "-" + runtime.GOARCH
+	cliName := "agent-comms-" + target
+	verifierName := "agent-comms-verify-" + target
 
 	for _, tc := range []struct {
-		name      string
-		validPin  bool
-		wantError bool
+		name       string
+		validPin   bool
+		customPath bool
+		occupied   bool
 	}{
-		{name: "substituted verifier is never executed", wantError: true},
+		{name: "substituted verifier is never executed"},
 		{name: "tag-pinned verifier reaches signature verification", validPin: true},
+		{name: "custom directory leaves shell startup alone", validPin: true, customPath: true},
+		{name: "existing outbuild command is preserved", validPin: true, customPath: true, occupied: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			fixtures := filepath.Join(root, "fixtures")
 			binDir := filepath.Join(root, "bin")
-			installDir := filepath.Join(root, "install")
+			installHome := filepath.Join(root, "home with spaces")
+			installDir := ""
+			if tc.customPath {
+				installDir = filepath.Join(root, "custom install")
+			}
+			zshDir := filepath.Join(installHome, "shell")
+			zshRC := filepath.Join(zshDir, ".zshrc")
 			marker := filepath.Join(root, "verifier-executed")
-			for _, dir := range []string{fixtures, binDir} {
+			for _, dir := range []string{fixtures, binDir, zshDir} {
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
+			installedDir := installDir
+			if installedDir == "" {
+				installedDir = filepath.Join(installHome, ".local", "bin")
+			}
+			if tc.occupied {
+				if err := os.MkdirAll(installedDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeFixture(t, installedDir, "outbuild", []byte("existing command"), 0o755)
+			}
+
+			startup := []byte("# preserve the existing shell configuration")
+			writeFixture(t, zshDir, ".zshrc", startup, 0o600)
 
 			cli := []byte("fixture CLI")
 			verifier := []byte("#!/bin/sh\n: > \"$MARKER\"\nexit 0\n")
@@ -87,27 +111,80 @@ cp "$FIXTURES/$src" "$out"
 `
 			writeFixture(t, binDir, "curl", []byte(fakeCurl), 0o755)
 
-			cmd := exec.Command("sh", installer)
-			cmd.Env = append(os.Environ(),
+			installerEnv := append(os.Environ(),
+				"HOME="+installHome,
+				"SHELL=/bin/zsh",
+				"ZDOTDIR="+zshDir,
 				"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"FIXTURES="+fixtures,
 				"MARKER="+marker,
 				"AGENT_COMMS_VERSION="+version,
 				"AGENT_COMMS_INSTALL_DIR="+installDir,
 			)
-			err = cmd.Run()
-			if tc.wantError && err == nil {
+			runInstaller := func() ([]byte, error) {
+				cmd := exec.Command("sh", installer)
+				cmd.Env = installerEnv
+				return cmd.CombinedOutput()
+			}
+			output, err := runInstaller()
+			if !tc.validPin && err == nil {
 				t.Fatal("installer succeeded with a verifier that did not match the trusted pin")
 			}
-			if !tc.wantError && err != nil {
-				t.Fatalf("installer rejected the valid pinned verifier: %v", err)
+			if tc.validPin && err != nil {
+				t.Fatalf("installer rejected the valid pinned verifier: %v\n%s", err, output)
 			}
 			_, markerErr := os.Stat(marker)
-			if tc.wantError && !os.IsNotExist(markerErr) {
+			if !tc.validPin && !os.IsNotExist(markerErr) {
 				t.Fatal("untrusted verifier was executed")
 			}
-			if !tc.wantError && markerErr != nil {
+			if tc.validPin && markerErr != nil {
 				t.Fatalf("trusted verifier was not executed: %v", markerErr)
+			}
+
+			if tc.validPin {
+				for _, name := range []string{"outbuild", "agc"} {
+					path := filepath.Join(installedDir, name)
+					if tc.occupied && name == "outbuild" {
+						if original, err := os.ReadFile(path); err != nil || string(original) != "existing command" {
+							t.Fatalf("installer replaced the existing command: %q, %v", original, err)
+						}
+						continue
+					}
+					if target, err := os.Readlink(path); err != nil || target != "agent-comms" {
+						t.Fatalf("%s points to %q, want agent-comms: %v", path, target, err)
+					}
+				}
+			} else if _, err := os.Lstat(filepath.Join(installedDir, "outbuild")); !os.IsNotExist(err) {
+				t.Fatalf("installer created an entry point without verifying the artifact: %v", err)
+			}
+
+			content, err := os.ReadFile(zshRC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if runtime.GOOS != "darwin" || !tc.validPin || tc.customPath {
+				if !bytes.Equal(content, startup) {
+					t.Fatal("installer unexpectedly modified the shell startup file")
+				}
+				return
+			}
+			if !bytes.HasPrefix(content, append(bytes.Clone(startup), '\n')) || !bytes.Contains(content, []byte("# Agent Comms PATH")) {
+				t.Fatalf("installer did not append the PATH setup after the existing configuration: %q", content)
+			}
+			if output, err := runInstaller(); err != nil {
+				t.Fatalf("installer retry failed: %v\n%s", err, output)
+			}
+			if after, err := os.ReadFile(zshRC); err != nil || !bytes.Equal(after, content) {
+				t.Fatalf("installer retry changed the shell startup file: %v", err)
+			}
+			shell := exec.Command("/bin/zsh", "-lic", "command -v outbuild agc agent-comms")
+			shell.Env = append(installerEnv, "PATH=/usr/bin:/bin:/usr/sbin:/sbin")
+			output, err = shell.Output()
+			want := filepath.Join(installedDir, "outbuild") + "\n" +
+				filepath.Join(installedDir, "agc") + "\n" +
+				filepath.Join(installedDir, "agent-comms") + "\n"
+			if err != nil || string(output) != want {
+				t.Fatalf("new zsh session resolved the aliases to %q, want %q: %v", output, want, err)
 			}
 		})
 	}

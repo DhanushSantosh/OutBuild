@@ -42,11 +42,23 @@ try {
   $target = Join-Path $InstallDir 'agent-comms.exe'
   if (Test-Path $target) { Copy-Item $target "$target.previous" -Force }
   Move-Item (Join-Path $tmp $name) $target -Force
-  # agc: a static shim (Windows symlinks need Developer Mode / elevation).
-  # %~dp0 resolves to the shim's own directory, so it finds agent-comms.exe
-  # beside it regardless of PATH order, and never needs updating. RFC 0030.
-  Set-Content -Path (Join-Path $InstallDir 'agc.cmd') -Value '@"%~dp0agent-comms.exe" %*' -Encoding Ascii -Force
-  $userPath = [Environment]::GetEnvironmentVariable('Path','User')
+  # Relative shims find the same verified executable after updates and rollback.
+  $shim = '@"%~dp0agent-comms.exe" %*'
+  Set-Content -Path (Join-Path $InstallDir 'agc.cmd') -Value $shim -Encoding Ascii -Force
+  $outbuildShim = Join-Path $InstallDir 'outbuild.cmd'
+  if (Test-Path (Join-Path $InstallDir 'outbuild.exe')) {
+    Write-Warning 'An existing outbuild.exe takes precedence in the installation directory. Use agc or agent-comms for this installation.'
+  } elseif (Test-Path $outbuildShim) {
+    if ((Test-Path -LiteralPath $outbuildShim -PathType Leaf) -and (([string](Get-Content -LiteralPath $outbuildShim -Raw)).TrimEnd() -ceq $shim)) {
+      Write-Host "Outbuild is available as $outbuildShim"
+    } else {
+      Write-Warning "An existing command occupies $outbuildShim. Use agc or agent-comms for this installation."
+    }
+  } else {
+    Set-Content -LiteralPath $outbuildShim -Value $shim -Encoding Ascii
+    Write-Host "Outbuild is available as $outbuildShim"
+  }
+  $userPath = [string][Environment]::GetEnvironmentVariable('Path','User')
   if (($userPath -split ';') -notcontains $InstallDir) { [Environment]::SetEnvironmentVariable('Path',(($userPath.TrimEnd(';') + ';' + $InstallDir).TrimStart(';')),'User') }
   Write-Host "Installed Agent Comms $($release.tag_name) to $target (also as agc)"
 } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }

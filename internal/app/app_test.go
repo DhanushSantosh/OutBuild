@@ -371,7 +371,8 @@ func TestRootHelpIsGroupedAndExplainsOutputContracts(t *testing.T) {
 	help := stdout.String()
 	for _, want := range []string{
 		"Getting started", "Coordination", "Identity and runtimes", "Knowledge and state", "Operations and integrations",
-		"--output human|plain|json|jsonl", "agent-comms status", "agent-comms watch --output jsonl",
+		"--output human|plain|json|jsonl", "outbuild status", "outbuild watch --output jsonl",
+		"`outbuild`, `agent-comms`, and `agc`",
 	} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("root help is missing %q:\n%s", want, help)

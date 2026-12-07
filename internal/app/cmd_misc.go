@@ -34,9 +34,8 @@ import (
 func (c *cli) completionCmd(root *cobra.Command) *cobra.Command {
 	return &cobra.Command{Use: "completion <bash|zsh|fish|powershell>", Args: cobra.ExactArgs(1),
 		Long: "Generate a shell completion script for agent-comms.\n\n" +
-			"The script completes the `agent-comms` command. To also complete the\n" +
-			"`agc` alias in bash, append `complete -F __start_agent-comms agc` to it\n" +
-			"(zsh: `compdef _agent-comms agc`).",
+			"In bash, add `complete -F __start_agent-comms outbuild agc` to register the aliases. " +
+			"In zsh, use `compdef _agent-comms outbuild agc`.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch args[0] {
 			case "bash":

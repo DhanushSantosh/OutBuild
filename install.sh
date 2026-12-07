@@ -56,7 +56,46 @@ IDENTITY=$(printf '%s' "https://github.com/$REPO/.github/workflows/release.yml@r
 "$TMP/$VERIFIER" --bundle "$TMP/$NAME.bundle" --certificate-identity-regexp "^${IDENTITY}$" --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$TMP/$NAME"
 mkdir -p "$INSTALL_DIR"; [ ! -f "$INSTALL_DIR/agent-comms" ] || cp "$INSTALL_DIR/agent-comms" "$INSTALL_DIR/agent-comms.previous"
 install -m 0755 "$TMP/$NAME" "$INSTALL_DIR/agent-comms"
-# agc: a relative, by-name symlink so it keeps resolving after
-# `agent-comms update` replaces the binary in place. RFC 0030.
+# The verified release and its rollback path keep the same binary name.
+# Relative links follow it when the updater replaces it in place.
 ln -sf agent-comms "$INSTALL_DIR/agc"
+OUTBUILD="$INSTALL_DIR/outbuild"
+if [ -L "$OUTBUILD" ] && [ "$(readlink "$OUTBUILD")" = agent-comms ]; then
+  echo "Outbuild is available as $OUTBUILD"
+elif [ -e "$OUTBUILD" ] || [ -L "$OUTBUILD" ]; then
+  echo "An existing command occupies $OUTBUILD. Use agc or agent-comms for this installation." >&2
+elif ln -s agent-comms "$OUTBUILD"; then
+  echo "Outbuild is available as $OUTBUILD"
+else
+  echo "Could not create $OUTBUILD. Use agc or agent-comms for this installation." >&2
+fi
 echo "Installed Agent Comms $TAG to $INSTALL_DIR/agent-comms (also as $INSTALL_DIR/agc)"
+
+case "$OS:${SHELL:-/bin/zsh}:${INSTALL_DIR%/}" in
+  darwin:*/zsh:"$HOME/.local/bin"|darwin:zsh:"$HOME/.local/bin")
+    # Terminal's default login shell and other interactive zsh sessions both read .zshrc.
+    ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
+    if [ -f "$ZSHRC" ] && grep -Fqx '# Agent Comms PATH' "$ZSHRC"; then
+      echo "Open a new terminal or reload $ZSHRC to use agc."
+    elif { [ -f "$ZSHRC" ] || { [ ! -e "$ZSHRC" ] && [ ! -L "$ZSHRC" ]; }; } &&
+      cat >> "$ZSHRC" <<'ZSH'
+
+# Agent Comms PATH
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+ZSH
+    then
+      echo "Added ~/.local/bin to $ZSHRC. Open a new terminal or reload that file to use agc."
+    else
+      echo "Could not update $ZSHRC. Add ~/.local/bin to your shell's PATH to use agc." >&2
+    fi
+    ;;
+  darwin:*)
+    case ":$PATH:" in
+      *":"${INSTALL_DIR%/}":"*) ;;
+      *) echo "Add $INSTALL_DIR to your shell's PATH to use agc." ;;
+    esac
+    ;;
+esac

@@ -8,10 +8,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/charmbracelet/x/ansi"
 )
 

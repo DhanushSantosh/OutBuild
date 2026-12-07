@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 func TestOpenCodeOwnedServerHelper(t *testing.T) {

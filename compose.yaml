@@ -2,11 +2,11 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_DB: agent_comms
+      POSTGRES_DB: outbuild
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      POSTGRES_USER: agent_comms
+      POSTGRES_USER: outbuild
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agent_comms -d agent_comms"]
+      test: ["CMD-SHELL", "pg_isready -U outbuild -d outbuild"]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -21,7 +21,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      OUTBUILD_DATABASE_URL: postgres://agent_comms:${POSTGRES_PASSWORD}@postgres:5432/agent_comms?sslmode=disable
+      OUTBUILD_DATABASE_URL: postgres://outbuild:${POSTGRES_PASSWORD}@postgres:5432/outbuild?sslmode=disable
       OUTBUILD_LISTEN: 0.0.0.0:8787
       OUTBUILD_AUTHORITY_TOKEN: ${OUTBUILD_AUTHORITY_TOKEN:?set OUTBUILD_AUTHORITY_TOKEN}
       OUTBUILD_SERVICE_PRIVATE_KEY: ${OUTBUILD_SERVICE_PRIVATE_KEY:?set OUTBUILD_SERVICE_PRIVATE_KEY}

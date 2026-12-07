@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 const (
@@ -236,7 +236,7 @@ func TestInvocationDeliveryFailureDoesNotTerminateObligation(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			instance := setupWithLocalConnector(t)
-			outcomePath := os.Getenv("AGENT_COMMS_TEST_CONNECTOR_OUTCOME")
+			outcomePath := os.Getenv("OUTBUILD_TEST_CONNECTOR_OUTCOME")
 			outcome := "failure"
 			if coordinatorFirst {
 				outcome = "blocked-failure"
@@ -350,7 +350,7 @@ func TestFailedRedeliveryPreservesEarlierSuccessfulEvidence(t *testing.T) {
 		}
 	}
 	waitForDeliveryStatus(t, instance, successID, "SUCCEEDED")
-	if err = os.WriteFile(os.Getenv("AGENT_COMMS_TEST_CONNECTOR_OUTCOME"),
+	if err = os.WriteFile(os.Getenv("OUTBUILD_TEST_CONNECTOR_OUTCOME"),
 		[]byte("failure"), 0o600); err != nil {
 		t.Fatal(err)
 	}

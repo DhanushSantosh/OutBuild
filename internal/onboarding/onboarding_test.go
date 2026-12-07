@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 var forbiddenLiterals = []string{"AXIOM", "DAMON", "PRISM", "builder", "task-001"}
@@ -101,7 +101,7 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 
 // TestActiveOwnerFallbackDoesNotClaimHostBinding guards a real bug found
 // while live-testing: identity.ActorResolution.HostLabel is set whenever a
-// caller passed AGENT_COMMS_HOST_LABEL, regardless of which Source the
+// caller passed OUTBUILD_HOST_LABEL, regardless of which Source the
 // resolution actually landed on — including the project_owner fallback, the
 // project's very first, brand-new connection. The template must not say
 // "resolved via host binding" just because HostLabel happens to be

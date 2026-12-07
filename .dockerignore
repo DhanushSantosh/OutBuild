@@ -1,7 +1,7 @@
 # The server image builds Go sources only (see Dockerfile.server). Without
 # this file Docker uploads the whole tree as build context -- measured at
 # 614MB, of which sites/ is 782MB on disk and node_modules/ 583MB, none of
-# it reachable from cmd/agent-comms-server.
+# it reachable from cmd/outbuild-server.
 #
 # Keep in mind when editing: Dockerfile.server does `COPY . .` after the
 # dependency layer, so anything excluded here is absent from the build.
@@ -14,6 +14,8 @@
 .git
 .gitignore
 .worktrees
+.outbuild
+.agentcomms
 .agent-comms
 .claude
 .superpowers
@@ -30,7 +32,7 @@ dist
 **/.next
 **/test-results
 **/playwright-report
-agent-comms-fresh
+outbuild-fresh
 
 # Documentation and CI config, none of it compiled into the binary
 docs

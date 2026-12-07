@@ -4,7 +4,7 @@ import "testing"
 
 func TestParseMigrationCommandRequiresDatabaseURL(t *testing.T) {
 	if _, err := parseMigrationCommand("", []string{"plan"}); err == nil {
-		t.Fatal("expected an error when AGENT_COMMS_DATABASE_URL is empty")
+		t.Fatal("expected an error when OUTBUILD_DATABASE_URL is empty")
 	}
 }
 

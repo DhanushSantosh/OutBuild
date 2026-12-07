@@ -5,7 +5,7 @@ package doctor
 import (
 	"context"
 
-	"github.com/DhanushSantosh/AgentComms/internal/interactiveserve"
+	"github.com/DhanushSantosh/OutBuild/internal/interactiveserve"
 )
 
 // interactiveSocketProbe reports whether runtimeID's local PTY control

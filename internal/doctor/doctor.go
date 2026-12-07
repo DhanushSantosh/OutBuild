@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // Finding mirrors the shape `outbuild doctor --json` has always emitted,
@@ -88,7 +88,7 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 		add("ERROR", "MANAGED_BOOTSTRAP_MISSING", fmt.Sprintf("project root %s does not match the configured authority mode", store.Bootstrap), "Restore the bootstrap for this project before normal work.")
 	}
 	if !svc.Store.InstructionsPresent() {
-		add("ERROR", "AGENT_INSTRUCTIONS_MISSING", ".agent-comms/AGENT_INSTRUCTIONS.md is missing or empty", "Restore the generated instructions with the matching OutBuild release.")
+		add("ERROR", "AGENT_INSTRUCTIONS_MISSING", ".outbuild/AGENT_INSTRUCTIONS.md is missing or empty", "Restore the generated instructions with the matching OutBuild release.")
 	}
 	if cfg.SchemaVersion != model.SchemaVersion {
 		return findings, nil
@@ -123,7 +123,7 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 			break
 		}
 	}
-	connectorConfigPath := strings.TrimSpace(os.Getenv("AGENT_COMMS_CONNECTOR_CONFIG"))
+	connectorConfigPath := strings.TrimSpace(os.Getenv("OUTBUILD_CONNECTOR_CONFIG"))
 	connectorConfigs := map[string]daemon.ConnectorConfig{}
 	if connectorConfigPath != "" {
 		var connectorConfigErr error

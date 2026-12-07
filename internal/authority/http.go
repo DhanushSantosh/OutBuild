@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 )
 
 const (
@@ -108,7 +108,7 @@ func (s *HTTPServer) middleware(next http.Handler) http.Handler {
 		s.metrics.requests.Add(1)
 		if !s.authorized(r) {
 			s.metrics.rejected.Add(1)
-			w.Header().Set("WWW-Authenticate", `Bearer realm="agent-comms-authority"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="outbuild-authority"`)
 			writeError(w, http.StatusUnauthorized, &controlplane.Error{
 				Code: controlplane.CodeAuthorization, Message: "authority token is required",
 			})
@@ -366,26 +366,26 @@ func (s *HTTPServer) serveMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	stats := s.engine.db.Stats()
 	outbox, _ := s.engine.OutboxStats(r.Context())
-	_, _ = fmt.Fprintf(w, `# TYPE agent_comms_http_requests_total counter
-agent_comms_http_requests_total %d
-# TYPE agent_comms_http_rejected_total counter
-agent_comms_http_rejected_total %d
-# TYPE agent_comms_mutations_total counter
-agent_comms_mutations_total %d
-# TYPE agent_comms_conflicts_total counter
-agent_comms_conflicts_total %d
-# TYPE agent_comms_signature_failures_total counter
-agent_comms_signature_failures_total %d
-# TYPE agent_comms_http_in_flight gauge
-agent_comms_http_in_flight %d
-# TYPE agent_comms_mutation_duration_seconds_sum counter
-agent_comms_mutation_duration_seconds_sum %f
-# TYPE agent_comms_outbox_pending gauge
-agent_comms_outbox_pending %d
-# TYPE agent_comms_database_open_connections gauge
-agent_comms_database_open_connections %d
-# TYPE agent_comms_database_wait_count counter
-agent_comms_database_wait_count %d
+	_, _ = fmt.Fprintf(w, `# TYPE outbuild_http_requests_total counter
+outbuild_http_requests_total %d
+# TYPE outbuild_http_rejected_total counter
+outbuild_http_rejected_total %d
+# TYPE outbuild_mutations_total counter
+outbuild_mutations_total %d
+# TYPE outbuild_conflicts_total counter
+outbuild_conflicts_total %d
+# TYPE outbuild_signature_failures_total counter
+outbuild_signature_failures_total %d
+# TYPE outbuild_http_in_flight gauge
+outbuild_http_in_flight %d
+# TYPE outbuild_mutation_duration_seconds_sum counter
+outbuild_mutation_duration_seconds_sum %f
+# TYPE outbuild_outbox_pending gauge
+outbuild_outbox_pending %d
+# TYPE outbuild_database_open_connections gauge
+outbuild_database_open_connections %d
+# TYPE outbuild_database_wait_count counter
+outbuild_database_wait_count %d
 `, s.metrics.requests.Load(), s.metrics.rejected.Load(), s.metrics.mutations.Load(),
 		s.metrics.conflicts.Load(), s.metrics.signatureFails.Load(), s.metrics.inFlight.Load(),
 		float64(s.metrics.mutationNanos.Load())/float64(time.Second), outbox.Pending,

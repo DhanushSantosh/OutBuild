@@ -11,25 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/onboarding"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/onboarding"
 )
 
-const Runtime = ".agent-comms"
+const Runtime = ".outbuild"
 
-// Bootstrap is the managed marker file every initialized project carries at
-// its root. Renamed from the previous LegacyBootstrap (RFC 0031): ".agents"
-// is a name several unrelated agent-tooling projects also use for their own
-// directory, so init unconditionally refusing to run against anything at
-// that path (file or populated/empty directory) was a false-positive
-// collision, not a real one. ".agentcomms" matches this product's own name
-// and the "Runtime" directory it points at, removing the collision surface
-// instead of just making it more recoverable.
-const Bootstrap = ".agentcomms"
+// Bootstrap marks the project root and points tooling to the managed runtime.
+const Bootstrap = ".outbuild-project"
 
 // LegacyBootstrap is the pre-RFC-0031 bootstrap file name. Only referenced
-// by the ManagedFilesVersion 1->2 migration (removing a stale one left by
-// an older OutBuild version) and project deletion (best-effort cleanup
+// by the ManagedFilesVersion 1->2 migration (removing a stale marker) and project deletion (best-effort cleanup
 // of a project that was deleted before ever reconciling past that
 // migration) -- never written by a fresh init.
 const LegacyBootstrap = ".agents"
@@ -149,7 +141,7 @@ func validateConfig(config Config) (Config, error) {
 // runtimeIgnoreRules are the project-root entries that keep OutBuild'
 // own bootstrap file and runtime directory out of the host repository's
 // tracked/untracked-file surface.
-var runtimeIgnoreRules = []string{"/" + Bootstrap, "/.agent-comms/"}
+var runtimeIgnoreRules = []string{"/" + Bootstrap, "/.outbuild/"}
 
 // EnsureRuntimeHidden adds runtimeIgnoreRules to the project's .gitignore
 // if the project root is a Git repository, creating the file if the
@@ -157,7 +149,7 @@ var runtimeIgnoreRules = []string{"/" + Bootstrap, "/.agent-comms/"}
 // with no .gitignore yet still never shows OutBuild' own bootstrap file
 // or runtime directory as untracked after `init` runs. A prior version of
 // this only wrote to the local, per-clone .git/info/exclude and only
-// covered /.agent-comms/, which meant .agents always showed up untracked
+// covered /.outbuild/, which meant .agents always showed up untracked
 // and the exclusion never traveled with the repo for other clones/
 // collaborators; both gaps are why this now edits the real .gitignore.
 func (s *Store) EnsureRuntimeHidden() error {
@@ -196,11 +188,11 @@ func (s *Store) EnsureRuntimeHidden() error {
 }
 
 func ServiceBootstrap() []byte {
-	return []byte("# OutBuild managed bootstrap\nruntime = .agent-comms\nmode = service\ninstructions = .agent-comms/AGENT_INSTRUCTIONS.md\n")
+	return []byte("# OutBuild managed bootstrap\nruntime = .outbuild\nmode = service\ninstructions = .outbuild/AGENT_INSTRUCTIONS.md\n")
 }
 
 func PersonalBootstrap() []byte {
-	return []byte("# OutBuild managed bootstrap\nruntime = .agent-comms\nmode = personal\ninstructions = .agent-comms/AGENT_INSTRUCTIONS.md\n")
+	return []byte("# OutBuild managed bootstrap\nruntime = .outbuild\nmode = personal\ninstructions = .outbuild/AGENT_INSTRUCTIONS.md\n")
 }
 
 func AgentInstructions() []byte {

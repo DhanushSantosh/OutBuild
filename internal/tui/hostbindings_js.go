@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 )
 
 // js/wasm variants of the TUI's host-dependent behaviors (see

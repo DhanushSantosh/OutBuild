@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/claudeserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/claudeserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 type claudeAdapter struct{}
@@ -36,8 +36,8 @@ func validateClaudeConfig(config *Config) error {
 	if config.ClaudeBudgetUSD <= 0 || config.ClaudeBudgetUSD > maxClaudeBudgetUSD {
 		return fmt.Errorf("claude budget must be greater than 0 and at most %.0f USD", float64(maxClaudeBudgetUSD))
 	}
-	if config.AgentCommsPath != "" {
-		if err := validateExecutablePath(config.AgentCommsPath, "allowed OutBuild executable"); err != nil {
+	if config.OutBuildPath != "" {
+		if err := validateExecutablePath(config.OutBuildPath, "allowed OutBuild executable"); err != nil {
 			return err
 		}
 	}
@@ -65,8 +65,8 @@ func (claudeAdapter) Arguments(config Config) []string {
 		// finds it and resumes it normally from then on.
 		arguments = append(arguments, "--session-id", config.SessionID)
 	}
-	if config.AgentCommsPath != "" {
-		arguments = append(arguments, "--allowedTools", "Bash("+config.AgentCommsPath+" *)")
+	if config.OutBuildPath != "" {
+		arguments = append(arguments, "--allowedTools", "Bash("+config.OutBuildPath+" *)")
 	}
 	if config.Model != "" {
 		arguments = append(arguments, "--model", config.Model)

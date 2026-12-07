@@ -38,22 +38,22 @@ function fixture(status, body) {
 }
 
 test("release lookup uses a server-only token and shares one request", async () => {
-  const previous = process.env.AGENT_COMMS_RELEASE_API_TOKEN;
-  process.env.AGENT_COMMS_RELEASE_API_TOKEN = "synthetic-build-token";
+  const previous = process.env.OUTBUILD_RELEASE_API_TOKEN;
+  process.env.OUTBUILD_RELEASE_API_TOKEN = "synthetic-build-token";
   try {
     const lookup = fixture(200, '{"tag_name":"v0.8.2"}');
     assert.deepEqual(await Promise.all([lookup.getLatestVersion(), lookup.getLatestVersion()]), ["0.8.2", "0.8.2"]);
     assert.equal(lookup.headers().Authorization, "Bearer synthetic-build-token");
     assert.equal(lookup.calls(), 1);
   } finally {
-    if (previous === undefined) delete process.env.AGENT_COMMS_RELEASE_API_TOKEN;
-    else process.env.AGENT_COMMS_RELEASE_API_TOKEN = previous;
+    if (previous === undefined) delete process.env.OUTBUILD_RELEASE_API_TOKEN;
+    else process.env.OUTBUILD_RELEASE_API_TOKEN = previous;
   }
 });
 
 test("anonymous builds omit authorization; bad responses fail closed", async () => {
-  const previous = process.env.AGENT_COMMS_RELEASE_API_TOKEN;
-  delete process.env.AGENT_COMMS_RELEASE_API_TOKEN;
+  const previous = process.env.OUTBUILD_RELEASE_API_TOKEN;
+  delete process.env.OUTBUILD_RELEASE_API_TOKEN;
   try {
     const lookup = fixture(200, '{"tag_name":"v0.8.2"}');
     assert.equal(await lookup.getLatestVersion(), "0.8.2");
@@ -62,6 +62,6 @@ test("anonymous builds omit authorization; bad responses fail closed", async () 
     await assert.rejects(fixture(200, "not-json").getLatestVersion(), SyntaxError);
     await assert.rejects(fixture(200, '{"tag_name":"not-a-version"}').getLatestVersion(), /invalid release tag/);
   } finally {
-    if (previous !== undefined) process.env.AGENT_COMMS_RELEASE_API_TOKEN = previous;
+    if (previous !== undefined) process.env.OUTBUILD_RELEASE_API_TOKEN = previous;
   }
 });

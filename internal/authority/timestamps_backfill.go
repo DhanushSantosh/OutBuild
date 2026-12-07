@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projection"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projection"
 )
 
 // entityTimestampsBackfill is RFC 0041's derived-state migration. Entity

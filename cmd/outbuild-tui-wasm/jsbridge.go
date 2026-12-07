@@ -6,12 +6,12 @@
 // io.Reader/io.Writer tui.Run needs, fed by (and feeding) two JS-callable
 // exports and one JS-side callback:
 //
-//   - JS calls agentCommsTUIWrite(bytes) on every xterm.js onData keystroke;
+//   - JS calls outbuildTUIWrite(bytes) on every xterm.js onData keystroke;
 //     the bytes are appended to jsInputBuffer, which tui.Run reads from.
-//   - JS calls agentCommsTUIResize(cols, rows) on load and on every
+//   - JS calls outbuildTUIResize(cols, rows) on load and on every
 //     xterm.js onResize; the encoded uv.WindowSizeEvent bytes (see
 //     resize.go) are appended to the same jsInputBuffer.
-//   - Go calls window.agentCommsTUIOnOutput(text) on every tui.Run write;
+//   - Go calls window.outbuildTUIOnOutput(text) on every tui.Run write;
 //     wasm-bridge.js sets that to `(text) => term.write(text)`.
 package main
 
@@ -22,7 +22,7 @@ import (
 
 // jsInputBuffer is an io.Reader fed by JS-side bytes (keystrokes from
 // xterm.js's onData, and synthetic resize-event bytes from
-// agentCommsTUIResize). Read blocks until at least one byte is available --
+// outbuildTUIResize). Read blocks until at least one byte is available --
 // there is no EOF; the browser tab's lifetime is the program's lifetime.
 type jsInputBuffer struct {
 	mu     sync.Mutex
@@ -61,11 +61,11 @@ func (b *jsInputBuffer) Read(p []byte) (int, error) {
 }
 
 // jsOutputWriter is an io.Writer that forwards every write to xterm.js via
-// the window.agentCommsTUIOnOutput callback wasm-bridge.js installs.
+// the window.outbuildTUIOnOutput callback wasm-bridge.js installs.
 type jsOutputWriter struct{}
 
 func (jsOutputWriter) Write(p []byte) (int, error) {
-	js.Global().Call("agentCommsTUIOnOutput", string(p))
+	js.Global().Call("outbuildTUIOnOutput", string(p))
 	return len(p), nil
 }
 
@@ -75,13 +75,13 @@ func (jsOutputWriter) Write(p []byte) (int, error) {
 // practice this just means calling it synchronously from main() before
 // starting that goroutine, which is what wasm_main.go does.
 func registerJSBridge(input *jsInputBuffer) {
-	js.Global().Set("agentCommsTUIWrite", js.FuncOf(func(this js.Value, args []js.Value) any {
+	js.Global().Set("outbuildTUIWrite", js.FuncOf(func(this js.Value, args []js.Value) any {
 		data := make([]byte, args[0].Get("length").Int())
 		js.CopyBytesToGo(data, args[0])
 		input.write(data)
 		return nil
 	}))
-	js.Global().Set("agentCommsTUIResize", js.FuncOf(func(this js.Value, args []js.Value) any {
+	js.Global().Set("outbuildTUIResize", js.FuncOf(func(this js.Value, args []js.Value) any {
 		cols, rows := args[0].Int(), args[1].Int()
 		input.write(encodeWindowSizeEvent(cols, rows))
 		return nil

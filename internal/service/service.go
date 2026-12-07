@@ -15,14 +15,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
-	"github.com/DhanushSantosh/AgentComms/internal/remote"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/google/uuid"
 )
 
@@ -705,7 +705,7 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 		return event, fmt.Errorf("registration recorded but could not load the identity profile registry: %w", e)
 	}
 	name := cfg.ProjectID + ":" + actor
-	user.Profiles[name] = identity.Profile{Name: name, ProjectID: cfg.ProjectID, Actor: actor, ProjectRoot: s.Store.Root, HostLabel: os.Getenv("AGENT_COMMS_HOST_LABEL")}
+	user.Profiles[name] = identity.Profile{Name: name, ProjectID: cfg.ProjectID, Actor: actor, ProjectRoot: s.Store.Root, HostLabel: os.Getenv("OUTBUILD_HOST_LABEL")}
 	// Scoped to the registering session when one is recognized, rather
 	// than the legacy machine-wide field every other process on this
 	// account would otherwise inherit too -- see RFC 0016.
@@ -725,7 +725,7 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 	// live: exactly this is how a project's shared legacy slot ended up
 	// permanently pointed at an agent instead of its human owner, with no
 	// further action from anyone. A session-less caller must already pass
-	// --actor/AGENT_COMMS_ACTOR explicitly on every write regardless (see
+	// --actor/OUTBUILD_ACTOR explicitly on every write regardless (see
 	// RFC 0017), so it never needed this convenience to begin with.
 	if sessionID != "" && user.ActiveProfileFor(sessionID) == "" {
 		user.SetActiveProfileFor(sessionID, name)
@@ -934,7 +934,7 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
 	defer cancel()
 	if cfg.RuntimeMode == "service" {
-		client, clientErr := remote.NewWithToken(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_TOKEN")))
+		client, clientErr := remote.NewWithToken(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")))
 		if clientErr != nil {
 			return DeleteProjectResult{}, clientErr
 		}

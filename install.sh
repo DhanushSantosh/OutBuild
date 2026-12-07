@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-VERSION="${OUTBUILD_VERSION:-${AGENT_COMMS_VERSION:-v1.1.0}}"
-INSTALL_DIR="${OUTBUILD_INSTALL_DIR:-${AGENT_COMMS_INSTALL_DIR:-$HOME/.local/bin}}"
+VERSION="${OUTBUILD_VERSION:-}"
+INSTALL_DIR="${OUTBUILD_INSTALL_DIR:-$HOME/.local/bin}"
 REPO="DhanushSantosh/AgentComms"
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
@@ -20,12 +20,8 @@ for a in d['assets']: print(a['name']+' '+a['browser_download_url'])
 PY
 TAG=$(head -1 "$TMP/urls")
 asset_url(){ awk -v n="$1" '$1==n{print $2}' "$TMP/urls"; }
-PREFIX=outbuild
-if [ -z "$(asset_url "outbuild-$OS-$ARCH")" ] && [ -n "$(asset_url "agent-comms-$OS-$ARCH")" ]; then
-  PREFIX=agent-comms
-fi
-NAME="$PREFIX-$OS-$ARCH"
-VERIFIER="$PREFIX-verify-$OS-$ARCH"
+NAME="outbuild-$OS-$ARCH"
+VERIFIER="outbuild-verify-$OS-$ARCH"
 for F in "$NAME" "$VERIFIER" checksums.txt "$NAME.bundle"; do U=$(asset_url "$F"); [ -n "$U" ] || { echo "release missing $F" >&2; exit 1; }; curl -fsSL "$U" -o "$TMP/$F"; done
 curl -fsSL "https://raw.githubusercontent.com/$REPO/$VERSION/release-verifier-checksums.txt" -o "$TMP/verifier-pins.txt"
 checksum_of(){
@@ -83,7 +79,7 @@ case "$OS:${SHELL:-/bin/zsh}:${INSTALL_DIR%/}" in
   darwin:*/zsh:"$HOME/.local/bin"|darwin:zsh:"$HOME/.local/bin")
     # Terminal's default login shell and other interactive zsh sessions both read .zshrc.
     ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
-    if [ -f "$ZSHRC" ] && grep -Fqx -e '# OutBuild PATH' -e '# Agent Comms PATH' "$ZSHRC"; then
+    if [ -f "$ZSHRC" ] && grep -Fqx '# OutBuild PATH' "$ZSHRC"; then
       echo "Open a new terminal or reload $ZSHRC to use outbuild."
     elif { [ -f "$ZSHRC" ] || { [ ! -e "$ZSHRC" ] && [ ! -L "$ZSHRC" ]; }; } &&
       cat >> "$ZSHRC" <<'ZSH'

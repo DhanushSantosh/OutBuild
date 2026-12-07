@@ -6,7 +6,7 @@
 // directory that is not, and was never meant to be, a real initialized
 // OutBuild project -- so it must never be written inside that
 // directory. See RFC 0035: writing directly into
-// <root>/.agent-comms/cache/*.json (the exact directory name a real
+// <root>/.outbuild/cache/*.json (the exact directory name a real
 // project uses for its own managed state) is what left a stray directory
 // indistinguishable from a real project, the root cause of a v0.7.0 bug
 // (commit 13d8cf0).
@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 )
 
 // Path returns the cache file path for (root, kind). root is typically a

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/DhanushSantosh/AgentComms/internal/branding"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -12,12 +11,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 )
 
 func main() {
-	branding.ApplyEnvironment()
 	if err := run(); err != nil {
 		slog.Error("daemon stopped", "error", err)
 		os.Exit(1)
@@ -25,8 +23,8 @@ func main() {
 }
 
 func run() error {
-	authorityURL := strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_URL"))
-	serverPublicKey := strings.TrimSpace(os.Getenv("AGENT_COMMS_SERVICE_PUBLIC_KEY"))
+	authorityURL := strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_URL"))
+	serverPublicKey := strings.TrimSpace(os.Getenv("OUTBUILD_SERVICE_PUBLIC_KEY"))
 	if authorityURL == "" || serverPublicKey == "" {
 		return errors.New("OUTBUILD_AUTHORITY_URL and OUTBUILD_SERVICE_PUBLIC_KEY are required")
 	}
@@ -34,11 +32,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	cachePath := os.Getenv("AGENT_COMMS_CACHE_PATH")
+	cachePath := os.Getenv("OUTBUILD_CACHE_PATH")
 	if cachePath == "" {
 		cachePath = filepath.Join(configDir, "cache.db")
 	}
-	endpoint := os.Getenv("AGENT_COMMS_DAEMON_ENDPOINT")
+	endpoint := os.Getenv("OUTBUILD_DAEMON_ENDPOINT")
 	if endpoint == "" {
 		endpoint = defaultEndpoint(configDir)
 	}
@@ -53,16 +51,16 @@ func run() error {
 	slog.Info("daemon listening", "endpoint", endpoint)
 	return daemon.Run(ctx, daemon.RunConfig{
 		AuthorityURL: authorityURL, ServicePublicKey: serverPublicKey,
-		AuthorityToken: strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_TOKEN")),
+		AuthorityToken: strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 		CachePath:      cachePath, Endpoint: endpoint,
-		ConnectorConfigPath: strings.TrimSpace(os.Getenv("AGENT_COMMS_CONNECTOR_CONFIG")),
+		ConnectorConfigPath: strings.TrimSpace(os.Getenv("OUTBUILD_CONNECTOR_CONFIG")),
 		RuntimeMode:         "service", ProjectID: "*",
 	})
 }
 
 func defaultEndpoint(configDir string) string {
 	if runtime.GOOS == "windows" {
-		return `\\.\pipe\agent-comms`
+		return `\\.\pipe\outbuild`
 	}
 	return filepath.Join(configDir, "daemon.sock")
 }

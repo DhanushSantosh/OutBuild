@@ -25,6 +25,7 @@ func RuntimeKey(projectID, runtimeID string) (string, error) {
 	if !ValidRuntimeID(runtimeID) {
 		return "", errors.New("invalid runtime ID")
 	}
+	// Keep the v1 hash input stable so existing live runtime bindings retain their IDs.
 	raw := []byte("agent-comms/live-runtime/v1\x00")
 	raw = binary.BigEndian.AppendUint64(raw, uint64(len(projectID)))
 	raw = append(raw, projectID...)

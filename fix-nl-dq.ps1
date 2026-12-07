@@ -1,11 +1,11 @@
 param(
     [Parameter(Mandatory)]
     [string]$Project,
-    [string]$Binary = "D:\Work\Projects\AgentComms\agent-comms.exe"
+    [string]$Binary = "D:\Work\Projects\OutBuild\outbuild.exe"
 )
 
 $ErrorActionPreference = "Stop"
-$tmpDir = Join-Path $env:TEMP "agent-comms-body-fix"
+$tmpDir = Join-Path $env:TEMP "outbuild-body-fix"
 New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
 
 # Get document IDs from list

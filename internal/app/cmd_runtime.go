@@ -13,14 +13,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/interactiveserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/sessionbind"
-	"github.com/DhanushSantosh/AgentComms/internal/terminallaunch"
-	runtimeworker "github.com/DhanushSantosh/AgentComms/internal/worker"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/interactiveserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
+	"github.com/DhanushSantosh/OutBuild/internal/terminallaunch"
+	runtimeworker "github.com/DhanushSantosh/OutBuild/internal/worker"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 )
@@ -163,7 +163,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	var codexAddDirs []string
 	var executionTimeout, listenWait time.Duration
 	var claudeBudget float64
-	var once, allowAgentComms, codexIgnoreUserConfig bool
+	var once, allowOutBuild, codexIgnoreUserConfig bool
 	workerCommand := &cobra.Command{
 		Use:   "worker",
 		Short: "Run a governed autonomous Claude or Codex invocation worker",
@@ -188,14 +188,14 @@ func (c *cli) runtimeCmd() *cobra.Command {
 			}
 			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
-			agentCommsPath := ""
-			if allowAgentComms {
+			outbuildPath := ""
+			if allowOutBuild {
 				var pathErr error
-				agentCommsPath, pathErr = os.Executable()
+				outbuildPath, pathErr = os.Executable()
 				if pathErr != nil {
 					return fmt.Errorf("locate OutBuild executable: %w", pathErr)
 				}
-				agentCommsPath, pathErr = filepath.EvalSymlinks(agentCommsPath)
+				outbuildPath, pathErr = filepath.EvalSymlinks(outbuildPath)
 				if pathErr != nil {
 					return fmt.Errorf("resolve OutBuild executable: %w", pathErr)
 				}
@@ -210,7 +210,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 				Model: workerModel, PermissionMode: permissionMode, Sandbox: sandbox,
 				CodexAddDirs: codexAddDirs, CodexIgnoreUserConfig: codexIgnoreUserConfig,
 				ExecutionTimeout: executionTimeout, ListenWait: listenWait,
-				ClaudeBudgetUSD: claudeBudget, AgentCommsPath: agentCommsPath, Once: once,
+				ClaudeBudgetUSD: claudeBudget, OutBuildPath: outbuildPath, Once: once,
 				Status: func(status string) {
 					if !c.quiet {
 						_, _ = fmt.Fprintln(c.err, cliui.SanitizeInline(status))
@@ -236,7 +236,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	workerCommand.Flags().DurationVar(&executionTimeout, "execution-timeout", 30*time.Minute, "per-invocation execution timeout")
 	workerCommand.Flags().DurationVar(&listenWait, "listen-wait", controlplane.MaxInvocationListen, "bounded invocation listen duration")
 	workerCommand.Flags().Float64Var(&claudeBudget, "claude-max-budget-usd", 1, "Claude spend ceiling (per invocation for claude; per process for claude-live)")
-	workerCommand.Flags().BoolVar(&allowAgentComms, "claude-allow-outbuild", false, "allow only this OutBuild executable as an unattended Claude Bash command")
+	workerCommand.Flags().BoolVar(&allowOutBuild, "claude-allow-outbuild", false, "allow only this OutBuild executable as an unattended Claude Bash command")
 	workerCommand.Flags().BoolVar(&once, "once", false, "process at most one invocation and exit")
 
 	var bindSessionID string
@@ -292,7 +292,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	_ = sessionShow.MarkFlagRequired("id")
 
 	var interactiveServeID string
-	var interactiveClaudeAllowAgentComms bool
+	var interactiveClaudeAllowOutBuild bool
 	var interactiveLaunchTerminal bool
 	var interactiveTakeoverPID int
 	interactiveServe := &cobra.Command{
@@ -303,9 +303,9 @@ func (c *cli) runtimeCmd() *cobra.Command {
 			if cmd.Flags().ArgsLenAtDash() == -1 {
 				return errors.New(`interactive-serve requires "--" before the wrapped command, e.g. "outbuild runtime interactive-serve --id codex-runner -- codex"`)
 			}
-			if interactiveClaudeAllowAgentComms {
+			if interactiveClaudeAllowOutBuild {
 				var err error
-				args, err = withClaudeAllowAgentComms(args, os.Executable)
+				args, err = withClaudeAllowOutBuild(args, os.Executable)
 				if err != nil {
 					return err
 				}
@@ -328,7 +328,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	}
 	interactiveServe.Flags().StringVar(&interactiveServeID, "id", "", "runtime ID")
 	_ = interactiveServe.MarkFlagRequired("id")
-	interactiveServe.Flags().BoolVar(&interactiveClaudeAllowAgentComms, "claude-allow-outbuild", false, "wrapped command must be claude; scopes unattended Bash permission to this OutBuild executable only")
+	interactiveServe.Flags().BoolVar(&interactiveClaudeAllowOutBuild, "claude-allow-outbuild", false, "wrapped command must be claude; scopes unattended Bash permission to this OutBuild executable only")
 	interactiveServe.Flags().BoolVar(&interactiveLaunchTerminal, "launch-terminal", false, "open a new, dedicated terminal window running this same command instead of using the current one, then exit")
 	interactiveServe.Flags().IntVar(&interactiveTakeoverPID, "takeover-pid", 0, "gracefully terminate this PID (an existing live session for the same provider conversation) and wait for it to fully exit before starting, so resuming it with the wrapped command's own --continue/--resume flag never collides with a still-live copy; refuses if this process is itself a descendant of pid (e.g. run from an agent's own Bash tool call) -- pair with --launch-terminal instead")
 
@@ -440,7 +440,7 @@ func (c *cli) launchInteractiveServeInNewTerminal() error {
 // kill/respawn instead of racing each provider CLI's own recency-based
 // lookup. A runtime with no binding yet (its first-ever start) is returned
 // unchanged. Extracted from interactiveServe's RunE (like
-// withClaudeAllowAgentComms below) so this can be tested directly without
+// withClaudeAllowOutBuild below) so this can be tested directly without
 // needing a real pty.
 func pinInteractiveServeArgs(projectRoot, runtimeID string, args []string) []string {
 	binding, ok, err := sessionbind.Load(projectRoot, runtimeID)
@@ -579,7 +579,7 @@ func (c *cli) heartbeatInteractiveRuntime(runtimeID, endpointID string) error {
 	return err
 }
 
-// withClaudeAllowAgentComms validates that args wraps claude (by basename)
+// withClaudeAllowOutBuild validates that args wraps claude (by basename)
 // and, if so, appends --allowedTools rules scoped to outbuild so a claude
 // runtime under interactive-serve can drive `outbuild invocation *`
 // unattended without gaining Bash access to anything else.
@@ -599,20 +599,20 @@ func (c *cli) heartbeatInteractiveRuntime(runtimeID, endpointID string) error {
 // executablePath is injected (rather than calling os.Executable directly)
 // so tests can exercise this without depending on the actual test binary's
 // path.
-func withClaudeAllowAgentComms(args []string, executablePath func() (string, error)) ([]string, error) {
+func withClaudeAllowOutBuild(args []string, executablePath func() (string, error)) ([]string, error) {
 	if len(args) == 0 || filepath.Base(args[0]) != "claude" {
 		return nil, errors.New("--claude-allow-outbuild only applies when the wrapped command is claude")
 	}
-	agentCommsPath, err := executablePath()
+	outbuildPath, err := executablePath()
 	if err != nil {
 		return nil, fmt.Errorf("locate OutBuild executable: %w", err)
 	}
-	agentCommsPath, err = filepath.EvalSymlinks(agentCommsPath)
+	outbuildPath, err = filepath.EvalSymlinks(outbuildPath)
 	if err != nil {
 		return nil, fmt.Errorf("resolve OutBuild executable: %w", err)
 	}
 	out := append([]string{}, args...)
-	out = append(out, "--allowedTools", "Bash("+agentCommsPath+" *)")
-	out = append(out, "--allowedTools", "Bash("+filepath.Base(agentCommsPath)+" *)")
+	out = append(out, "--allowedTools", "Bash("+outbuildPath+" *)")
+	out = append(out, "--allowedTools", "Bash("+filepath.Base(outbuildPath)+" *)")
 	return out, nil
 }

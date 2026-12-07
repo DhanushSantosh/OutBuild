@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/spf13/cobra"
 )
 

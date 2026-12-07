@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/doctor"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/doctor"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 func setup(t *testing.T) *service.Service {

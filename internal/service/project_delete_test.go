@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 // TestDeleteProjectRequiresOwnerRole confirms the OWNER-only gate holds

@@ -14,8 +14,8 @@ import (
 // directory with no initialized project, and projectOptional commands
 // must degrade instead of erroring.
 func TestProjectIndependentCommandsRunWithoutAProject(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	bare := t.TempDir()
 	for _, args := range [][]string{
 		{"config", "--project", bare, "--json"},

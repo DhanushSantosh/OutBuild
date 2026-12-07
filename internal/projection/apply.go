@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 )
 
 func ApplyEvent(s *model.State, e model.Event) error {

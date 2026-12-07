@@ -23,8 +23,8 @@ Compose stack:
 
 ```sh
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export AGENT_COMMS_SERVICE_PRIVATE_KEY="<base64 Ed25519 private key>"
-export AGENT_COMMS_AUTHORITY_TOKEN="$(openssl rand -hex 32)"
+export OUTBUILD_SERVICE_PRIVATE_KEY="<base64 Ed25519 private key>"
+export OUTBUILD_AUTHORITY_TOKEN="$(openssl rand -hex 32)"
 docker compose up --build
 ```
 
@@ -33,34 +33,34 @@ mode. Do not expose it remotely without TLS and an authority token.
 
 ## Production requirements
 
-Run `agent-comms-server` with:
+Run `outbuild-server` with:
 
-- `AGENT_COMMS_ENV=production`;
-- `AGENT_COMMS_DATABASE_URL` pointing to PostgreSQL;
-- `AGENT_COMMS_AUTHORITY_TOKEN` set to a high-entropy bearer token shared only
+- `OUTBUILD_ENV=production`;
+- `OUTBUILD_DATABASE_URL` pointing to PostgreSQL;
+- `OUTBUILD_AUTHORITY_TOKEN` set to a high-entropy bearer token shared only
   with trusted service-mode clients;
-- `AGENT_COMMS_SERVICE_KEY_FILE` pointing to a mode-0600 secret-mounted
+- `OUTBUILD_SERVICE_KEY_FILE` pointing to a mode-0600 secret-mounted
   Ed25519 private key;
-- `AGENT_COMMS_TLS_CERT` and `AGENT_COMMS_TLS_KEY`.
+- `OUTBUILD_TLS_CERT` and `OUTBUILD_TLS_KEY`.
 
 The service rejects production startup without TLS or an explicit signing
 key or authority token. `/health/live` reports liveness and `/health/ready`
 checks PostgreSQL readiness without authentication for supervisors. All other
 HTTP endpoints, including `/metrics`, require
-`Authorization: Bearer $AGENT_COMMS_AUTHORITY_TOKEN`. Graceful shutdown drains
+`Authorization: Bearer $OUTBUILD_AUTHORITY_TOKEN`. Graceful shutdown drains
 accepted HTTP requests and stops the transactional outbox worker.
 
 Connection-pool and admission limits are controlled with
-`AGENT_COMMS_DB_MAX_CONNECTIONS`, `AGENT_COMMS_DB_MIN_CONNECTIONS`, and
-`AGENT_COMMS_MAX_IN_FLIGHT`.
+`OUTBUILD_DB_MAX_CONNECTIONS`, `OUTBUILD_DB_MIN_CONNECTIONS`, and
+`OUTBUILD_MAX_IN_FLIGHT`.
 
 ## Starting a team project
 
 Use the authority URL and public half of the configured service signing key:
 
 ```sh
-export AGENT_COMMS_AUTHORITY_TOKEN="<shared authority bearer token>"
-agent-comms init --mode service \
+export OUTBUILD_AUTHORITY_TOKEN="<shared authority bearer token>"
+outbuild init --mode service \
   --authority-url https://authority.example \
   --service-public-key "<base64 Ed25519 public key>"
 ```

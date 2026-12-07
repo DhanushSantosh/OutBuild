@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/DhanushSantosh/AgentComms/internal/acpclient"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/acpclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // openCodeACPPermissionEnv forces OpenCode's tool-category permission

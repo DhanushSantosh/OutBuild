@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	_ "modernc.org/sqlite"
 )
 

@@ -233,7 +233,7 @@ A coherence pass across the whole CLI: `live tail`'s ad-hoc file-watching is gon
 **Breaking**
 
 - Removed `outbuild live tail`; `live attach --provider claude|codex` is the one supported way to watch a live agent session now.
-- The managed bootstrap marker file renamed `.agents` -> `.agentcomms`; existing projects migrate automatically.
+- The managed bootstrap marker file renamed `.agents` -> `.outbuild-project`; existing projects migrate automatically.
 - Removed the `session` and `decision` command groups; CLI surface consolidated per RFC 0027.
 
 **Fixed**
@@ -299,7 +299,7 @@ A TUI you can drive with a mouse from a real-sized terminal, session-pinned inte
 
 - Full native mouse support across the TUI — click, scroll, sidebar and hub-tab navigation, double-click-to-act, and Project settings (the one view that was missing it) — plus dynamic responsive layout, so the TUI no longer requires a desktop-sized terminal.
 - `--takeover-pid` safely migrates a live interactive session, and every migrated/resumed session now pins its exact provider session ID (auto-discovered for claude and opencode) instead of racing each provider CLI's own "most recent session" guess.
-- A declarative JSON adapter specification system: add a new CLI provider by dropping a spec file under `.agent-comms/adapters/`, no Go changes required.
+- A declarative JSON adapter specification system: add a new CLI provider by dropping a spec file under `.outbuild/adapters/`, no Go changes required.
 - `runtime.delete`, `task lock`, `runtime verify-adapter`, and human-readable table output by default for agent/runtime/invocation list commands.
 - A public marketing site and docs site.
 
@@ -319,7 +319,7 @@ A hotfix restoring the Cosign-signed installer bundles that v0.2.0's CLI release
 
 **Fixed**
 
-- The published release was missing the Cosign `.bundle` file for every primary CLI binary (`agent-comms-{os}-{arch}[.exe]`) — `install.sh` and `install.ps1` both require that exact file and fail closed without it, so a fresh install of v0.2.0's CLI never worked. The daemon and server binaries were unaffected (their release-asset wildcards happened to sweep the bundle in); Cosign was already signing the CLI bundles too, they simply were never attached to the release.
+- The published release was missing the Cosign `.bundle` file for every primary CLI binary (`outbuild-{os}-{arch}[.exe]`) — `install.sh` and `install.ps1` both require that exact file and fail closed without it, so a fresh install of v0.2.0's CLI never worked. The daemon and server binaries were unaffected (their release-asset wildcards happened to sweep the bundle in); Cosign was already signing the CLI bundles too, they simply were never attached to the release.
 
 ## v0.2.0 — "Chain of Custody" — Beta — 2026-07-31
 
@@ -356,7 +356,7 @@ First tagged release: terminal-native, signed coordination between humans and ag
 **Changed**
 
 - Automatically replace incompatible local daemons through protocol negotiation.
-- Keep `.agent-comms/` out of the host repository's normal Git status.
+- Keep `.outbuild/` out of the host repository's normal Git status.
 - Make arrow-key navigation, focus modes, action availability, and signed-change review explicit in the TUI.
 - Recover cache gaps, daemon restarts, and lost mutation responses with the original idempotency key and signed command.
 

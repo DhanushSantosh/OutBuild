@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 func TestSlowHealthyDaemonFixtureResolvesBuildIDBeforeServing(t *testing.T) {
@@ -41,8 +41,8 @@ func TestSlowHealthyDaemonFixtureResolvesBuildIDBeforeServing(t *testing.T) {
 
 func TestReplacementDaemonHealthProbeUsesReadinessBudget(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", t.TempDir())
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	}); err != nil {
@@ -79,8 +79,8 @@ func TestTestDaemonLauncherPreservesEarlyExitLogAfterParentClosesWriter(t *testi
 	root := t.TempDir()
 	cleanupProjectDaemon(t, root)
 	configDir := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", configDir)
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", configDir)
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	}); err != nil {

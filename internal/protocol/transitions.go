@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 func overlap(a, b []string) bool {
@@ -517,8 +517,8 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			// *why* -- the rejection looks identical whether the actor
 			// genuinely lacks standing or (just as commonly, in practice) the
 			// caller simply resolved to the wrong actor in the first place
-			// (a stale `profile use`, a leftover AGENT_COMMS_ACTOR/
-			// AGENT_COMMS_HOST_LABEL env var, or picking the wrong identity
+			// (a stale `profile use`, a leftover OUTBUILD_ACTOR/
+			// OUTBUILD_HOST_LABEL env var, or picking the wrong identity
 			// from the TUI's actor switcher). Naming the resolved actor and
 			// its actual current role turns that into a one-line diagnosis
 			// instead of a silent puzzle -- this validator is the one shared

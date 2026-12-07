@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/authority"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/personalauthority"
+	"github.com/DhanushSantosh/OutBuild/internal/authority"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
 	"github.com/google/uuid"
 )
 
@@ -35,9 +35,9 @@ func TestCheckedDocumentUpdateSerializesWriters(t *testing.T) {
 		checkConcurrentDocumentUpdates(t, engine)
 	})
 	t.Run("Team", func(t *testing.T) {
-		databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+		databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 		if databaseURL == "" {
-			t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+			t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 		}
 		signer, err := controlplane.GenerateSigner()
 		if err != nil {

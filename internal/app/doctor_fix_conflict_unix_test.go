@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // TestDoctorFixDoesNotClaimNothingToRepairWhenARepairFailed is the
@@ -27,8 +27,8 @@ import (
 // the whole call with flock, exactly as another process would.
 func TestDoctorFixDoesNotClaimNothingToRepairWhenARepairFailed(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {

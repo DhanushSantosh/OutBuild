@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/tui"
-	"github.com/DhanushSantosh/AgentComms/internal/wasmdemo"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/tui"
+	"github.com/DhanushSantosh/OutBuild/internal/wasmdemo"
 )
 
 // TestBootstrapDemoServiceDraftsDoesNotPanic is the regression test for a
@@ -66,7 +66,7 @@ func TestBootstrapDemoServiceDraftsDoesNotPanic(t *testing.T) {
 // under the runtime directory, but bootstrapProject only created "cache" --
 // service.Service.AddArtifact (reachable from a live TUI session via
 // internal/tui/artifacts.go) writes straight to
-// <root>/.agent-comms/artifacts/sha256/<sum> via os.WriteFile with no
+// <root>/.outbuild/artifacts/sha256/<sum> via os.WriteFile with no
 // MkdirAll of its own, assuming a real project's directory already exists.
 // A live visitor attaching an artifact during the demo session would have
 // hit a filesystem error a real project could never produce. Exercises the
@@ -122,8 +122,8 @@ func TestBootstrapProjectSetsDaemonIdentityForHealthLive(t *testing.T) {
 	d.SetPersonalMode(true)
 
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
 
 	if _, err = bootstrapProject(context.Background(), d, authority, root, signer); err != nil {
 		t.Fatal(err)

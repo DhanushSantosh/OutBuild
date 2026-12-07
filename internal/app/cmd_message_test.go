@@ -17,8 +17,8 @@ import (
 func TestInboxUnreadReflectsPerRecipientObligation(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -103,8 +103,8 @@ func TestInboxUnreadReflectsPerRecipientObligation(t *testing.T) {
 func TestInboxLimitIsDeterministic(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -154,8 +154,8 @@ func TestInboxLimitIsDeterministic(t *testing.T) {
 func TestInboxLimitSelectsNewestMessageRegardlessOfID(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	must := func(args ...string) {
 		t.Helper()
@@ -210,8 +210,8 @@ func TestInboxLimitSelectsNewestMessageRegardlessOfID(t *testing.T) {
 func TestMessageShow(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -260,8 +260,8 @@ func TestMessageShow(t *testing.T) {
 func TestApprovalShowDefaultsIncludeReviewedOperationAndExpiry(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -304,8 +304,8 @@ func TestApprovalShowDefaultsIncludeReviewedOperationAndExpiry(t *testing.T) {
 func TestInboxEmptyStateDistinguishesNothingFromNoMatches(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -362,8 +362,8 @@ func extractResult(t *testing.T, envelope []byte) []byte {
 // the signed event must still record the canonical actor ID.
 func TestMessagePostAcceptsADisplayNameAndRecordsTheActorID(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {
@@ -419,8 +419,8 @@ func TestMessagePostAcceptsADisplayNameAndRecordsTheActorID(t *testing.T) {
 // timestamp for it to reject.
 func TestApprovalRequestRefusesANegativeExpiry(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {
@@ -452,8 +452,8 @@ func TestApprovalRequestRefusesANegativeExpiry(t *testing.T) {
 // grepping for the resolver rather than trusting the RFC.
 func TestDisplayNamesResolveForTaskAndInvocationTargetsToo(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {
@@ -498,8 +498,8 @@ func TestDisplayNamesResolveForTaskAndInvocationTargetsToo(t *testing.T) {
 // still unresolved, plus the regression the previous fix introduced.
 func TestRemainingPrincipalReferenceSitesResolveDisplayNames(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {
@@ -559,8 +559,8 @@ func TestRemainingPrincipalReferenceSitesResolveDisplayNames(t *testing.T) {
 // the reference themselves and can act on that list.
 func TestExplicitActorNamesTheCandidatesWhenTheDisplayNameIsAmbiguous(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {

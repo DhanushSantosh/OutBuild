@@ -8,12 +8,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/DhanushSantosh/AgentComms/internal/app"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/failure"
-	"github.com/DhanushSantosh/AgentComms/internal/mcp"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/app"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/failure"
+	"github.com/DhanushSantosh/OutBuild/internal/mcp"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 )
 
 const referencePath = "sites/docs/src/generated/reference.json"

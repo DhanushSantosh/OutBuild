@@ -14,9 +14,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DhanushSantosh/AgentComms/internal/claudepath"
+	"github.com/DhanushSantosh/OutBuild/internal/claudepath"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 )
 
 const (
@@ -32,7 +32,7 @@ type ProcessConfig struct {
 	WorkDir        string  `json:"work_dir"`
 	PermissionMode string  `json:"permission_mode"`
 	SystemPrompt   string  `json:"system_prompt"`
-	AgentCommsPath string  `json:"agent_comms_path,omitempty"`
+	OutBuildPath   string  `json:"outbuild_path,omitempty"`
 	Model          string  `json:"model,omitempty"`
 	SessionID      string  `json:"session_id,omitempty"`
 	MaxBudgetUSD   float64 `json:"max_budget_usd"`
@@ -109,8 +109,8 @@ func (p *Process) start(ctx context.Context) error {
 			arguments = append(arguments, "--session-id", p.config.SessionID)
 		}
 	}
-	if p.config.AgentCommsPath != "" {
-		arguments = append(arguments, "--allowedTools", "Bash("+p.config.AgentCommsPath+" *)")
+	if p.config.OutBuildPath != "" {
+		arguments = append(arguments, "--allowedTools", "Bash("+p.config.OutBuildPath+" *)")
 	}
 	if p.config.Model != "" {
 		arguments = append(arguments, "--model", p.config.Model)

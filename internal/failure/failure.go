@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 )
 
 const CodeExternal = "EXTERNAL"

@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 	"github.com/google/uuid"
 )
 
@@ -20,9 +20,9 @@ import (
 // already loaded for personalauthority), so this needs its own live
 // verification rather than trusting parity by inspection.
 func TestPostgresOrchestratorGrantRejectsPrimaryKeySignatureOnceElevatedKeyRegistered(t *testing.T) {
-	databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if databaseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	serviceSigner, _ := controlplane.GenerateSigner()
 	engine, err := Open(context.Background(), Config{DatabaseURL: databaseURL}, serviceSigner)

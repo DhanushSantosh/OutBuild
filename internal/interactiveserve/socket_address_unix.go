@@ -12,7 +12,7 @@ import (
 // hard OS limits on AF_UNIX socket paths — 108 bytes total on Linux
 // (sockaddr_un.sun_path, including the null terminator) and 104 on macOS/
 // BSD. Confirmed live: a path nested under a project root plus
-// ".agent-comms/cache/interactive-sockets/<runtimeID>.sock" reliably blows
+// ".outbuild/cache/interactive-sockets/<runtimeID>.sock" reliably blows
 // through this for realistic project paths, not just unusually deep test
 // temp dirs — this is a real constraint to design around, not a rare edge
 // case.

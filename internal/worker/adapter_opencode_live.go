@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 // openCodeLiveAdapter drives OpenCode through a persistent `opencode
@@ -183,7 +183,7 @@ func openCodeAttachCommand(baseURL, workDir, sessionID string) string {
 // explicit --session-id keep resuming its own conversation across
 // invocations instead of starting a fresh one every time.
 func openCodeLiveSessionPath(workDir, runtimeID string) string {
-	return filepath.Join(workDir, ".agent-comms", "cache", "opencode-live-session-"+runtimeID+".json")
+	return filepath.Join(workDir, ".outbuild", "cache", "opencode-live-session-"+runtimeID+".json")
 }
 
 func loadOpenCodeLiveSessionID(workDir, runtimeID string) string {

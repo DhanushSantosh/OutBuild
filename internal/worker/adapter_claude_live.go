@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os/exec"
 
-	"github.com/DhanushSantosh/AgentComms/internal/claudeserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/claudeserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // claudeLiveAdapter drives one persistent Claude stream-json process through
@@ -42,7 +42,7 @@ func (claudeLiveAdapter) Execute(ctx context.Context, config Config, invocation 
 		ProjectID: config.ProjectID, Actor: config.Actor,
 		Executable: claudeExecutable, WorkDir: config.WorkDir,
 		PermissionMode: config.PermissionMode, SystemPrompt: claudeSystemPrompt(config.Actor),
-		AgentCommsPath: config.AgentCommsPath, Model: config.Model,
+		OutBuildPath: config.OutBuildPath, Model: config.Model,
 		SessionID: config.SessionID, MaxBudgetUSD: config.ClaudeBudgetUSD,
 	}); err != nil {
 		return "", fmt.Errorf("claude-live: register runtime: %w", err)

@@ -13,17 +13,17 @@ import (
 )
 
 func init() {
-	if os.Getenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS") != "1" {
+	if os.Getenv("OUTBUILD_FAKE_CLAUDE_PROCESS") != "1" {
 		return
 	}
-	marker := os.Getenv("AGENTCOMMS_FAKE_CLAUDE_CRASH_MARKER")
+	marker := os.Getenv("OUTBUILD_FAKE_CLAUDE_CRASH_MARKER")
 	if marker != "" {
 		if _, err := os.Stat(marker); os.IsNotExist(err) {
 			_ = os.WriteFile(marker, []byte("crashed"), 0o600)
 			os.Exit(9)
 		}
 	}
-	denied := os.Getenv("AGENTCOMMS_FAKE_CLAUDE_DENIED") == "1"
+	denied := os.Getenv("OUTBUILD_FAKE_CLAUDE_DENIED") == "1"
 	scanner := bufio.NewScanner(os.Stdin)
 	turn := 0
 	for scanner.Scan() {
@@ -54,7 +54,7 @@ func fakeProcessConfig(t *testing.T) ProcessConfig {
 }
 
 func TestProcessPersistsAcrossTurnsAndBroadcasts(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_PROCESS", "1")
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -85,8 +85,8 @@ func TestProcessPersistsAcrossTurnsAndBroadcasts(t *testing.T) {
 }
 
 func TestProcessRetriesOnceAfterCrash(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS", "1")
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_CRASH_MARKER", filepath.Join(t.TempDir(), "crashed"))
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_CRASH_MARKER", filepath.Join(t.TempDir(), "crashed"))
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -99,8 +99,8 @@ func TestProcessRetriesOnceAfterCrash(t *testing.T) {
 }
 
 func TestProcessTreatsPermissionDenialAsFailure(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS", "1")
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_DENIED", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_DENIED", "1")
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)

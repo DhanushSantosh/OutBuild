@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 // Actual worker + native provider seam, with no test-only policy override.
 // Owned ephemeral servers and disposable projects only; no shared URL adoption.
 func TestManualSmokeOpenCodeLiveWorkerPolicy(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native worker policy verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native worker policy verification")
 	}
 	for _, mode := range []string{"plan", "manual", "auto", "dontAsk", "acceptEdits"} {
 		t.Run(mode, func(t *testing.T) {

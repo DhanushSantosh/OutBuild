@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 func TestManualSmokeOpenCodeLiveWorkerReadAndGovernance(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native worker policy verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native worker policy verification")
 	}
 	for _, kind := range []string{"read", "bash", "external_directory"} {
 		t.Run(kind, func(t *testing.T) {

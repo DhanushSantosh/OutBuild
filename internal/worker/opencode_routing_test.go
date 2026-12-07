@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 func TestOpenCodeLiveDoesNotApproveForeignSession(t *testing.T) {
@@ -42,7 +42,7 @@ func TestOpenCodeLiveDoesNotApproveForeignSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
+			t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			events := make(chan string, 2)

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -18,9 +18,9 @@ import (
 // cleanup names only that generated fixture, never the configured base.
 func migrationDatabaseURL(t *testing.T) string {
 	t.Helper()
-	baseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	baseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if baseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	parsed, err := url.Parse(baseURL)
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Host == "" {
@@ -52,9 +52,9 @@ func migrationDatabaseURL(t *testing.T) string {
 }
 
 func TestMigrationFixtureDoesNotContaminateSharedDatabase(t *testing.T) {
-	sharedURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	sharedURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if sharedURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	ctx := context.Background()
 	shared, err := sql.Open("pgx", sharedURL)

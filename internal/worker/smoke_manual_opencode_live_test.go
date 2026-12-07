@@ -13,12 +13,12 @@ import (
 // pipeline (claim, execute, publish result) and confirms the session is
 // genuinely watchable afterward via the server's own REST API — the
 // actual test of the "live broadcast" this adapter exists for. Skipped
-// unless AGENTCOMMS_ACP_SMOKE=1, so it never runs in CI, and leaves a
+// unless OUTBUILD_ACP_SMOKE=1, so it never runs in CI, and leaves a
 // real opencode serve process running afterward (by design — that's the
 // whole point) for manual browser inspection if desired.
 func TestManualSmokeOpenCodeLive(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against a real opencode serve instance")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against a real opencode serve instance")
 	}
 	instance, root := workerService(t)
 	worker, err := New(Config{

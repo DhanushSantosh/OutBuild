@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/durablefs"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/releaseverify"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/durablefs"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/releaseverify"
 	"github.com/spf13/cobra"
 )
 
@@ -255,34 +255,48 @@ func fetchRelease(ctx context.Context, channel, version string) (githubRelease, 
 	}
 	if version != "" {
 		var r githubRelease
-		e = json.NewDecoder(resp.Body).Decode(&r)
-		return r, e
+		if e = json.NewDecoder(resp.Body).Decode(&r); e != nil {
+			return r, e
+		}
+		if !hasOutBuildAsset(r) {
+			return githubRelease{}, fmt.Errorf("release %s has no OutBuild binary for this platform", version)
+		}
+		return r, nil
 	}
 	var all []githubRelease
 	if e = json.NewDecoder(resp.Body).Decode(&all); e != nil {
 		return githubRelease{}, e
 	}
 	for _, r := range all {
-		if !r.Draft && (channel == "preview" || !r.Prerelease) {
+		if !r.Draft && (channel == "preview" || !r.Prerelease) && hasOutBuildAsset(r) {
 			return r, nil
 		}
 	}
 	return githubRelease{}, fmt.Errorf("no %s release is available", channel)
 }
-func installRelease(ctx context.Context, r githubRelease) (map[string]any, error) {
+func outBuildAssetName() string {
 	ext := ""
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	name := fmt.Sprintf("outbuild-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+	return fmt.Sprintf("outbuild-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+}
+
+func hasOutBuildAsset(r githubRelease) bool {
+	name := outBuildAssetName()
+	for _, asset := range r.Assets {
+		if asset.Name == name && asset.URL != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func installRelease(ctx context.Context, r githubRelease) (map[string]any, error) {
+	name := outBuildAssetName()
 	urls := map[string]string{}
 	for _, a := range r.Assets {
 		urls[a.Name] = a.URL
-	}
-	// Older signed releases keep their original asset names.
-	legacyName := fmt.Sprintf("agent-comms-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
-	if urls[name] == "" && urls[legacyName] != "" {
-		name = legacyName
 	}
 	for _, n := range []string{name, "checksums.txt", name + ".bundle"} {
 		if urls[n] == "" {

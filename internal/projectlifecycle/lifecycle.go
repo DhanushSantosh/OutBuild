@@ -24,14 +24,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/draftstore"
-	"github.com/DhanushSantosh/AgentComms/internal/durablefs"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/draftstore"
+	"github.com/DhanushSantosh/OutBuild/internal/durablefs"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/blang/semver"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -390,7 +390,7 @@ func inspectDatabases(root string, config store.Config) ([]databaseVersion, erro
 // This matters specifically because Reconcile's own concurrency guard --
 // the process-level upgrade.lock file -- only serializes the WRITE stages;
 // Inspect's read-only version checks run both before that lock is taken
-// and from unrelated commands (any `agent-comms` invocation reconciles the
+// and from unrelated commands (any `outbuild` invocation reconciles the
 // project it targets via PersistentPreRunE), so two ordinary commands
 // running at the same time can legitimately open the same SQLite file
 // concurrently.
@@ -436,7 +436,7 @@ func cacheHasUnmigratedDrafts(cachePath string) (bool, error) {
 // rejectSymlinkPath returns an error if path exists and is a symlink. A
 // missing path is not an error -- callers create it fresh in that case.
 // Guards every SQLite path this package opens or writes against a symlink
-// swap (e.g. .agent-comms/cache/personal-authority.db replaced with a
+// swap (e.g. .outbuild/cache/personal-authority.db replaced with a
 // symlink pointing at a different project's database), the same class of
 // check cleanProjectRoot/managedFilesCurrent/copyRegularFile already apply
 // to the project root and managed files -- SQLite paths need the identical
@@ -674,7 +674,7 @@ func projectionPath(root string, config store.Config) (string, error) {
 	if config.RuntimeMode == "personal" {
 		return filepath.Join(root, store.Runtime, "cache", "personal-projection.db"), nil
 	}
-	if configured := strings.TrimSpace(os.Getenv("AGENT_COMMS_CACHE_PATH")); configured != "" {
+	if configured := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH")); configured != "" {
 		return configured, nil
 	}
 	configDirectory, err := identity.ConfigDir()

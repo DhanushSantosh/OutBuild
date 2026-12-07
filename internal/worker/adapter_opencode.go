@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // openCodeAdapter drives OpenCode as a plain, direct CLI exec via `opencode
@@ -219,7 +219,7 @@ func parseOpenCodeOutput(raw string) (openCodeRunResult, string, error) {
 // underlying OpenCode session store is shared: these are different
 // adapters and a runtime's session shouldn't cross-wire between them.
 func openCodeSessionPath(workDir, runtimeID string) string {
-	return filepath.Join(workDir, ".agent-comms", "cache", "opencode-session-"+runtimeID+".json")
+	return filepath.Join(workDir, ".outbuild", "cache", "opencode-session-"+runtimeID+".json")
 }
 
 func loadOpenCodeSessionID(workDir, runtimeID string) string {

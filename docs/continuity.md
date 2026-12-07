@@ -27,7 +27,7 @@ padded.
 | `VERCEL_TOKEN` | GitHub Actions repository secret, used only by `deploy-sites.yml` to publish `sites/docs`/`sites/landing`. | Rotate from the Vercel account's token settings, then `gh secret set VERCEL_TOKEN`. Losing it stops doc/landing site deploys, nothing else -- it has no access to signing, releases, or the authority/event log. |
 | `DCO_OWNER_EMAILS` | Masked repository secret containing newline-separated historical and no-reply owner author identities. Contact information is not published in source. | The repository owner maintains the narrow allowlist with `gh secret set DCO_OWNER_EMAILS`. If absent, commits still require ordinary sign-offs; never add unrelated contributor identities to bypass DCO. |
 | Commit signing (SSH) | Per-machine/per-identity `~/.ssh/id_ed25519` (see CONTRIBUTING.md item 7), registered on GitHub as a *signing* key, not stored in this repository at all. | Each committer (human or agent identity) generates and registers their own; there is nothing central to hand off here by design. |
-| Project actor keys / elevated key | Platform credential store (OS keyring) per `docs/architecture.md`'s Integrity section, never in git history. Project-specific, not repository-specific. | Out of scope for repository continuity -- these belong to whoever runs a given Agent Comms *project*, not to this source repository. |
+| Project actor keys / elevated key | Platform credential store (OS keyring) per `docs/architecture.md`'s Integrity section, never in git history. Project-specific, not repository-specific. | Out of scope for repository continuity -- these belong to whoever runs a given OutBuild *project*, not to this source repository. |
 
 ## The `release` environment approval gate
 

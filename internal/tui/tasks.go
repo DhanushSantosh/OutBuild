@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/table"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 var taskCreateForm = &ActionForm{

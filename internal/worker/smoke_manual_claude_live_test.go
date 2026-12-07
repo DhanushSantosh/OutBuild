@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/claudeserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/claudeserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/google/uuid"
 )
 
@@ -17,8 +17,8 @@ import (
 // Claude subscription. It verifies project-scoped broker registration and
 // two HTTP prompt turns sharing one persistent provider conversation.
 func TestManualSmokeClaudeLive(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_CLAUDE_LIVE_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_CLAUDE_LIVE_SMOKE=1 to run the real Claude live smoke test")
+	if os.Getenv("OUTBUILD_CLAUDE_LIVE_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_CLAUDE_LIVE_SMOKE=1 to run the real Claude live smoke test")
 	}
 	claude, err := exec.LookPath("claude")
 	if err != nil {

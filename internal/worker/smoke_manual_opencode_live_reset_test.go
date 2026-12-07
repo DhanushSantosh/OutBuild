@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 func TestManualSmokeOpenCodeLiveResetCompletion(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native reset completion verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native reset completion verification")
 	}
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)

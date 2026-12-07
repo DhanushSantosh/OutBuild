@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/releaseverify"
+	"github.com/DhanushSantosh/OutBuild/internal/releaseverify"
 )
 
 // These tests exercise VerifyBlob against a real, live, published release
@@ -23,7 +23,7 @@ import (
 // it, so the default `go test ./...` stays fast and network-free; ci.yml's
 // security job (which already assumes network access for govulncheck) sets
 // it to actually exercise this live, for real, on every CI run.
-const liveTestEnvVar = "AGENT_COMMS_TEST_LIVE_RELEASE_VERIFY"
+const liveTestEnvVar = "OUTBUILD_TEST_LIVE_RELEASE_VERIFY"
 
 const (
 	pinnedReleaseTag  = "v0.3.0"

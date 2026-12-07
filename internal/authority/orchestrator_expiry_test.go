@@ -2,9 +2,9 @@ package authority
 
 import (
 	"context"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 	"github.com/google/uuid"
 	"os"
 	"testing"
@@ -18,9 +18,9 @@ func TestOrchestratorGrantExpiryRecoveryAuthority(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+			databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 			if databaseURL == "" {
-				t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+				t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 			}
 			engine, err := Open(context.Background(), Config{DatabaseURL: databaseURL}, serviceSigner)
 			if err != nil {

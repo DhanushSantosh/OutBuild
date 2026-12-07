@@ -17,5 +17,5 @@ import (
 // file's doc comment for why a marker file is needed at all on Windows,
 // unlike unix.
 func socketRootDir() string {
-	return filepath.Join(os.TempDir(), "agent-comms-interactive")
+	return filepath.Join(os.TempDir(), "outbuild-interactive")
 }

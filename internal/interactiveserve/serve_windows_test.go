@@ -246,7 +246,7 @@ func TestServeExportsActorToChildEnvironment(t *testing.T) {
 	fd := requireRealConsole(t)
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "printenv.cmd")
-	script := "@echo off\r\necho ACTOR=%AGENT_COMMS_ACTOR%\r\nexit /b 0\r\n"
+	script := "@echo off\r\necho ACTOR=%OUTBUILD_ACTOR%\r\nexit /b 0\r\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestServeExportsActorToChildEnvironment(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	if !bytes.Contains([]byte(stdout.String()), []byte("ACTOR=DAMON")) {
-		t.Fatalf("expected the child to see AGENT_COMMS_ACTOR=DAMON, got: %s", stdout.String())
+		t.Fatalf("expected the child to see OUTBUILD_ACTOR=DAMON, got: %s", stdout.String())
 	}
 }
 

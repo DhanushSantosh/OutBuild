@@ -7,8 +7,8 @@ import (
 )
 
 func TestProjectUpgradeStatusNoLongerExists(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	project := t.TempDir()
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {

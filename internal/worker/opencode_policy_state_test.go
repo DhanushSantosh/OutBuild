@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 type nativePolicyFixture struct {
@@ -30,7 +30,7 @@ type nativePolicyFixture struct {
 func newNativePolicyFixture(t *testing.T) (*nativePolicyFixture, Config) {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
 	canonical, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +332,7 @@ func TestOpenCodePolicySameRuntimeIDIsIsolatedAcrossProjects(t *testing.T) {
 	secondFixture, secondConfig := newNativePolicyFixture(t)
 	// Deliberately share one OS-user configuration namespace and logical ID.
 	// Only project identity may distinguish these workers' durable records.
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "shared-user"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "shared-user"))
 	if firstConfig.RuntimeID != secondConfig.RuntimeID {
 		t.Fatal("fixture did not retain the same logical runtime ID")
 	}

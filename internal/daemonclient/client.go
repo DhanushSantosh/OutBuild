@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 const maxResponseBytes = 8 * 1024 * 1024

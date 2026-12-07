@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/sessioncache"
-	"github.com/DhanushSantosh/AgentComms/internal/worker"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/sessioncache"
+	"github.com/DhanushSantosh/OutBuild/internal/worker"
 )
 
 // Binding records which provider conversation a runtime is bound to.

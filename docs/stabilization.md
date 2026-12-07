@@ -1,6 +1,6 @@
 # Project stabilization
 
-Agent Comms is in a stabilization phase. Work in this phase reduces ambiguity,
+OutBuild is in a stabilization phase. Work in this phase reduces ambiguity,
 removes contradictory behavior, and strengthens existing contracts before new
 capabilities are added.
 

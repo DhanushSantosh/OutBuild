@@ -1,4 +1,4 @@
-module github.com/DhanushSantosh/AgentComms
+module github.com/DhanushSantosh/OutBuild
 
 go 1.26.0
 

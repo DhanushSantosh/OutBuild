@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/sessioncache"
+	"github.com/DhanushSantosh/OutBuild/internal/sessioncache"
 )
 
 // ServerInfo is the locally-cached record of the persistent opencode serve
@@ -35,7 +35,7 @@ func ServerInfoPath(projectRoot string) (string, error) {
 // defaultServePort is the well-known port spawnServer always binds to.
 // Fixed rather than OS-assigned (as it once was) so a running instance can
 // always be found by address alone, even with no cache file at all — the
-// gap that let an earlier local cache reset (a project-level .agent-comms
+// gap that let an earlier local cache reset (a project-level .outbuild
 // archive/reset) silently orphan a still-running server on this exact port,
 // forever untracked, while every later EnsureServer call spawned a fresh
 // duplicate on a random port instead of finding it.

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 func TestRowListShowsBoundedScrollPosition(t *testing.T) {

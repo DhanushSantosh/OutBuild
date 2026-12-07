@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 func TestManualSmokeOpenCodeLiveSavedApprovalIsolation(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native approval isolation verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native approval isolation verification")
 	}
 	for _, scenario := range []string{"prior-turn", "foreign-runtime"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()
-			t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
+			t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
 			ctx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 			defer cancel()
 			owned := &openCodeLiveAdapter{}

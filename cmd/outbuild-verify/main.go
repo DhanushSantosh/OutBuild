@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/DhanushSantosh/AgentComms/internal/releaseverify"
+	"github.com/DhanushSantosh/OutBuild/internal/releaseverify"
 )
 
 func main() {

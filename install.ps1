@@ -1,5 +1,5 @@
 param(
-  [ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+(?:-(?:preview|rc)\.[0-9]+)?$')][string]$Version = 'v1.1.0',
+  [Parameter(Mandatory=$true)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+(?:-(?:preview|rc)\.[0-9]+)?$')][string]$Version,
   [string]$InstallDir = "$env:LOCALAPPDATA\Programs\OutBuild"
 )
 $ErrorActionPreference = 'Stop'
@@ -8,17 +8,11 @@ $api = "https://api.github.com/repos/$repo/releases/tags/$Version"
 $release = Invoke-RestMethod $api
 if (-not $release -or $release.draft -or $release.tag_name -ne $Version) { throw "No matching published release is available." }
 $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'amd64' }
-$prefix = 'outbuild'
-$name = "$prefix-windows-$arch.exe"
+$name = "outbuild-windows-$arch.exe"
 $asset = $release.assets | Where-Object name -eq $name
-if (-not $asset) {
-  $prefix = 'agent-comms'
-  $name = "$prefix-windows-$arch.exe"
-  $asset = $release.assets | Where-Object name -eq $name
-}
 $checks = $release.assets | Where-Object name -eq 'checksums.txt'
 $bundle = $release.assets | Where-Object name -eq "$name.bundle"
-$verifierName = "$prefix-verify-windows-$arch.exe"
+$verifierName = "outbuild-verify-windows-$arch.exe"
 $verifierAsset = $release.assets | Where-Object name -eq $verifierName
 if (-not $asset -or -not $checks -or -not $bundle -or -not $verifierAsset) { throw 'Release is missing a binary, checksum, Cosign bundle, or verifier.' }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("outbuild-" + [guid]::NewGuid())

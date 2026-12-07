@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/google/uuid"
 )
 
@@ -184,7 +184,7 @@ func validateConnectorConfig(reference string, config ConnectorConfig) error {
 	}
 	for key := range config.Environment {
 		if strings.TrimSpace(key) == "" || strings.Contains(key, "=") ||
-			(strings.HasPrefix(key, "AGENT_COMMS_") || strings.HasPrefix(key, "OUTBUILD_")) {
+			strings.HasPrefix(key, "OUTBUILD_") {
 			return fmt.Errorf("connector %s environment key %q is reserved or invalid", reference, key)
 		}
 	}
@@ -605,12 +605,12 @@ func launchConnector(ctx context.Context, config ConnectorConfig, envelope Invoc
 	command.Env = append(identity.RuntimeEnvironment(os.Environ(), envelope.ProjectID, envelope.Runtime.AgentID),
 		"OUTBUILD_INVOCATION_ID="+envelope.Invocation.ID,
 		"OUTBUILD_RUNTIME_ID="+envelope.Runtime.ID,
-		"AGENT_COMMS_INVOCATION_ID="+envelope.Invocation.ID,
-		"AGENT_COMMS_RUNTIME_ID="+envelope.Runtime.ID,
+		"OUTBUILD_INVOCATION_ID="+envelope.Invocation.ID,
+		"OUTBUILD_RUNTIME_ID="+envelope.Runtime.ID,
 	)
 	for key, value := range config.Environment {
 		if strings.Contains(key, "=") || strings.TrimSpace(key) == "" ||
-			(strings.HasPrefix(key, "AGENT_COMMS_") || strings.HasPrefix(key, "OUTBUILD_")) {
+			strings.HasPrefix(key, "OUTBUILD_") {
 			return errors.New("connector environment key is invalid")
 		}
 		command.Env = append(command.Env, key+"="+value)
@@ -635,7 +635,7 @@ func launchWebhook(ctx context.Context, config ConnectorConfig, envelope Invocat
 		return err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("User-Agent", "agent-comms-runtime-relay")
+	request.Header.Set("User-Agent", "outbuild-runtime-relay")
 	for key, value := range config.Headers {
 		request.Header.Set(key, value)
 	}

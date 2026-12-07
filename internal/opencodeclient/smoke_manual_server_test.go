@@ -11,10 +11,10 @@ import (
 // against the real opencode binary, not part of the normal suite: it
 // confirms EnsureServer actually spawns a real, healthy, detached
 // `opencode serve` instance, and that a second call reuses it rather than
-// spawning a duplicate. Skipped unless AGENTCOMMS_ACP_SMOKE=1.
+// spawning a duplicate. Skipped unless OUTBUILD_ACP_SMOKE=1.
 func TestManualSmokeEnsureServer(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against the real opencode binary")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against the real opencode binary")
 	}
 	projectRoot := t.TempDir()
 	workDir := t.TempDir()

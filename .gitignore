@@ -1,6 +1,9 @@
 .tools/
 dist/
 /.agents
+/.outbuild-project
+/.outbuild/
+# Protect pre-cutover local data while this checkout is migrated.
 /.agentcomms
 /.agent-comms/
 /outbuild

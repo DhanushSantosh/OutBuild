@@ -13,8 +13,8 @@ import (
 	_ "embed"
 	"text/template"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 //go:embed decision_tree.tmpl

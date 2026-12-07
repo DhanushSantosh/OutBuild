@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/DhanushSantosh/AgentComms/internal/branding"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/authority"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/authority"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -31,7 +30,6 @@ const (
 )
 
 func main() {
-	branding.ApplyEnvironment()
 	if err := run(); err != nil {
 		slog.Error("authority stopped", "error", err)
 		os.Exit(1)
@@ -39,12 +37,12 @@ func main() {
 }
 
 func run() error {
-	databaseURL := os.Getenv("AGENT_COMMS_DATABASE_URL")
+	databaseURL := os.Getenv("OUTBUILD_DATABASE_URL")
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		return runMigrationCommand(databaseURL, os.Args[2:])
 	}
-	production := strings.EqualFold(os.Getenv("AGENT_COMMS_ENV"), "production")
-	authorityToken := strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_TOKEN"))
+	production := strings.EqualFold(os.Getenv("OUTBUILD_ENV"), "production")
+	authorityToken := strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN"))
 	if err := validateRuntimeSecrets(production, authorityToken); err != nil {
 		return err
 	}
@@ -59,8 +57,8 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	engine, err := authority.Open(ctx, authority.Config{
-		DatabaseURL: databaseURL, MaxConnections: envInt("AGENT_COMMS_DB_MAX_CONNECTIONS", 32),
-		MinConnections:   envInt("AGENT_COMMS_DB_MIN_CONNECTIONS", 4),
+		DatabaseURL: databaseURL, MaxConnections: envInt("OUTBUILD_DB_MAX_CONNECTIONS", 32),
+		MinConnections:   envInt("OUTBUILD_DB_MIN_CONNECTIONS", 4),
 		StatementTimeout: defaultStatementTimeout, Production: production,
 	}, signer)
 	if err != nil {
@@ -72,13 +70,13 @@ func run() error {
 	workerFailures := make(chan error, 1)
 	go func() { workerFailures <- engine.RunOutbox(workerCtx) }()
 
-	address := os.Getenv("AGENT_COMMS_LISTEN")
+	address := os.Getenv("OUTBUILD_LISTEN")
 	if address == "" {
 		address = defaultAddress
 	}
 	server := &http.Server{
 		Addr: address, Handler: authority.NewHTTPServer(engine, authority.HTTPConfig{
-			MaxInFlight: envInt("AGENT_COMMS_MAX_IN_FLIGHT", 256),
+			MaxInFlight: envInt("OUTBUILD_MAX_IN_FLIGHT", 256),
 			BearerToken: authorityToken,
 			Logger:      logger,
 		}).Handler(),
@@ -88,8 +86,8 @@ func run() error {
 	failures := make(chan error, 1)
 	go func() {
 		logger.Info("authority listening", "address", address)
-		certificate := os.Getenv("AGENT_COMMS_TLS_CERT")
-		key := os.Getenv("AGENT_COMMS_TLS_KEY")
+		certificate := os.Getenv("OUTBUILD_TLS_CERT")
+		key := os.Getenv("OUTBUILD_TLS_KEY")
 		if certificate != "" || key != "" {
 			if certificate == "" || key == "" {
 				failures <- errors.New("both OUTBUILD_TLS_CERT and OUTBUILD_TLS_KEY are required")
@@ -196,8 +194,8 @@ func runMigrationCommand(databaseURL string, args []string) error {
 }
 
 func loadSigner(production bool) (*controlplane.Signer, bool, error) {
-	privateKey := strings.TrimSpace(os.Getenv("AGENT_COMMS_SERVICE_PRIVATE_KEY"))
-	if path := strings.TrimSpace(os.Getenv("AGENT_COMMS_SERVICE_KEY_FILE")); path != "" {
+	privateKey := strings.TrimSpace(os.Getenv("OUTBUILD_SERVICE_PRIVATE_KEY"))
+	if path := strings.TrimSpace(os.Getenv("OUTBUILD_SERVICE_KEY_FILE")); path != "" {
 		if privateKey != "" {
 			return nil, false, errors.New("configure only one service signing key source")
 		}

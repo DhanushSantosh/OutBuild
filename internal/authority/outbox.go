@@ -71,7 +71,7 @@ func (e *Engine) publishOutboxBatch(ctx context.Context) (int, error) {
 	}
 	for _, value := range items {
 		payload, _ := json.Marshal(map[string]any{"project_id": value.projectID, "sequence": value.sequence})
-		if _, err = tx.ExecContext(ctx, `SELECT pg_notify('agent_comms_events',$1)`, string(payload)); err != nil {
+		if _, err = tx.ExecContext(ctx, `SELECT pg_notify('outbuild_events',$1)`, string(payload)); err != nil {
 			return 0, unavailable(err)
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE outbox SET published_at=CURRENT_TIMESTAMP,attempts=attempts+1

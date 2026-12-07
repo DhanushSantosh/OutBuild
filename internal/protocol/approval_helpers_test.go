@@ -3,7 +3,7 @@ package protocol
 import (
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // hasApproval reports whether an eligible approval exists for action; a

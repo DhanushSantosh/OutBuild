@@ -17,7 +17,7 @@ func DaemonEndpoint(_ string, projectID string) string {
 	socketName := hex.EncodeToString(projectHash[:8]) + ".sock"
 	return filepath.Join(
 		sharedUnixRuntimeRoot,
-		"agent-comms-"+strconv.Itoa(os.Geteuid()),
+		"outbuild-"+strconv.Itoa(os.Geteuid()),
 		"daemon",
 		socketName,
 	)

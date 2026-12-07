@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 )
 
 const maxResponseBytes = 8 * 1024 * 1024

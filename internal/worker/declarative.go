@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // DeclarativeSpec defines a CLI adapter configuration declaratively in JSON or YAML.
@@ -19,7 +19,7 @@ type DeclarativeSpec struct {
 	ExecutableName                  string              `json:"executable_name"`
 	DefaultPermissionMode           string              `json:"default_permission_mode,omitempty"`
 	ValidPermissionModes            []string            `json:"valid_permission_modes,omitempty"`
-	DisallowClaudeAllowAgentComms   bool                `json:"disallow_claude_allow_agent_comms,omitempty"`
+	DisallowClaudeAllowOutBuild     bool                `json:"disallow_claude_allow_outbuild,omitempty"`
 	DisallowClaudeAllowErrorMessage string              `json:"disallow_claude_allow_error_message,omitempty"`
 	BaseArgs                        []string            `json:"base_args,omitempty"`
 	PermissionModeArgs              map[string][]string `json:"permission_mode_args,omitempty"`
@@ -62,7 +62,7 @@ func (d declarativeAdapter) Validate(config *Config) error {
 				d.spec.Name, config.PermissionMode, strings.Join(d.spec.ValidPermissionModes, ", "))
 		}
 	}
-	if d.spec.DisallowClaudeAllowAgentComms && config.AgentCommsPath != "" {
+	if d.spec.DisallowClaudeAllowOutBuild && config.OutBuildPath != "" {
 		errMsg := d.spec.DisallowClaudeAllowErrorMessage
 		if errMsg == "" {
 			errMsg = fmt.Sprintf("%s does not support --claude-allow-outbuild", d.spec.Name)
@@ -192,12 +192,12 @@ func GetRegisteredDeclarativeSessionEnvVars() map[string]string {
 	return res
 }
 
-// LoadProjectAdapters loads declarative adapter specs from <projectRoot>/.agent-comms/adapters.
+// LoadProjectAdapters loads declarative adapter specs from <projectRoot>/.outbuild/adapters.
 func LoadProjectAdapters(projectRoot string) ([]DeclarativeSpec, error) {
 	if projectRoot == "" {
 		return nil, nil
 	}
-	dir := filepath.Join(projectRoot, ".agent-comms", "adapters")
+	dir := filepath.Join(projectRoot, ".outbuild", "adapters")
 	return LoadDeclarativeAdaptersFromDir(dir)
 }
 

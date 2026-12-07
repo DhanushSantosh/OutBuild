@@ -33,7 +33,7 @@ func TestLoadServerInfoMissingFileReturnsError(t *testing.T) {
 }
 
 func TestSaveAndLoadServerInfoRoundTrips(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestSaveAndLoadServerInfoRoundTrips(t *testing.T) {
 }
 
 func TestLoadServerInfoRejectsEmptyBaseURL(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func fakeOpenCodeServer(t *testing.T) *httptest.Server {
 }
 
 func TestResolveRunningServerPrefersCache(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	cached := fakeOpenCodeServer(t)
 	fallback := fakeOpenCodeServer(t)
 	path, err := ServerInfoPath(t.TempDir())
@@ -96,7 +96,7 @@ func TestResolveRunningServerPrefersCache(t *testing.T) {
 // the well-known default-port address must still be found and reused
 // instead of triggering a duplicate spawn.
 func TestResolveRunningServerFallsBackToDefaultPort(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	fallback := fakeOpenCodeServer(t)
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
@@ -109,7 +109,7 @@ func TestResolveRunningServerFallsBackToDefaultPort(t *testing.T) {
 }
 
 func TestResolveRunningServerReportsNoneWhenNeitherResponds(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestResolveRunningServerReportsNoneWhenNeitherResponds(t *testing.T) {
 }
 
 func TestServerInfoPathNeverPointsInsideProjectRoot(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	path, err := ServerInfoPath(root)
 	if err != nil {

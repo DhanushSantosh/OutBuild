@@ -6,8 +6,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/DhanushSantosh/AgentComms/internal/interactiveserve"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/interactiveserve"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 )
 
 // This file and hostbindings_js.go hold the handful of TUI behaviors that

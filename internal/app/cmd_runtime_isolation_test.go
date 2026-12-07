@@ -9,8 +9,8 @@ import (
 
 func TestRuntimeWorkerCodexACPRejectsUnsupportedIsolation(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {

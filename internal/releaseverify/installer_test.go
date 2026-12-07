@@ -32,7 +32,7 @@ func TestInstallerAuthenticatesVerifierBeforeExecution(t *testing.T) {
 		{name: "substituted verifier is never executed"},
 		{name: "tag-pinned verifier reaches signature verification", validPin: true},
 		{name: "custom directory leaves shell startup alone", validPin: true, customPath: true},
-		{name: "historical signed asset names install under the current command", validPin: true, legacy: true},
+		{name: "historical asset cannot be installed as OutBuild", validPin: true, legacy: true},
 		{name: "existing ob command is preserved", validPin: true, customPath: true, occupied: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,21 +133,25 @@ cp "$FIXTURES/$src" "$out"
 				return cmd.CombinedOutput()
 			}
 			output, err := runInstaller()
-			if !tc.validPin && err == nil {
+			installedOK := tc.validPin && !tc.legacy
+			if tc.legacy && !bytes.Contains(output, []byte("release missing outbuild-")) {
+				t.Fatalf("expected the installer to reject the legacy-only release: %v\n%s", err, output)
+			}
+			if !installedOK && err == nil {
 				t.Fatal("installer succeeded with a verifier that did not match the trusted pin")
 			}
-			if tc.validPin && err != nil {
+			if installedOK && err != nil {
 				t.Fatalf("installer rejected the valid pinned verifier: %v\n%s", err, output)
 			}
 			_, markerErr := os.Stat(marker)
-			if !tc.validPin && !os.IsNotExist(markerErr) {
+			if !installedOK && !os.IsNotExist(markerErr) {
 				t.Fatal("untrusted verifier was executed")
 			}
-			if tc.validPin && markerErr != nil {
+			if installedOK && markerErr != nil {
 				t.Fatalf("trusted verifier was not executed: %v", markerErr)
 			}
 
-			if tc.validPin {
+			if installedOK {
 				for _, name := range []string{"ob"} {
 					path := filepath.Join(installedDir, name)
 					if tc.occupied && name == "ob" {
@@ -171,7 +175,7 @@ cp "$FIXTURES/$src" "$out"
 			if err != nil {
 				t.Fatal(err)
 			}
-			if runtime.GOOS != "darwin" || !tc.validPin || tc.customPath {
+			if runtime.GOOS != "darwin" || !installedOK || tc.customPath {
 				if !bytes.Equal(content, startup) {
 					t.Fatal("installer unexpectedly modified the shell startup file")
 				}

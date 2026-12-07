@@ -71,7 +71,7 @@ func TestSocketPathConfinesUnsafeRuntimeIDToSharedDirectory(t *testing.T) {
 		t.Fatalf("unsafe runtime ID's traversal characters survived into the control address: %q", path)
 	}
 	if runtime.GOOS == "windows" {
-		if !strings.HasPrefix(path, `\\.\pipe\agent-comms-interactive-`) {
+		if !strings.HasPrefix(path, `\\.\pipe\outbuild-interactive-`) {
 			t.Fatalf("expected a well-formed named pipe address, got %q", path)
 		}
 		return
@@ -266,7 +266,7 @@ func TestCallHonorsContextDeadlineAfterConnecting(t *testing.T) {
 
 func TestListenLocalRefusesWhenAlreadyLive(t *testing.T) {
 	requireUnixSocketFilesystemSemantics(t)
-	dir, err := os.MkdirTemp("/tmp", "agent-comms-interactive-")
+	dir, err := os.MkdirTemp("/tmp", "outbuild-interactive-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,7 @@ func TestEchoedMatchesTokenNGramsAcrossInterleavedTUIStatusHeaders(t *testing.T)
 	interleavedTUIBuffer := []byte(
 		"OutBuild: new invocation\n" +
 			"─── [Gemini 2.5 Pro] ─── [status: active] ───\n" +
-			"is pending for you. Run agent-comms\n" +
+			"is pending for you. Run outbuild\n" +
 			"─── [tokens: 1420] ───\n" +
 			"invocation list to see it.",
 	)

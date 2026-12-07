@@ -24,9 +24,9 @@ tasks:
         if [ -z "$$VERSION" ]; then VERSION="dev"; fi
         BUILD=$$(git rev-parse --short HEAD 2>/dev/null || echo "dev")
         go build -trimpath -ldflags="-s -w \
-          -X github.com/DhanushSantosh/AgentComms/internal/app.Version=$$VERSION \
-          -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$$VERSION \
-          -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.BuildID=$$BUILD" \
+          -X github.com/DhanushSantosh/OutBuild/internal/app.Version=$$VERSION \
+          -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.Version=$$VERSION \
+          -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.BuildID=$$BUILD" \
           -o outbuild ./cmd/outbuild
   install:
     desc: Build and install the CLI to ~/.local/bin
@@ -36,8 +36,8 @@ tasks:
         if [ -z "$$VERSION" ]; then VERSION="dev"; fi
         BUILD=$$(git rev-parse --short HEAD 2>/dev/null || echo "dev")
         go build -trimpath -ldflags="-s -w \
-          -X github.com/DhanushSantosh/AgentComms/internal/app.Version=$$VERSION \
-          -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$$VERSION \
-          -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.BuildID=$$BUILD" \
+          -X github.com/DhanushSantosh/OutBuild/internal/app.Version=$$VERSION \
+          -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.Version=$$VERSION \
+          -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.BuildID=$$BUILD" \
           -o ~/.local/bin/outbuild ./cmd/outbuild
         ln -sf outbuild ~/.local/bin/ob

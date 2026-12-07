@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 func TestDocumentLifecycleAndValidation(t *testing.T) {

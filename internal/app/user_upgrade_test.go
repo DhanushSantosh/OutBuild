@@ -8,28 +8,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // TestInitializedProjectRequiresConfigJSONNotJustTheDirectory is the
 // regression test for a v0.7.0 bug report: `agc update apply` run from an
-// uninitialized directory failed with "open <dir>/.agent-comms/config.json:
+// uninitialized directory failed with "open <dir>/.outbuild/config.json:
 // no such file or directory" instead of cleanly reporting "no initialized
 // projects". Root cause: several unrelated code paths (sessionbind's
 // runtime-session cache, the claude/codex/opencode live-serve caches,
-// worker adapter state) write into <root>/.agent-comms/cache eagerly,
+// worker adapter state) write into <root>/.outbuild/cache eagerly,
 // independent of whether `outbuild init` ever ran there -- and
-// initializedProject only checked that the .agent-comms directory existed,
+// initializedProject only checked that the .outbuild directory existed,
 // not that it actually held a config.json. A stray cache-only directory
 // (reproduced live: the user's own $HOME had exactly this, presumably left
 // by an earlier interactive-serve session) was therefore treated as a real
 // project and handed to projectlifecycle.Inspect, which crashed trying to
 // read a config.json that was never created.
 func TestInitializedProjectRequiresConfigJSONNotJustTheDirectory(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	strayRoot := t.TempDir()
 	strayCache := filepath.Join(strayRoot, store.Runtime, "cache")
 	if err := os.MkdirAll(strayCache, 0o755); err != nil {
@@ -39,13 +39,13 @@ func TestInitializedProjectRequiresConfigJSONNotJustTheDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if initializedProject(strayRoot) {
-		t.Fatal("a stray .agent-comms/cache directory with no config.json must not count as an initialized project")
+		t.Fatal("a stray .outbuild/cache directory with no config.json must not count as an initialized project")
 	}
 
 	// A genuinely initialized project -- config.json actually present --
 	// must still be recognized; the fix must not be over-broad. A separate
 	// root, since runtimeinit.Initialize itself refuses to run against a
-	// directory that already has a .agent-comms directory.
+	// directory that already has a .outbuild directory.
 	realRoot := t.TempDir()
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
 		ProjectRoot: realRoot, Owner: "owner", Mode: "personal",
@@ -60,7 +60,7 @@ func TestInitializedProjectRequiresConfigJSONNotJustTheDirectory(t *testing.T) {
 // TestUpdateApplyPreCheckSkipsStrayNonProjectDirectory is the end-to-end
 // regression test for the actual reported flow: `agc update apply`,
 // standing in a directory with no real project, with only a stray
-// .agent-comms/cache-holding directory registered as a profile. Before the
+// .outbuild/cache-holding directory registered as a profile. Before the
 // fix, knownProjectRoots (what update apply's own pre-handoff check calls
 // to decide whether there's anything to reconcile) counted the stray
 // directory as a real project, so `update apply` proceeded to hand off to
@@ -70,8 +70,8 @@ func TestInitializedProjectRequiresConfigJSONNotJustTheDirectory(t *testing.T) {
 // projects and takes its existing graceful "nothing to upgrade" path
 // (cmd_update.go) instead of ever spawning the handoff subprocess.
 func TestUpdateApplyPreCheckSkipsStrayNonProjectDirectory(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 
 	strayRoot := t.TempDir()
 	strayCache := filepath.Join(strayRoot, store.Runtime, "cache")
@@ -95,8 +95,8 @@ func TestUpdateApplyPreCheckSkipsStrayNonProjectDirectory(t *testing.T) {
 }
 
 func TestUserReconciliationUpgradesEveryRegisteredProjectOncePerBuild(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	store.RuntimeVersion = Version
 	store.RuntimeBuildID = "previous-build"
 	roots := []string{t.TempDir(), t.TempDir()}
@@ -145,8 +145,8 @@ func TestUserReconciliationUpgradesEveryRegisteredProjectOncePerBuild(t *testing
 // fixed (per the user's confirmed preference, rather than going silent
 // after a single warning).
 func TestUserReconciliationWarnsPersistentlyAboutABrokenOtherProject(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	store.RuntimeVersion = Version
 	store.RuntimeBuildID = "previous-build"
 	healthy, broken := t.TempDir(), t.TempDir()
@@ -183,8 +183,8 @@ func TestUserReconciliationWarnsPersistentlyAboutABrokenOtherProject(t *testing.
 // command targets, reconciliation must still hard-fail -- the command
 // genuinely cannot proceed against its own target.
 func TestUserReconciliationHardFailsWhenCurrentProjectIsBroken(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	store.RuntimeVersion = Version
 	store.RuntimeBuildID = "previous-build"
 	broken := t.TempDir()
@@ -207,8 +207,8 @@ func TestUserReconciliationHardFailsWhenCurrentProjectIsBroken(t *testing.T) {
 // reconciled on the very next call, not silently skipped until some later
 // unrelated cache invalidation.
 func TestUserReconciliationRescansWhenRegistryChanges(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	store.RuntimeVersion = Version
 	store.RuntimeBuildID = "previous-build"
 	first := t.TempDir()

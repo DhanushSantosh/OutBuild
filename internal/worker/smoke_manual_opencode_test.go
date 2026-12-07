@@ -11,10 +11,10 @@ import (
 // the real opencode binary, not part of the normal suite: it runs a live
 // invocation through the full Worker pipeline (claim, execute, publish
 // result) using whatever OpenCode provider credentials are configured
-// locally. Skipped unless AGENTCOMMS_ACP_SMOKE=1, so it never runs in CI.
+// locally. Skipped unless OUTBUILD_ACP_SMOKE=1, so it never runs in CI.
 func TestManualSmokeOpenCodeACP(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against the real opencode binary")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against the real opencode binary")
 	}
 	instance, root := workerService(t)
 	worker, err := New(Config{

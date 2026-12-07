@@ -19,28 +19,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/doctor"
+	"github.com/DhanushSantosh/OutBuild/internal/doctor"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/interactiveserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/sessionbind"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/interactiveserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/creack/pty"
 )
 
 func TestArtifactVerifyPlainOutputIsAReadableReceipt(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -92,8 +92,8 @@ func TestArtifactVerifyPlainOutputIsAReadableReceipt(t *testing.T) {
 
 func TestGenericBoundedCommandPlainOutputNeverFallsBackToJSON(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -122,8 +122,8 @@ func TestGenericBoundedCommandPlainOutputNeverFallsBackToJSON(t *testing.T) {
 
 func TestFoundationHealthCommandsHaveIntentionalPlainViews(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -158,8 +158,8 @@ func TestFoundationHealthCommandsHaveIntentionalPlainViews(t *testing.T) {
 
 func TestMutationCommandPlainOutputIsAConciseReceipt(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -192,8 +192,8 @@ func TestMutationCommandPlainOutputIsAConciseReceipt(t *testing.T) {
 // principal required" surprise the audit reproduced.
 func TestAgentRegisterExplainsPendingActivation(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -241,8 +241,8 @@ func TestAgentRegisterExplainsPendingActivation(t *testing.T) {
 // I act" without a failed write first.
 func TestStatusShowsActingIdentity(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -330,8 +330,8 @@ func TestHumanErrorsAreFormattedOnStderr(t *testing.T) {
 
 func TestWatchSupportsVersionedJSONLAndBoundedCommandsRejectIt(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -406,13 +406,13 @@ func TestMain(testingMain *testing.M) {
 	buildinfo.BuildID = buildinfo.ResolvedBuildID()
 	// Never touch the developer's real user config or credentials: a test
 	// that forgot its own t.Setenv wrote ~90 stale profiles into
-	// ~/.config/agent-comms over time. Tests that set their own directories
+	// ~/.config/outbuild over time. Tests that set their own directories
 	// still override these defaults.
-	isolated, err := os.MkdirTemp("", "agent-comms-app-test-")
+	isolated, err := os.MkdirTemp("", "outbuild-app-test-")
 	if err != nil {
 		panic(err)
 	}
-	for name, dir := range map[string]string{"AGENT_COMMS_CONFIG_DIR": "user", "AGENT_COMMS_CREDENTIAL_DIR": "credentials"} {
+	for name, dir := range map[string]string{"OUTBUILD_CONFIG_DIR": "user", "OUTBUILD_CREDENTIAL_DIR": "credentials"} {
 		if err = os.Setenv(name, filepath.Join(isolated, dir)); err != nil {
 			panic(err)
 		}
@@ -687,8 +687,8 @@ func TestConflictingOutputModesAreRejected(t *testing.T) {
 func TestAgentListHumanOutputIsATableNotIndentedJSON(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(jsonMode bool, args ...string) {
 		t.Helper()
@@ -733,8 +733,8 @@ func TestAgentListHumanOutputIsATableNotIndentedJSON(t *testing.T) {
 func TestAgentSwitchRoleIsSelfServiceThroughTheRealCLI(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -770,8 +770,8 @@ func TestAgentSwitchRoleIsSelfServiceThroughTheRealCLI(t *testing.T) {
 func TestTUIResolvesOwnerWhenLegacyActorIsAmbiguous(t *testing.T) {
 	d := t.TempDir()
 	cleanupProjectDaemon(t, d)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(d, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(d, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 	t.Setenv("CODEX_THREAD_ID", "")
 
@@ -848,8 +848,8 @@ func testEnsureDaemonReplacesIncompatibleDaemon(t *testing.T, startupDelay time.
 	t.Helper()
 	root := t.TempDir()
 	cleanupProjectDaemon(t, root)
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	}); err != nil {
@@ -958,8 +958,8 @@ func replacementDaemonHealth(endpoint string) (daemonclient.Health, error) {
 // response makes the slow-but-healthy condition deterministic.
 func TestEnsureDaemonReusesSlowHealthyDaemon(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	}); err != nil {
@@ -1036,7 +1036,7 @@ func TestHandoffProjectUpgradePropagatesChildErrorCode(t *testing.T) {
 			return errors.New("child exited unsuccessfully")
 		},
 	}
-	_, err := client.handoffProjectUpgrade(context.Background(), "fake-agent-comms", t.TempDir(), false, false)
+	_, err := client.handoffProjectUpgrade(context.Background(), "fake-outbuild", t.TempDir(), false, false)
 	if err == nil {
 		t.Fatal("expected handoffProjectUpgrade to return an error when the child reports one")
 	}
@@ -1051,7 +1051,7 @@ func TestHandoffProjectUpgradePropagatesChildErrorCode(t *testing.T) {
 
 func TestProfileListDoesNotRequireInitializedProject(t *testing.T) {
 	configDirectory := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", configDirectory)
+	t.Setenv("OUTBUILD_CONFIG_DIR", configDirectory)
 	// This test exercises the legacy, machine-wide ActiveProfile field
 	// deliberately (a plain human terminal with no recognized provider
 	// session) -- clear both session vars explicitly rather than assume a
@@ -1096,8 +1096,8 @@ func TestProfileListDoesNotRequireInitializedProject(t *testing.T) {
 func TestWriteRefusesAmbiguousLegacyActorAcrossMultipleProfiles(t *testing.T) {
 	d := t.TempDir()
 	cleanupProjectDaemon(t, d)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(d, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(d, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
 	// Deliberately no recognized provider session -- the exact condition
 	// that makes the legacy fallback reachable at all.
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
@@ -1148,8 +1148,8 @@ func TestWriteRefusesAmbiguousLegacyActorAcrossMultipleProfiles(t *testing.T) {
 func TestInitInNonGitDir(t *testing.T) {
 	d := t.TempDir()
 	var out, err bytes.Buffer
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(d, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(d, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
 	e := Run([]string{"init", "--project", d, "--non-interactive", "--owner", "owner", "--json"}, &out, &err)
 	if e != nil {
 		t.Fatalf("non-Git init should succeed: %v", e)
@@ -1165,8 +1165,8 @@ func TestInitInNonGitDir(t *testing.T) {
 
 func TestInitRejectsInvalidModeBeforeWritingRuntime(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--mode", "unknown", "--json"}, &out, &stderr)
 	if err == nil {
@@ -1175,7 +1175,7 @@ func TestInitRejectsInvalidModeBeforeWritingRuntime(t *testing.T) {
 	if !bytes.Contains(stderr.Bytes(), []byte(`"code":"VALIDATION"`)) {
 		t.Fatalf("invalid mode did not use the stable validation code: %s", stderr.String())
 	}
-	if _, statErr := os.Stat(filepath.Join(project, ".agent-comms")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(project, ".outbuild")); !os.IsNotExist(statErr) {
 		t.Fatalf("invalid mode wrote a runtime: %v", statErr)
 	}
 }
@@ -1194,8 +1194,8 @@ func TestInitRejectsInvalidModeBeforeWritingRuntime(t *testing.T) {
 // (ContainsJSONFlag) closes the gap.
 func TestUnknownFlagStillEmitsJSONError(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	err := Run([]string{"decision", "create", "--project", project, "--id", "d1", "--this-flag-does-not-exist", "x", "--json"}, &out, &stderr)
 	if err == nil {
@@ -1221,7 +1221,7 @@ func TestCompletion(t *testing.T) {
 
 // TestHostLabelResolvesActorAcrossInvocations proves the per-project,
 // per-host actor resolution round trip: a connection that sets
-// AGENT_COMMS_HOST_LABEL and never passes --actor self-registers once as a
+// OUTBUILD_HOST_LABEL and never passes --actor self-registers once as a
 // project-chosen ID, then automatically resolves to that same actor on a
 // later, independent command with no further prompting.
 func TestHostLabelResolvesActorAcrossInvocations(t *testing.T) {
@@ -1232,9 +1232,9 @@ func TestHostLabelResolvesActorAcrossInvocations(t *testing.T) {
 	if b, e := cmd.CombinedOutput(); e != nil {
 		t.Fatal(string(b))
 	}
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	t.Setenv("AGENT_COMMS_HOST_LABEL", "claude-test")
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_HOST_LABEL", "claude-test")
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -1293,8 +1293,8 @@ func grantOrchestratorCLI(t *testing.T, must func(args ...string), approver, id 
 func TestAgentElevateKeyCLIRefusesWithoutInteractiveTerminal(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1320,8 +1320,8 @@ func TestAgentElevateKeyCLIRefusesWithoutInteractiveTerminal(t *testing.T) {
 
 func TestInitInteractiveOffersElevatedKeySetupAndDegradesGracefullyWithoutTTY(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	// Deliberately NOT --non-interactive and NOT --json: init's own
 	// interactive prompts (owner, y/N confirm, elevated-key offer) share the
@@ -1341,8 +1341,8 @@ func TestInitInteractiveOffersElevatedKeySetupAndDegradesGracefullyWithoutTTY(t 
 func TestDoctorWarnsWhenOwnerHasNoElevatedKeyAndClearsOnceRegistered(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	if e := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--mode", "personal", "--json"}, &out, &stderr); e != nil {
 		t.Fatalf("init: %v\n%s", e, stderr.String())
@@ -1380,8 +1380,8 @@ func TestDoctorWarnsWhenOwnerHasNoElevatedKeyAndClearsOnceRegistered(t *testing.
 func TestAgentDeleteCLIRequiresReasonAndAllowsIDReuse(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1453,8 +1453,8 @@ func TestAgentDeleteCLIRequiresReasonAndAllowsIDReuse(t *testing.T) {
 func TestAgentDeleteCLIRefusesElevatedSigningWithoutInteractiveTerminal(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1490,8 +1490,8 @@ func TestAgentDeleteCLIRefusesElevatedSigningWithoutInteractiveTerminal(t *testi
 func TestAgentRegisterCLIEnforcesSponsorshipRule(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1546,8 +1546,8 @@ func TestAgentRegisterCLIEnforcesSponsorshipRule(t *testing.T) {
 func TestAgentActivateCLIRequiresHumanToGrantOrchestratorRole(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1596,8 +1596,8 @@ func TestAgentActivateCLIRequiresHumanToGrantOrchestratorRole(t *testing.T) {
 func TestAgentRevokeCLIRejectsAgentOrchestratorRevokingAnotherOrchestrator(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1657,8 +1657,8 @@ func TestDoctorReportsRuntimeAndBootstrapProblems(t *testing.T) {
 	if b, e := cmd.CombinedOutput(); e != nil {
 		t.Fatal(string(b))
 	}
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(d, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(d, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
 	var out, err bytes.Buffer
 	if e := Run([]string{"init", "--project", d, "--non-interactive", "--owner", "owner", "--mode", "personal", "--json"}, &out, &err); e != nil {
 		t.Fatal(e)
@@ -1675,7 +1675,7 @@ func TestDoctorReportsRuntimeAndBootstrapProblems(t *testing.T) {
 	if _, e := svc.Execute("owner", "task.claim", "stale-work", model.TaskClaimed{LeaseUntil: time.Now().UTC().Add(-time.Hour)}); e != nil {
 		t.Fatal(e)
 	}
-	cfgPath := filepath.Join(d, ".agent-comms", "config.json")
+	cfgPath := filepath.Join(d, ".outbuild", "config.json")
 	var cfg map[string]any
 	b, _ := os.ReadFile(cfgPath)
 	_ = json.Unmarshal(b, &cfg)
@@ -1683,7 +1683,7 @@ func TestDoctorReportsRuntimeAndBootstrapProblems(t *testing.T) {
 	b, _ = json.Marshal(cfg)
 	_ = os.WriteFile(cfgPath, b, 0600)
 	_ = os.Remove(filepath.Join(d, store.Bootstrap))
-	_ = os.Remove(filepath.Join(d, ".agent-comms", "AGENT_INSTRUCTIONS.md"))
+	_ = os.Remove(filepath.Join(d, ".outbuild", "AGENT_INSTRUCTIONS.md"))
 	out.Reset()
 	err.Reset()
 	if e := Run([]string{"doctor", "--project", d, "--json"}, &out, &err); e != nil {
@@ -1700,8 +1700,8 @@ func TestDoctorReportsRuntimeAndBootstrapProblems(t *testing.T) {
 func TestInvocationAndRuntimeCLIWorkflow(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -1756,8 +1756,8 @@ func TestTaskLockCreatesAndClaimsInOneStep(t *testing.T) {
 	project := t.TempDir()
 	worktree := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -1824,8 +1824,8 @@ func TestTaskLockConflictsOnlyForTheSameWorktree(t *testing.T) {
 	sharedWorktree := t.TempDir()
 	otherWorktree := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -1877,8 +1877,8 @@ func TestInvocationRequestDeliversDirectlyToLiveInteractiveSession(t *testing.T)
 	t.Setenv("TMPDIR", "/tmp")
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -1980,8 +1980,8 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 func TestInvocationRequestWithoutRegisteredSessionIsUnaffected(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -2016,8 +2016,8 @@ func TestInvocationRequestWithoutRegisteredSessionIsUnaffected(t *testing.T) {
 func TestInvocationRedeliverRejectsUnknownID(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		out.Reset()
@@ -2036,8 +2036,8 @@ func TestInvocationRedeliverRejectsUnknownID(t *testing.T) {
 func TestInvocationRedeliverRejectsNonPendingInvocation(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -2083,8 +2083,8 @@ func TestInvocationRedeliverReachesSessionMissedByRequest(t *testing.T) {
 	}
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) {
 		t.Helper()
@@ -2164,7 +2164,7 @@ func TestInvocationRedeliverReachesSessionMissedByRequest(t *testing.T) {
 }
 
 func TestPinInteractiveServeArgsAppliesAnExistingBinding(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	if err := sessionbind.Save(root, "claude-henry", "pinned-session-id", "claude"); err != nil {
 		t.Fatal(err)
@@ -2196,7 +2196,7 @@ func TestPinInteractiveServeArgsNoOpWithoutAnyBinding(t *testing.T) {
 }
 
 func TestPinInteractiveServeArgsOnlyAppliesTheMatchingRuntimesBinding(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	if err := sessionbind.Save(root, "HULK", "hulks-session-id", "agy"); err != nil {
 		t.Fatal(err)
@@ -2213,17 +2213,17 @@ func TestPinInteractiveServeArgsOnlyAppliesTheMatchingRuntimesBinding(t *testing
 	}
 }
 
-func TestWithClaudeAllowAgentCommsRejectsNonClaudeCommand(t *testing.T) {
-	executablePath := func() (string, error) { return "/usr/bin/agent-comms", nil }
-	if _, err := withClaudeAllowAgentComms([]string{"bash"}, executablePath); err == nil {
+func TestWithClaudeAllowOutBuildRejectsNonClaudeCommand(t *testing.T) {
+	executablePath := func() (string, error) { return "/usr/bin/outbuild", nil }
+	if _, err := withClaudeAllowOutBuild([]string{"bash"}, executablePath); err == nil {
 		t.Fatal("expected an error when the wrapped command is not claude")
 	}
-	if _, err := withClaudeAllowAgentComms(nil, executablePath); err == nil {
+	if _, err := withClaudeAllowOutBuild(nil, executablePath); err == nil {
 		t.Fatal("expected an error for an empty command")
 	}
 }
 
-func TestWithClaudeAllowAgentCommsAppendsScopedAllowedTools(t *testing.T) {
+func TestWithClaudeAllowOutBuildAppendsScopedAllowedTools(t *testing.T) {
 	dir := t.TempDir()
 	fakeExe := filepath.Join(dir, "outbuild")
 	if err := os.WriteFile(fakeExe, []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -2231,7 +2231,7 @@ func TestWithClaudeAllowAgentCommsAppendsScopedAllowedTools(t *testing.T) {
 	}
 	executablePath := func() (string, error) { return fakeExe, nil }
 
-	got, err := withClaudeAllowAgentComms([]string{"claude", "--resume", "abc"}, executablePath)
+	got, err := withClaudeAllowOutBuild([]string{"claude", "--resume", "abc"}, executablePath)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2280,15 +2280,15 @@ func TestStripLaunchTerminalFlag(t *testing.T) {
 	}
 }
 
-// TestInteractiveServeRejectsClaudeAllowAgentCommsForOtherCommands guards the
+// TestInteractiveServeRejectsClaudeAllowOutBuildForOtherCommands guards the
 // CLI wiring itself (not just the extracted helper): the flag's validation
 // must run and return an error before interactive-serve ever tries to open a
 // pty or call os.Exit, so this is safe to run through Run() directly.
-func TestInteractiveServeRejectsClaudeAllowAgentCommsForOtherCommands(t *testing.T) {
+func TestInteractiveServeRejectsClaudeAllowOutBuildForOtherCommands(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	if err := Run([]string{"init", "--non-interactive", "--owner", "owner", "--mode", "personal",
 		"--project", project, "--json"}, &out, &stderr); err != nil {
@@ -2345,8 +2345,8 @@ func TestErrorDetailsSurfacesProjectlifecycleDetails(t *testing.T) {
 }
 
 func TestProjectRequiredCommandOutsideProjectGetsGuidedError(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	dir := t.TempDir()
 	wd, err := os.Getwd()
 	if err != nil {
@@ -2384,8 +2384,8 @@ func TestProjectRequiredCommandOutsideProjectGetsGuidedError(t *testing.T) {
 // escaping intact.
 func TestDraftDeleteRemovesADraftThroughTheRealCLI(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
@@ -2450,7 +2450,7 @@ func TestDraftDeleteRemovesADraftThroughTheRealCLI(t *testing.T) {
 // variable, worked. Nothing failed at compile time because the zero value of
 // a string field is a valid string.
 func TestServeRunConfigCarriesTheAuthorityToken(t *testing.T) {
-	t.Setenv("AGENT_COMMS_AUTHORITY_TOKEN", "  token-with-surrounding-space  ")
+	t.Setenv("OUTBUILD_AUTHORITY_TOKEN", "  token-with-surrounding-space  ")
 	cfg := store.Config{
 		RuntimeMode: "service", AuthorityURL: "https://authority.example",
 		ProjectID: "project", DaemonEndpoint: "/tmp/daemon.sock",
@@ -2468,7 +2468,7 @@ func TestServeRunConfigCarriesTheAuthorityToken(t *testing.T) {
 // not leak into its config -- and an unset variable must not become a
 // whitespace-only token that looks set.
 func TestServeRunConfigLeavesTheTokenEmptyWhenUnset(t *testing.T) {
-	t.Setenv("AGENT_COMMS_AUTHORITY_TOKEN", "   ")
+	t.Setenv("OUTBUILD_AUTHORITY_TOKEN", "   ")
 	run := serveRunConfig(t.TempDir(), store.Config{RuntimeMode: "personal", ProjectID: "project"}, "/tmp/cache.db", "key")
 	if run.AuthorityToken != "" {
 		t.Fatalf("whitespace-only token should normalize to empty, got %q", run.AuthorityToken)
@@ -2482,8 +2482,8 @@ func TestServeRunConfigLeavesTheTokenEmptyWhenUnset(t *testing.T) {
 // Registering an agent should not require inventing an ID at all.
 func TestAgentRegisterDerivesTheIDFromTheProvider(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {
@@ -2538,8 +2538,8 @@ func TestAgentRegisterDerivesTheIDFromTheProvider(t *testing.T) {
 // and left with managed files unreconciled.
 func TestDoctorFixRepairsManagedFilesAndLeavesJudgementCallsAlone(t *testing.T) {
 	project := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
 	run := func(args ...string) error {
@@ -2551,7 +2551,7 @@ func TestDoctorFixRepairsManagedFilesAndLeavesJudgementCallsAlone(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	instructions := filepath.Join(project, ".agent-comms", "AGENT_INSTRUCTIONS.md")
+	instructions := filepath.Join(project, ".outbuild", "AGENT_INSTRUCTIONS.md")
 	if err := os.Remove(instructions); err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 )
 
 func TestClientMapsStableError(t *testing.T) {

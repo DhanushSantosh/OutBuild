@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 func applyProviderEvent(t *testing.T, state *model.State, sequence uint64, typ, actor string, at time.Time, payload any) {

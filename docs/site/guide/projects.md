@@ -28,7 +28,7 @@ Current settings include default lease length, stale grace, active retention, su
 
 ## The hidden runtime
 
-`.agent-comms/` is hidden by default and contains managed project state, sockets or endpoint metadata, caches, drafts, artifacts, and lifecycle records depending on mode. Treat it as implementation state:
+`.outbuild/` is hidden by default and contains managed project state, sockets or endpoint metadata, caches, drafts, artifacts, and lifecycle records depending on mode. Treat it as implementation state:
 
 - do not commit it unless a project deliberately defines another policy;
 - do not open or mutate its databases directly;

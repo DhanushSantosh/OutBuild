@@ -14,10 +14,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/google/uuid"
 )
 
@@ -62,7 +62,7 @@ type Config struct {
 	ExecutionTimeout      time.Duration
 	ListenWait            time.Duration
 	ClaudeBudgetUSD       float64
-	AgentCommsPath        string
+	OutBuildPath          string
 	Once                  bool
 	Status                func(string)
 }
@@ -278,15 +278,7 @@ func (w *Worker) executeInvocationAction(output string) (string, string, error) 
 	return cleaned, invocationID, nil
 }
 
-// Normalize markers from previously launched workers before parsing a reply.
-var legacyActionMarkers = strings.NewReplacer(
-	"AGENT_COMMS_INVOKE:", actionLinePrefix,
-	"<agent-comms-invoke>", actionStartMarker,
-	"</agent-comms-invoke>", actionEndMarker,
-)
-
 func parseInvocationAction(output string) (string, *invocationAction, error) {
-	output = legacyActionMarkers.Replace(output)
 	if prefixStart := strings.Index(output, actionLinePrefix); prefixStart >= 0 {
 		valueStart := prefixStart + len(actionLinePrefix)
 		valueEnd := strings.IndexByte(output[valueStart:], '\n')

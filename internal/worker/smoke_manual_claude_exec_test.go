@@ -14,8 +14,8 @@ import (
 // project, a bounded budget and a no-tool instruction. Unlike the live broker
 // smoke, it exercises signed claim/execute/publish/complete through Worker.
 func TestManualSmokeClaudeExec(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_CLAUDE_EXEC_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_CLAUDE_EXEC_SMOKE=1 to use the configured Claude account")
+	if os.Getenv("OUTBUILD_CLAUDE_EXEC_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_CLAUDE_EXEC_SMOKE=1 to use the configured Claude account")
 	}
 	executable, err := exec.LookPath("claude")
 	if err != nil {

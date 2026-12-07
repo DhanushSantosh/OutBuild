@@ -33,7 +33,7 @@ git clone https://github.com/DhanushSantosh/AgentComms.git OutBuild
 cd OutBuild
 git switch dev
 version="$(git describe --tags --abbrev=0 | sed 's/^v//')-dev"
-go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$version -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$version" -o ./bin/outbuild ./cmd/outbuild
+go build -ldflags "-X github.com/DhanushSantosh/OutBuild/internal/app.Version=$version -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.Version=$version" -o ./bin/outbuild ./cmd/outbuild
 ./bin/outbuild version
 ```
 
@@ -43,7 +43,7 @@ On Windows PowerShell, use these commands after `git switch dev` to give the sou
 
 ```powershell
 $devVersion = (git describe --tags --abbrev=0).TrimStart('v') + '-dev'
-go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$devVersion -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$devVersion" -o .\bin\outbuild.exe .\cmd\outbuild
+go build -ldflags "-X github.com/DhanushSantosh/OutBuild/internal/app.Version=$devVersion -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.Version=$devVersion" -o .\bin\outbuild.exe .\cmd\outbuild
 .\bin\outbuild.exe version
 ```
 

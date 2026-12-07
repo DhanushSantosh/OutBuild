@@ -13,10 +13,10 @@ import (
 // the real npm package, not part of the normal suite: it spawns
 // npx @agentclientprotocol/claude-agent-acp for real and sends one live
 // prompt through whatever Claude account is logged in locally. Skipped
-// unless AGENTCOMMS_ACP_SMOKE=1 is set, so it never runs in CI.
+// unless OUTBUILD_ACP_SMOKE=1 is set, so it never runs in CI.
 func TestManualSmokeClaudeACP(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against the real npm package")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against the real npm package")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/spf13/cobra"
 )
 

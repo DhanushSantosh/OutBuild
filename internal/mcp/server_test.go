@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 const testServerVersion = "test-version"

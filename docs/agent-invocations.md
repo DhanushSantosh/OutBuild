@@ -92,11 +92,11 @@ that identity from `(project ID, host label)` on every later connection.
 
 ```toml
 # Codex: ~/.codex/config.toml
-[mcp_servers.agent-comms]
+[mcp_servers.outbuild]
 command = "/usr/local/bin/outbuild"
 args = ["mcp"]
 
-[mcp_servers.agent-comms.env]
+[mcp_servers.outbuild.env]
 OUTBUILD_HOST_LABEL = "codex"
 ```
 
@@ -212,7 +212,7 @@ OpenCode mints its own, non-UUID session IDs (`ses_...`), the same as
 requires a well-formed UUID regardless of adapter, so it can never actually
 carry a real OpenCode session ID through. `opencode`'s real session
 continuity comes from a local cache
-(`.agent-comms/cache/opencode-session-<runtime-id>.json`, distinct from
+(`.outbuild/cache/opencode-session-<runtime-id>.json`, distinct from
 `opencode-live`'s own cache file) that `Execute` reads and writes directly,
 the same non-authoritative local-routing convention `opencode-live` already
 uses. A cached or passed-through session ID that OpenCode no longer
@@ -255,7 +255,7 @@ outbuild --project /srv/project --actor reviewer runtime worker \
   --executable /usr/local/bin/codex \
   --session-id 019f7857-ac37-7233-ae3f-0104627cab0e \
   --codex-sandbox workspace-write \
-  --codex-add-dir /home/reviewer/.config/agent-comms \
+  --codex-add-dir /home/reviewer/.config/outbuild \
   --codex-ignore-user-config \
   --execution-timeout 30m
 ```
@@ -351,7 +351,7 @@ outbuild claude attach --runtime reviewer-runtime --server http://127.0.0.1:4097
 ```
 
 The broker binds fixed port `4097`, records its address at
-`.agent-comms/cache/claude-serve.json`, and probes that port directly when the
+`.outbuild/cache/claude-serve.json`, and probes that port directly when the
 cache is absent or stale before spawning. This prevents a cache reset from
 orphaning a healthy detached broker and fragmenting later traffic onto a
 duplicate. Operators may instead supervise `outbuild claude serve`; the
@@ -395,7 +395,7 @@ outbuild codex attach --runtime reviewer-runtime --server http://127.0.0.1:4098
 ```
 
 The broker binds fixed port `4098`, records its address at
-`.agent-comms/cache/codex-serve.json`, and probes that port directly when the
+`.outbuild/cache/codex-serve.json`, and probes that port directly when the
 cache is absent or stale before spawning — the same orphan-avoidance fix
 `opencode-live` and `claude-live` already carry. Operators may instead
 supervise `outbuild codex serve`; the worker starts it automatically when
@@ -404,7 +404,7 @@ neither the cache nor the fixed port leads to a healthy broker.
 Unlike `claude-live`, `--session-id` is optional: Codex mints its own thread
 IDs and has no way to create one at a caller-chosen value, so the thread ID
 this runtime creates on first use is cached at
-`.agent-comms/cache/codex-live-thread-<runtime-id>.json` and reused
+`.outbuild/cache/codex-live-thread-<runtime-id>.json` and reused
 automatically on every later invocation — the same convention
 `opencode-live` already uses for OpenCode's own minted session IDs. Passing
 `--session-id` explicitly attempts to resume that thread first, falling back
@@ -511,7 +511,7 @@ How the ID is established differs by adapter:
 - `codex-live`: `--session-id` is also optional, for the same reason as
   `opencode-live` — Codex mints its own thread IDs. The thread this runtime
   creates on first use is cached at
-  `.agent-comms/cache/codex-live-thread-<runtime-id>.json` and reused
+  `.outbuild/cache/codex-live-thread-<runtime-id>.json` and reused
   automatically afterward.
 
 The ACP-based adapters (`claude-acp`, `opencode-acp`, `codex-acp`) currently
@@ -562,7 +562,7 @@ injection. See RFC 0010's "Status" section for both live tests in full —
 this is not a wording gap to iterate away, it is Claude's injection defense
 working as intended for the cases it refuses.
 
-AgentComms owns the pty directly rather than relying on an external
+OutBuild owns the pty directly rather than relying on an external
 multiplexer — run the real provider CLI wrapped, in place of running it
 bare, in any terminal emulator:
 

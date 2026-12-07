@@ -1,6 +1,6 @@
-# Agent Comms documentation site
+# OutBuild documentation site
 
-This is a custom Astro application. Astro supplies content collections and static rendering; the layouts, navigation, search interface, components, and CSS are owned by Agent Comms.
+This is a custom Astro application. Astro supplies content collections and static rendering; the layouts, navigation, search interface, components, and CSS are owned by OutBuild.
 
 Public product content lives in `docs/site`. RFCs, backlog items, and maintainer procedures are deliberately outside the site's content collection.
 

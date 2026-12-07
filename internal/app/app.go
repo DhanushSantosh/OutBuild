@@ -12,17 +12,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/failure"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/sessionbind"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
-	runtimeworker "github.com/DhanushSantosh/AgentComms/internal/worker"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/failure"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
+	runtimeworker "github.com/DhanushSantosh/OutBuild/internal/worker"
 	"github.com/spf13/cobra"
 )
 
@@ -449,10 +449,10 @@ func (c *cli) root() *cobra.Command {
 				}
 			}
 			providerSessionID, _ := sessionbind.Capture()
-			managedActor := strings.TrimSpace(os.Getenv("AGENT_COMMS_AGENT_ID"))
-			managedProject := strings.TrimSpace(os.Getenv("AGENT_COMMS_PROJECT_ID"))
-			hostLabel := strings.TrimSpace(os.Getenv("AGENT_COMMS_HOST_LABEL"))
-			environmentActor := os.Getenv("AGENT_COMMS_ACTOR")
+			managedActor := strings.TrimSpace(os.Getenv("OUTBUILD_AGENT_ID"))
+			managedProject := strings.TrimSpace(os.Getenv("OUTBUILD_PROJECT_ID"))
+			hostLabel := strings.TrimSpace(os.Getenv("OUTBUILD_HOST_LABEL"))
+			environmentActor := os.Getenv("OUTBUILD_ACTOR")
 			if managedActor != "" {
 				environmentActor = managedActor
 			}

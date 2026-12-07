@@ -43,12 +43,12 @@ func TestLinuxEmulatorArgvIncludesDirAndCommand(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"gnome-terminal", []string{"gnome-terminal", "--working-directory=/proj", "--", "agent-comms", "runtime", "interactive-serve"}},
-		{"konsole", []string{"konsole", "--workdir", "/proj", "-e", "agent-comms", "runtime", "interactive-serve"}},
-		{"kitty", []string{"kitty", "--directory", "/proj", "agent-comms", "runtime", "interactive-serve"}},
-		{"xterm", []string{"xterm", "-e", "agent-comms", "runtime", "interactive-serve"}},
+		{"gnome-terminal", []string{"gnome-terminal", "--working-directory=/proj", "--", "outbuild", "runtime", "interactive-serve"}},
+		{"konsole", []string{"konsole", "--workdir", "/proj", "-e", "outbuild", "runtime", "interactive-serve"}},
+		{"kitty", []string{"kitty", "--directory", "/proj", "outbuild", "runtime", "interactive-serve"}},
+		{"xterm", []string{"xterm", "-e", "outbuild", "runtime", "interactive-serve"}},
 	}
-	argv := []string{"agent-comms", "runtime", "interactive-serve"}
+	argv := []string{"outbuild", "runtime", "interactive-serve"}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var build func(dir string, argv []string) []string

@@ -17,8 +17,8 @@ import (
 func TestDocumentCreateNotifyReportsPartialFailure(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -84,8 +84,8 @@ func TestDocumentCreateNotifyReportsPartialFailure(t *testing.T) {
 func TestDocumentCreateWithoutNotifyOmitsField(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -120,8 +120,8 @@ func TestDocumentCreateWithoutNotifyOmitsField(t *testing.T) {
 func TestDocumentNotifyRetriesOnlyFailedRecipientWithoutDuplicating(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -199,8 +199,8 @@ func TestDocumentNotifyRetriesOnlyFailedRecipientWithoutDuplicating(t *testing.T
 func TestDocumentNotifyMessageIDsDoNotCollideAcrossDashes(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		out.Reset()
@@ -250,8 +250,8 @@ func TestDocumentNotifyMessageIDsDoNotCollideAcrossDashes(t *testing.T) {
 func TestDocumentNotifyRecognizesLegacySchemeMessage(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		out.Reset()
@@ -305,8 +305,8 @@ func TestDocumentNotifyRecognizesLegacySchemeMessage(t *testing.T) {
 func TestDocumentNotifyIgnoresUnrelatedMessageAtTheExpectedID(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		out.Reset()

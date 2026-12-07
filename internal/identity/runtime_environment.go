@@ -8,6 +8,5 @@ func RuntimeEnvironment(env []string, projectID, actor string) []string {
 	}
 	return append(env,
 		"OUTBUILD_PROJECT_ID="+projectID, "OUTBUILD_AGENT_ID="+actor, "OUTBUILD_ACTOR="+actor,
-		"AGENT_COMMS_PROJECT_ID="+projectID, "AGENT_COMMS_AGENT_ID="+actor, "AGENT_COMMS_ACTOR="+actor,
 	)
 }

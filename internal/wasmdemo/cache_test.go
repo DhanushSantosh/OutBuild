@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 )
 
 // authorityAndCommand wires a real MemoryAuthority producing a genuine

@@ -1,6 +1,6 @@
 # Development workflow
 
-Agent Comms uses a permanent `dev` integration branch and a release-oriented `main` branch.
+OutBuild uses a permanent `dev` integration branch and a release-oriented `main` branch.
 
 ## Branches
 
@@ -64,4 +64,4 @@ AI assistance is allowed, but the human contributor remains responsible for corr
 
 ## Dogfooding boundary
 
-External contributors do not need Agent Comms. Maintainers and automated agents may use it for concurrent work in shared checkouts. Real `.agent-comms` history, credentials, leases, and communication records never enter this toolkit repository; only synthetic fixtures are allowed.
+External contributors do not need OutBuild. Maintainers and automated agents may use it for concurrent work in shared checkouts. Real `.outbuild` history, credentials, leases, and communication records never enter this toolkit repository; only synthetic fixtures are allowed.

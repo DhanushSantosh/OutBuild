@@ -14,5 +14,5 @@ func socketRootDir() string {
 	if currentUser, err := user.Current(); err == nil && currentUser.Uid != "" {
 		userID = currentUser.Uid
 	}
-	return filepath.Join(sharedUnixTemporaryRoot, "agent-comms-"+userID, "interactive")
+	return filepath.Join(sharedUnixTemporaryRoot, "outbuild-"+userID, "interactive")
 }

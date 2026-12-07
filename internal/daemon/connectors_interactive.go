@@ -5,8 +5,8 @@ package daemon
 import (
 	"context"
 
-	"github.com/DhanushSantosh/AgentComms/internal/interactiveserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/interactiveserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // notifyLocalInteractive delivers an invocation to a local interactive

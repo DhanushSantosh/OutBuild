@@ -41,7 +41,7 @@ Research date: 2026-08-25. Sources are limited to first-party documentation and 
 
 - OpenCode's command router is built on `yargs`, with strict argument parsing, wrapped help, aliases, completion generation, centralized middleware, and centralized exception formatting ([official CLI entry point](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/index.ts)).
 - The package uses `@opentui/core`, `@opentui/solid`, `@opentui/keymap`, SolidJS, `@clack/prompts`, and `opentui-spinner`; this separates the full-screen TUI from lightweight command-line presentation ([official package manifest](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/package.json)). OpenTUI itself describes a native Zig core with Solid and React reconcilers plus a shared keybinding engine, and states that it powers OpenCode in production ([official OpenTUI repository](https://github.com/anomalyco/opentui)).
-- The `run` implementation consumes one event stream and projects it into either raw JSON events or presentation helpers. This event-to-renderer boundary is the most reusable architectural idea for AgentComms ([official `run.ts`](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/cli/cmd/run.ts)).
+- The `run` implementation consumes one event stream and projects it into either raw JSON events or presentation helpers. This event-to-renderer boundary is the most reusable architectural idea for OutBuild ([official `run.ts`](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/cli/cmd/run.ts)).
 
 ## OpenClaw
 
@@ -71,7 +71,7 @@ Research date: 2026-08-25. Sources are limited to first-party documentation and 
 
 ## Comparison
 
-| Concern | OpenCode | OpenClaw | Lesson for AgentComms |
+| Concern | OpenCode | OpenClaw | Lesson for OutBuild |
 |---|---|---|---|
 | Default experience | Full TUI with no args; formatted one-shot `run` | Rich command hierarchy plus interactive wizards/TUI surfaces | Keep a polished non-interactive CLI first; add interactive surfaces where they materially improve workflows |
 | Structured output | `--format json`; streaming run uses JSON events | `--json`; bounded commands emit one clean document | Define both a bounded JSON document contract and JSONL event contract |
@@ -81,7 +81,7 @@ Research date: 2026-08-25. Sources are limited to first-party documentation and 
 | Configuration | Schema-backed TUI config, themes, keybindings, environment variables | Profiles, `NO_COLOR`, schema/validate commands, guarded writes | Support global output preferences but let flags override config |
 | Stack | Yargs + OpenTUI/Solid + small CLI UI helpers | Commander + Chalk + Clack + pi-tui | Choose libraries after defining an output abstraction; do not couple command logic to a renderer |
 
-## Recommended direction for AgentComms
+## Recommended direction for OutBuild
 
 ### 1. Establish an output contract before visual polish
 
@@ -131,7 +131,7 @@ Use stable exit codes and typed error categories (usage, auth, unavailable, vali
   "error": {
     "code": "AUTH_REQUIRED",
     "message": "Authentication is required",
-    "hint": "Run agentcomms auth login"
+    "hint": "Run outbuild auth login"
   }
 }
 ```
@@ -160,4 +160,4 @@ In all modes, return non-zero on failure. Debug traces stay on stderr and are op
 
 ## Important caution
 
-Rich CLI libraries do not create good UX by themselves. OpenCode's strongest architectural choice is translating semantic events into different views; OpenClaw's strongest contract is strict separation of human presentation, machine data, and diagnostics. AgentComms should adopt those boundaries first, then layer in its own visual identity.
+Rich CLI libraries do not create good UX by themselves. OpenCode's strongest architectural choice is translating semantic events into different views; OpenClaw's strongest contract is strict separation of human presentation, machine data, and diagnostics. OutBuild should adopt those boundaries first, then layer in its own visual identity.

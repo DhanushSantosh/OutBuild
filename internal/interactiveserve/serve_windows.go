@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"io"
 	"os"
 	"os/signal"
@@ -96,13 +96,13 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 	env := childEnviron()
 	if opts.Actor != "" {
 		// Appended, not prepended: matches serve.go's exact reasoning —
-		// this overrides any AGENT_COMMS_ACTOR already present in the
+		// this overrides any OUTBUILD_ACTOR already present in the
 		// wrapper's own environment with the identity actually resolved
 		// for this invocation.
 		if opts.ProjectID != "" {
 			env = identity.RuntimeEnvironment(env, opts.ProjectID, opts.Actor)
 		} else {
-			env = append(env, "OUTBUILD_ACTOR="+opts.Actor, "AGENT_COMMS_ACTOR="+opts.Actor)
+			env = append(env, "OUTBUILD_ACTOR="+opts.Actor)
 		}
 	}
 	attr := &syscall.ProcAttr{
@@ -122,7 +122,7 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 	// Printed before the child's own first paint, same visibility nudge as
 	// serve.go's identical line — see that file's comment for why this
 	// can't distinguish a human from an idle runtime.
-	fmt.Fprintf(opts.Stdout, "\x1b[1;36m[agent-comms] serving runtime %q here — do not use this terminal as a personal session\x1b[0m\r\n", opts.RuntimeID)
+	fmt.Fprintf(opts.Stdout, "\x1b[1;36m[outbuild] serving runtime %q here — do not use this terminal as a personal session\x1b[0m\r\n", opts.RuntimeID)
 
 	resizeStop := make(chan struct{})
 	defer close(resizeStop)

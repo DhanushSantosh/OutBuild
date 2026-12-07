@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projection"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projection"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 )
 
 // A command can commit even when its response is lost. Dispatch sees an

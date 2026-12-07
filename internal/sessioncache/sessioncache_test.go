@@ -7,7 +7,7 @@ import (
 )
 
 func TestPathNeverPointsInsideRoot(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	path, err := Path(root, "claude-serve")
 	if err != nil {
@@ -22,7 +22,7 @@ func TestPathNeverPointsInsideRoot(t *testing.T) {
 }
 
 func TestPathIsStableForTheSameRootAndKind(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	first, err := Path(root, "codex-serve")
 	if err != nil {
@@ -38,7 +38,7 @@ func TestPathIsStableForTheSameRootAndKind(t *testing.T) {
 }
 
 func TestPathDiffersByKindForTheSameRoot(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	claudePath, err := Path(root, "claude-serve")
 	if err != nil {
@@ -54,7 +54,7 @@ func TestPathDiffersByKindForTheSameRoot(t *testing.T) {
 }
 
 func TestPathDiffersByRootForTheSameKind(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	first, err := Path(t.TempDir(), "runtime-sessions")
 	if err != nil {
 		t.Fatal(err)

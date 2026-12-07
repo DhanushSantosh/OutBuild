@@ -1,6 +1,6 @@
 # Documentation font licenses
 
-The documentation website self-hosts the same type system as the Agent Comms product site:
+The documentation website self-hosts the same type system as the OutBuild product site:
 
 - Bricolage Grotesque by Mathieu Triay.
 - Manrope by Mikhail Sharanda.

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/personalauthority"
-	"github.com/DhanushSantosh/AgentComms/internal/remote"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/google/uuid"
 )
 
@@ -74,7 +74,13 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 		return Result{}, fmt.Errorf("inspect %s: %w", store.Bootstrap, err)
 	}
 
-	projectID := "ac-" + uuid.NewString()
+	if _, err := os.Lstat(filepath.Join(config.ProjectRoot, ".agent-comms", "config.json")); err == nil {
+		return Result{}, errors.New("an existing project must be migrated before initializing OutBuild in this directory")
+	} else if !os.IsNotExist(err) {
+		return Result{}, fmt.Errorf("inspect previous project: %w", err)
+	}
+
+	projectID := "ob-" + uuid.NewString()
 	if config.DaemonEndpoint == "" {
 		config.DaemonEndpoint = DaemonEndpoint(config.ProjectRoot, projectID)
 	}

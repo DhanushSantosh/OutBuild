@@ -10,7 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/tui"
+	"github.com/DhanushSantosh/OutBuild/internal/tui"
 	"github.com/charmbracelet/colorprofile"
 )
 

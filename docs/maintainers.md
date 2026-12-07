@@ -1,6 +1,6 @@
 # Maintainer guide
 
-Agent Comms uses graduated trust:
+OutBuild uses graduated trust:
 
 - Contributors submit issues and pull requests.
 - Triage maintainers manage issue quality, labels, and project status.
@@ -11,7 +11,7 @@ New maintainers receive only the permissions required for their role. Replace in
 
 ## Public planning
 
-Use one public GitHub Project with `Triage`, `Planned`, `Ready`, `In progress`, `In review`, `Blocked`, and `Done` states. Milestones define release scope; the project board reflects execution status. Agent Comms coordinates active local work and does not replace the public backlog.
+Use one public GitHub Project with `Triage`, `Planned`, `Ready`, `In progress`, `In review`, `Blocked`, and `Done` states. Milestones define release scope; the project board reflects execution status. OutBuild coordinates active local work and does not replace the public backlog.
 
 Accepted issues are not closed merely because they are old. Incomplete support questions may receive a reminder after 30 days and close 14 days later. Draft pull requests receive a check-in after 45 inactive days. Confirmed bugs, security work, roadmap items, and accessibility issues are exempt from automated closure.
 

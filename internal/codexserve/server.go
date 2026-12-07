@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/brokeridentity"
-	"github.com/DhanushSantosh/AgentComms/internal/sessioncache"
+	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
+	"github.com/DhanushSantosh/OutBuild/internal/sessioncache"
 )
 
 const (

@@ -16,17 +16,17 @@ import (
 
 // The fake process below stands in for a real `codex app-server`,
 // following the same self-exec-the-test-binary trick claudeserve's own
-// tests use: AGENTCOMMS_FAKE_CODEX_PROCESS gates it so it never runs
+// tests use: OUTBUILD_FAKE_CODEX_PROCESS gates it so it never runs
 // during a normal `go test` invocation of this package's real tests.
 func init() {
-	if os.Getenv("AGENTCOMMS_FAKE_CODEX_PROCESS") != "1" {
+	if os.Getenv("OUTBUILD_FAKE_CODEX_PROCESS") != "1" {
 		return
 	}
-	marker := os.Getenv("AGENTCOMMS_FAKE_CODEX_CRASH_MARKER")
-	if path := os.Getenv("AGENTCOMMS_FAKE_CODEX_START_MARKER"); path != "" {
+	marker := os.Getenv("OUTBUILD_FAKE_CODEX_CRASH_MARKER")
+	if path := os.Getenv("OUTBUILD_FAKE_CODEX_START_MARKER"); path != "" {
 		_ = os.WriteFile(path, []byte("started"), 0o600)
 	}
-	if address := os.Getenv("AGENTCOMMS_FAKE_CODEX_LIFETIME_SOCKET"); address != "" {
+	if address := os.Getenv("OUTBUILD_FAKE_CODEX_LIFETIME_SOCKET"); address != "" {
 		connection, err := net.Dial("tcp", address)
 		if err != nil {
 			os.Exit(2)
@@ -54,11 +54,11 @@ func init() {
 		if err := json.Unmarshal(scanner.Bytes(), &request); err != nil {
 			continue
 		}
-		if request.Method == os.Getenv("AGENTCOMMS_FAKE_CODEX_REJECT_METHOD") {
+		if request.Method == os.Getenv("OUTBUILD_FAKE_CODEX_REJECT_METHOD") {
 			fmt.Printf(`{"jsonrpc":"2.0","id":%d,"error":{"code":-32000,"message":"synthetic handshake rejection"}}`+"\n", *request.ID)
 			continue
 		}
-		if request.Method == "initialize" && os.Getenv("AGENTCOMMS_FAKE_CODEX_IGNORE_INITIALIZE") == "1" {
+		if request.Method == "initialize" && os.Getenv("OUTBUILD_FAKE_CODEX_IGNORE_INITIALIZE") == "1" {
 			continue
 		}
 		switch request.Method {
@@ -67,12 +67,12 @@ func init() {
 		case "initialized":
 			// notification, no response
 		case "thread/start":
-			if path := os.Getenv("AGENTCOMMS_FAKE_CODEX_THREAD_PARAMS"); path != "" {
+			if path := os.Getenv("OUTBUILD_FAKE_CODEX_THREAD_PARAMS"); path != "" {
 				_ = os.WriteFile(path, request.Params, 0o600)
 			}
 			fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"thread":{"id":"fake-thread-1"}}}`+"\n", *request.ID)
 		case "thread/resume":
-			if path := os.Getenv("AGENTCOMMS_FAKE_CODEX_THREAD_PARAMS"); path != "" {
+			if path := os.Getenv("OUTBUILD_FAKE_CODEX_THREAD_PARAMS"); path != "" {
 				_ = os.WriteFile(path, request.Params, 0o600)
 			}
 			fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"thread":{"id":"fake-thread-1"}}}`+"\n", *request.ID)
@@ -91,19 +91,19 @@ func init() {
 			}
 			turn++
 			fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"turn":{"id":"turn-%d","status":"inProgress"}}}`+"\n", *request.ID, turn)
-			if path := os.Getenv("AGENTCOMMS_FAKE_CODEX_CRASH_AFTER_ACK_MARKER"); path != "" {
+			if path := os.Getenv("OUTBUILD_FAKE_CODEX_CRASH_AFTER_ACK_MARKER"); path != "" {
 				if _, err := os.Stat(path); os.IsNotExist(err) {
 					_ = os.WriteFile(path, []byte("crashed"), 0o600)
 					os.Exit(9)
 				}
 			}
-			if os.Getenv("AGENTCOMMS_FAKE_CODEX_TERMINAL_FAILURE") == "1" {
+			if os.Getenv("OUTBUILD_FAKE_CODEX_TERMINAL_FAILURE") == "1" {
 				fmt.Println(`{"jsonrpc":"2.0","method":"error","params":{"error":{"message":"synthetic provider rejection"},"willRetry":false}}`)
 				continue
 			}
 			fmt.Printf(`{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"type":"userMessage","content":[{"type":"text","text":"input %d"}]}}}`+"\n", turn)
 			fmt.Printf(`{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"type":"agentMessage","phase":"final_answer","text":"turn %d"}}}`+"\n", turn)
-			if os.Getenv("AGENTCOMMS_FAKE_CODEX_EXIT_AFTER_FINAL") == "1" {
+			if os.Getenv("OUTBUILD_FAKE_CODEX_EXIT_AFTER_FINAL") == "1" {
 				os.Exit(0)
 			}
 		}
@@ -123,9 +123,9 @@ func fakeProcessConfig(t *testing.T) ProcessConfig {
 func TestProcessPinsSandboxOnStartAndResume(t *testing.T) {
 	for _, resume := range []bool{false, true} {
 		t.Run(fmt.Sprint(resume), func(t *testing.T) {
-			t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
+			t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
 			path := filepath.Join(t.TempDir(), "thread-params.json")
-			t.Setenv("AGENTCOMMS_FAKE_CODEX_THREAD_PARAMS", path)
+			t.Setenv("OUTBUILD_FAKE_CODEX_THREAD_PARAMS", path)
 			config := fakeProcessConfig(t)
 			config.Sandbox = "read-only"
 			config.Model = "synthetic-model"
@@ -155,17 +155,17 @@ func TestProcessPinsSandboxOnStartAndResume(t *testing.T) {
 func TestProcessFailedStartTerminatesChild(t *testing.T) {
 	for _, failure := range []string{"initialize", "thread/start", "deadline"} {
 		t.Run(failure, func(t *testing.T) {
-			t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
+			t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer listener.Close()
-			t.Setenv("AGENTCOMMS_FAKE_CODEX_LIFETIME_SOCKET", listener.Addr().String())
+			t.Setenv("OUTBUILD_FAKE_CODEX_LIFETIME_SOCKET", listener.Addr().String())
 			if failure == "deadline" {
-				t.Setenv("AGENTCOMMS_FAKE_CODEX_IGNORE_INITIALIZE", "1")
+				t.Setenv("OUTBUILD_FAKE_CODEX_IGNORE_INITIALIZE", "1")
 			} else {
-				t.Setenv("AGENTCOMMS_FAKE_CODEX_REJECT_METHOD", failure)
+				t.Setenv("OUTBUILD_FAKE_CODEX_REJECT_METHOD", failure)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
@@ -213,8 +213,8 @@ func TestProcessFailedStartTerminatesChild(t *testing.T) {
 }
 
 func TestProcessReturnsTerminalProviderError(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_TERMINAL_FAILURE", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_TERMINAL_FAILURE", "1")
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -230,9 +230,9 @@ func TestProcessReturnsTerminalProviderError(t *testing.T) {
 func TestProcessPassesAdditionalRootsOnStartAndResume(t *testing.T) {
 	for _, resume := range []bool{false, true} {
 		t.Run(fmt.Sprint(resume), func(t *testing.T) {
-			t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
+			t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
 			path := filepath.Join(t.TempDir(), "thread-params.json")
-			t.Setenv("AGENTCOMMS_FAKE_CODEX_THREAD_PARAMS", path)
+			t.Setenv("OUTBUILD_FAKE_CODEX_THREAD_PARAMS", path)
 			config := fakeProcessConfig(t)
 			config.AddDirs = []string{t.TempDir(), t.TempDir()}
 			if resume {
@@ -281,7 +281,7 @@ func TestProcessRejectsInvalidAdditionalRoots(t *testing.T) {
 }
 
 func TestProcessPersistsAcrossTurnsAndBroadcasts(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -315,8 +315,8 @@ func TestProcessPersistsAcrossTurnsAndBroadcasts(t *testing.T) {
 }
 
 func TestProcessRetriesOnceAfterCrash(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_CRASH_MARKER", filepath.Join(t.TempDir(), "crashed"))
+	t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_CRASH_MARKER", filepath.Join(t.TempDir(), "crashed"))
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -329,8 +329,8 @@ func TestProcessRetriesOnceAfterCrash(t *testing.T) {
 }
 
 func TestProcessRetriesAfterAcknowledgedTurnCrashes(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_CRASH_AFTER_ACK_MARKER", filepath.Join(t.TempDir(), "crashed"))
+	t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_CRASH_AFTER_ACK_MARKER", filepath.Join(t.TempDir(), "crashed"))
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -360,8 +360,8 @@ func TestProcessRetriesAfterAcknowledgedTurnCrashes(t *testing.T) {
 }
 
 func TestProcessKeepsFinalAnswerBeforeExit(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_EXIT_AFTER_FINAL", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_EXIT_AFTER_FINAL", "1")
 	process, err := Start(context.Background(), fakeProcessConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -380,7 +380,7 @@ func TestProcessKeepsFinalAnswerBeforeExit(t *testing.T) {
 }
 
 func TestProcessResumesConfiguredThreadID(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CODEX_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CODEX_PROCESS", "1")
 	config := fakeProcessConfig(t)
 	config.ThreadID = "fake-thread-1"
 	process, err := Start(context.Background(), config)

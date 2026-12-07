@@ -19,7 +19,7 @@
 #
 # internal/releaseverify is likewise absent: its real regression tests
 # download a genuine published release and hit Sigstore's public network
-# infrastructure, gated behind AGENT_COMMS_TEST_LIVE_RELEASE_VERIFY=1 (see
+# infrastructure, gated behind OUTBUILD_TEST_LIVE_RELEASE_VERIFY=1 (see
 # that package's test file) so a bare `go test ./...` stays fast and
 # network-free. ci.yml's security job sets that env var and runs this
 # package's tests directly instead of relying on a coverage floor here.
@@ -30,38 +30,38 @@
 set -euo pipefail
 
 declare -A FLOORS=(
-  [github.com/DhanushSantosh/AgentComms/cmd/outbuild-server]=5
-  [github.com/DhanushSantosh/AgentComms/internal/acpclient]=60
-  [github.com/DhanushSantosh/AgentComms/internal/app]=45
-  [github.com/DhanushSantosh/AgentComms/internal/buildinfo]=15
-  [github.com/DhanushSantosh/AgentComms/internal/claudepath]=70
-  [github.com/DhanushSantosh/AgentComms/internal/claudeserve]=55
-  [github.com/DhanushSantosh/AgentComms/internal/claudetail]=65
-  [github.com/DhanushSantosh/AgentComms/internal/codexserve]=60
-  [github.com/DhanushSantosh/AgentComms/internal/controlplane]=55
-  [github.com/DhanushSantosh/AgentComms/internal/daemon]=30
-  [github.com/DhanushSantosh/AgentComms/internal/doctor]=50
-  [github.com/DhanushSantosh/AgentComms/internal/draftstore]=70
-  [github.com/DhanushSantosh/AgentComms/internal/durablefs]=90
-  [github.com/DhanushSantosh/AgentComms/internal/failure]=55
-  [github.com/DhanushSantosh/AgentComms/internal/identity]=35
-  [github.com/DhanushSantosh/AgentComms/internal/interactiveserve]=70
-  [github.com/DhanushSantosh/AgentComms/internal/localcache]=30
-  [github.com/DhanushSantosh/AgentComms/internal/mcp]=35
-  [github.com/DhanushSantosh/AgentComms/internal/onboarding]=80
-  [github.com/DhanushSantosh/AgentComms/internal/opencodeclient]=55
-  [github.com/DhanushSantosh/AgentComms/internal/personalauthority]=55
-  [github.com/DhanushSantosh/AgentComms/internal/projection]=5
-  [github.com/DhanushSantosh/AgentComms/internal/projectlifecycle]=55
-  [github.com/DhanushSantosh/AgentComms/internal/protocol]=60
-  [github.com/DhanushSantosh/AgentComms/internal/remote]=40
-  [github.com/DhanushSantosh/AgentComms/internal/runtimeinit]=60
-  [github.com/DhanushSantosh/AgentComms/internal/service]=55
-  [github.com/DhanushSantosh/AgentComms/internal/sessionbind]=65
-  [github.com/DhanushSantosh/AgentComms/internal/store]=18
-  [github.com/DhanushSantosh/AgentComms/internal/terminallaunch]=40
-  [github.com/DhanushSantosh/AgentComms/internal/tui]=60
-  [github.com/DhanushSantosh/AgentComms/internal/worker]=45
+  [github.com/DhanushSantosh/OutBuild/cmd/outbuild-server]=5
+  [github.com/DhanushSantosh/OutBuild/internal/acpclient]=60
+  [github.com/DhanushSantosh/OutBuild/internal/app]=45
+  [github.com/DhanushSantosh/OutBuild/internal/buildinfo]=15
+  [github.com/DhanushSantosh/OutBuild/internal/claudepath]=70
+  [github.com/DhanushSantosh/OutBuild/internal/claudeserve]=55
+  [github.com/DhanushSantosh/OutBuild/internal/claudetail]=65
+  [github.com/DhanushSantosh/OutBuild/internal/codexserve]=60
+  [github.com/DhanushSantosh/OutBuild/internal/controlplane]=55
+  [github.com/DhanushSantosh/OutBuild/internal/daemon]=30
+  [github.com/DhanushSantosh/OutBuild/internal/doctor]=50
+  [github.com/DhanushSantosh/OutBuild/internal/draftstore]=70
+  [github.com/DhanushSantosh/OutBuild/internal/durablefs]=90
+  [github.com/DhanushSantosh/OutBuild/internal/failure]=55
+  [github.com/DhanushSantosh/OutBuild/internal/identity]=35
+  [github.com/DhanushSantosh/OutBuild/internal/interactiveserve]=70
+  [github.com/DhanushSantosh/OutBuild/internal/localcache]=30
+  [github.com/DhanushSantosh/OutBuild/internal/mcp]=35
+  [github.com/DhanushSantosh/OutBuild/internal/onboarding]=80
+  [github.com/DhanushSantosh/OutBuild/internal/opencodeclient]=55
+  [github.com/DhanushSantosh/OutBuild/internal/personalauthority]=55
+  [github.com/DhanushSantosh/OutBuild/internal/projection]=5
+  [github.com/DhanushSantosh/OutBuild/internal/projectlifecycle]=55
+  [github.com/DhanushSantosh/OutBuild/internal/protocol]=60
+  [github.com/DhanushSantosh/OutBuild/internal/remote]=40
+  [github.com/DhanushSantosh/OutBuild/internal/runtimeinit]=60
+  [github.com/DhanushSantosh/OutBuild/internal/service]=55
+  [github.com/DhanushSantosh/OutBuild/internal/sessionbind]=65
+  [github.com/DhanushSantosh/OutBuild/internal/store]=18
+  [github.com/DhanushSantosh/OutBuild/internal/terminallaunch]=40
+  [github.com/DhanushSantosh/OutBuild/internal/tui]=60
+  [github.com/DhanushSantosh/OutBuild/internal/worker]=45
 )
 
 if output=$(go test -cover ./... 2>&1); then

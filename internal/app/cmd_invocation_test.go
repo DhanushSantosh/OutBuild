@@ -19,8 +19,8 @@ import (
 func TestInvocationRequestExplainsPendingConsumer(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -67,8 +67,8 @@ func TestInvocationRequestExplainsPendingConsumer(t *testing.T) {
 func TestInvocationListEmptyStateDistinguishesNothingFromNoMatches(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -167,8 +167,8 @@ func TestInvocationRequestOutcomeHintsNameOnlyRealFlags(t *testing.T) {
 func TestInvocationInspectShowsInstructionByDefault(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -211,8 +211,8 @@ func TestInvocationInspectShowsInstructionByDefault(t *testing.T) {
 func TestAttentionSurfacesPendingConsumerInvocationAfterGrace(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()

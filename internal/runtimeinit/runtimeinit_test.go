@@ -6,16 +6,16 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/personalauthority"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 func TestInitializePersonalCreatesAuthorityDirectly(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
 	result, err := Initialize(context.Background(), Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	})
@@ -61,8 +61,8 @@ func TestInitializePersonalCreatesAuthorityDirectly(t *testing.T) {
 
 func TestInitializeRefusesExistingBootstrap(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
 	if err := os.WriteFile(filepath.Join(root, store.Bootstrap), []byte("occupied"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -81,13 +81,13 @@ func TestInitializeRefusesExistingBootstrap(t *testing.T) {
 // projects also use for their own directory, so init used to refuse to run
 // against anything at that path at all -- a file, an empty directory, or a
 // populated one. Init no longer looks at that path; only store.Bootstrap
-// (".agentcomms") is checked.
+// (".outbuild-project") is checked.
 func TestInitializeIgnoresLegacyBootstrapName(t *testing.T) {
 	for _, name := range []string{"file", "empty dir", "populated dir"} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
-			t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
+			t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
+			t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
 			legacy := filepath.Join(root, store.LegacyBootstrap)
 			switch name {
 			case "file":
@@ -125,8 +125,8 @@ func TestInitializeRollsBackRuntimeAndCredentialsWhenProfilePublishFails(t *test
 	if err := os.WriteFile(configBlocker, []byte("not a directory"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", configBlocker)
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", credentialDirectory)
+	t.Setenv("OUTBUILD_CONFIG_DIR", configBlocker)
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", credentialDirectory)
 
 	if _, err := Initialize(context.Background(), Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",

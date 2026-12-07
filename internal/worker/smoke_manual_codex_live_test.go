@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/codexserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/codexserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/google/uuid"
 )
 
@@ -17,8 +17,8 @@ import (
 // Codex subscription. It verifies project-scoped broker registration and
 // two HTTP prompt turns sharing one persistent provider conversation.
 func TestManualSmokeCodexLive(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_CODEX_LIVE_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_CODEX_LIVE_SMOKE=1 to run the real Codex live smoke test")
+	if os.Getenv("OUTBUILD_CODEX_LIVE_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_CODEX_LIVE_SMOKE=1 to run the real Codex live smoke test")
 	}
 	codex, err := exec.LookPath("codex")
 	if err != nil {
@@ -40,7 +40,7 @@ func TestManualSmokeCodexLive(t *testing.T) {
 		Executable: codex, WorkDir: root, Sandbox: "workspace-write",
 		// Keep the user's normal config untouched when the local default
 		// model is unavailable to the account used for this optional smoke.
-		Model: os.Getenv("AGENTCOMMS_CODEX_SMOKE_MODEL"),
+		Model: os.Getenv("OUTBUILD_CODEX_SMOKE_MODEL"),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -53,11 +53,11 @@ Installation preserves the previous binary as `outbuild.previous` or `outbuild.e
 
 ## Upgrade an existing installation
 
-Run the current installer to add the OutBuild entry points on an older installation. From an existing project root, use `outbuild project upgrade plan` and `outbuild verify` to inspect the state before proceeding. Follow [Updates and diagnostics](/guide/maintenance/) for backups and rollback.
+For a project already initialized with OutBuild, use `outbuild project upgrade plan` and `outbuild verify` to inspect the state before upgrading. Follow [Updates and diagnostics](/guide/maintenance/) for backups and rollback. A project from before the OutBuild cutover needs a local data and credential transfer before you open it with OutBuild.
 
 ## Installing a different release
 
-Standalone installers deliberately do not resolve mutable `stable` or `preview` channels — the commands above always target one exact, protected tag. To install an older release or a preview instead of the current one, pick its tag from the [release page](https://github.com/DhanushSantosh/AgentComms/releases) and substitute it for `{{LATEST_TAG}}` in either command above.
+Standalone installers deliberately do not resolve mutable `stable` or `preview` channels — the commands above always target one exact, protected tag. To install another OutBuild release, pick its tag from the [release page](https://github.com/DhanushSantosh/AgentComms/releases) and substitute it for `{{LATEST_TAG}}` in either command above.
 
 ## Build from source
 
@@ -65,7 +65,7 @@ From a source checkout that contains `cmd/outbuild`, build and inspect the local
 
 ```sh
 version="$(git describe --tags --abbrev=0 | sed 's/^v//')-dev"
-go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$version -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$version" -o ./bin/outbuild ./cmd/outbuild
+go build -ldflags "-X github.com/DhanushSantosh/OutBuild/internal/app.Version=$version -X github.com/DhanushSantosh/OutBuild/internal/buildinfo.Version=$version" -o ./bin/outbuild ./cmd/outbuild
 ./bin/outbuild version
 ```
 

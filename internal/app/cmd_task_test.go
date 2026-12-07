@@ -19,8 +19,8 @@ import (
 func TestTaskCreateMissingBranchFailsFastWithFlagName(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		args = append(args, "--project", project, "--actor", "owner", "--json")
@@ -48,8 +48,8 @@ func TestTaskCreateMissingBranchFailsFastWithFlagName(t *testing.T) {
 func TestTaskClaimDistinguishesScopeLeaseFromWorktreeLock(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		out.Reset()
@@ -94,8 +94,8 @@ func TestTaskClaimDistinguishesScopeLeaseFromWorktreeLock(t *testing.T) {
 func TestTaskListEmptyStateNamesTheNextAction(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		args = append(args, "--project", project, "--actor", "owner")
@@ -119,8 +119,8 @@ func TestTaskListEmptyStateNamesTheNextAction(t *testing.T) {
 func TestTaskClaimWithWorktreeShowsThePath(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		out.Reset()

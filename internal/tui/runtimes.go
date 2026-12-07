@@ -9,10 +9,10 @@ import (
 
 	"charm.land/bubbles/v2/table"
 	"charm.land/lipgloss/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/sessionbind"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
 )
 
 var runtimeRegisterForm = &ActionForm{
@@ -162,7 +162,7 @@ func (r runtimeRowSource) detailFor(id string, state model.State) (runtimeDetail
 		return runtimeDetail{}, false
 	}
 	localHostID, _ := identity.LoadOrCreateHostID()
-	configPath := strings.TrimSpace(os.Getenv("AGENT_COMMS_CONNECTOR_CONFIG"))
+	configPath := strings.TrimSpace(os.Getenv("OUTBUILD_CONNECTOR_CONFIG"))
 	configs, configErr := daemon.LoadConnectorConfigs(configPath)
 	kind := runtime.Kind
 	if kind == "" {

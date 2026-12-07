@@ -9,8 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/DhanushSantosh/AgentComms/internal/codexserve"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/codexserve"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // codexLiveAdapter drives one persistent Codex app-server process through
@@ -91,7 +91,7 @@ func (codexLiveAdapter) Execute(ctx context.Context, config Config, invocation m
 // with no explicit --session-id keep resuming its own thread across
 // invocations instead of starting a fresh one every time.
 func codexLiveThreadPath(workDir, runtimeID string) string {
-	return filepath.Join(workDir, ".agent-comms", "cache", "codex-live-thread-"+runtimeID+".json")
+	return filepath.Join(workDir, ".outbuild", "cache", "codex-live-thread-"+runtimeID+".json")
 }
 
 func loadCodexLiveThreadID(workDir, runtimeID string) string {

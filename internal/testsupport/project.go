@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 const (
@@ -50,8 +50,8 @@ const (
 func StartPersonalProject(t testing.TB) (*service.Service, string) {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	}); err != nil {
@@ -77,7 +77,7 @@ func StartPersonalProject(t testing.TB) (*service.Service, string) {
 			CachePath:        runtimeinit.ProjectionPath(root), Endpoint: config.DaemonEndpoint,
 			RuntimeMode: "personal", PersonalDatabase: runtimeinit.DatabasePath(root),
 			ServicePrivateKey: authorityCredential.PrivateKey, ProjectID: config.ProjectID,
-			ProjectRoot: root, ConnectorConfigPath: os.Getenv("AGENT_COMMS_CONNECTOR_CONFIG"),
+			ProjectRoot: root, ConnectorConfigPath: os.Getenv("OUTBUILD_CONNECTOR_CONFIG"),
 		})
 	}()
 	t.Cleanup(func() {

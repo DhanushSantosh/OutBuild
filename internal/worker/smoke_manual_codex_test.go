@@ -11,10 +11,10 @@ import (
 // the real codex-acp package, not part of the normal suite: it runs a live
 // invocation through the full Worker pipeline (claim, execute, publish
 // result) using whatever Codex account is logged in locally. Skipped
-// unless AGENTCOMMS_ACP_SMOKE=1, so it never runs in CI.
+// unless OUTBUILD_ACP_SMOKE=1, so it never runs in CI.
 func TestManualSmokeCodexACP(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against the real codex-acp package")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against the real codex-acp package")
 	}
 	instance, root := workerService(t)
 	worker, err := New(Config{

@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // Exercise the production adapter's native session and policy lifecycle, not
 // an HTTP stand-in or a client-only permission rewrite.
 func TestManualSmokeOpenCodeLiveContinuityAndNativeDeny(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native policy verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native policy verification")
 	}
 	for _, scenario := range []string{"mode-change", "native-deny"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()
-			t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
+			t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
 			if scenario == "native-deny" {
 				if err := os.WriteFile(filepath.Join(root, "opencode.json"), []byte(`{"permission":{"edit":"deny"}}`), 0600); err != nil {
 					t.Fatal(err)
@@ -85,10 +85,10 @@ func TestManualSmokeOpenCodeLiveContinuityAndNativeDeny(t *testing.T) {
 }
 
 func TestManualSmokeOpenCodeLiveSameRuntimeDifferentProjects(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native project isolation verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_WORKER_POLICY_SMOKE=1 for actual native project isolation verification")
 	}
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "shared-user"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "shared-user"))
 	first, second := &openCodeLiveAdapter{}, &openCodeLiveAdapter{}
 	defer func() {
 		for _, adapter := range []*openCodeLiveAdapter{first, second} {

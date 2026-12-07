@@ -237,10 +237,10 @@ func TestServeInvokesOnStartedWithChildPID(t *testing.T) {
 }
 
 // TestServeExportsActorToChildEnvironment guards the actual fix: the wrapped
-// child must see AGENT_COMMS_ACTOR set to whatever identity the wrapper
-// itself resolved, so its own subsequent agent-comms calls authenticate as
+// child must see OUTBUILD_ACTOR set to whatever identity the wrapper
+// itself resolved, so its own subsequent outbuild calls authenticate as
 // that actor instead of falling back to ambient owner resolution -- without
-// this, every agent-comms call the wrapped session makes on its own would
+// this, every outbuild call the wrapped session makes on its own would
 // need a manually-set env var or an explicit --actor flag on every
 // invocation, exactly the friction this closes.
 func TestServeExportsActorToChildEnvironment(t *testing.T) {
@@ -250,7 +250,7 @@ func TestServeExportsActorToChildEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "printenv.sh")
 	script := "#!/bin/bash\n" +
-		"echo \"ACTOR=$AGENT_COMMS_ACTOR\"\n" +
+		"echo \"ACTOR=$OUTBUILD_ACTOR\"\n" +
 		"exit 0\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -276,23 +276,23 @@ func TestServeExportsActorToChildEnvironment(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	if !bytes.Contains([]byte(stdout.String()), []byte("ACTOR=DAMON")) {
-		t.Fatalf("expected the child to see AGENT_COMMS_ACTOR=DAMON, got: %s", stdout.String())
+		t.Fatalf("expected the child to see OUTBUILD_ACTOR=DAMON, got: %s", stdout.String())
 	}
 }
 
 // TestServeLeavesEnvironmentUnchangedWithoutActor confirms the fix doesn't
 // overreach: when the caller doesn't resolve an actor (Actor left empty,
-// e.g. an already-set AGENT_COMMS_ACTOR from the shell), the child still
+// e.g. an already-set OUTBUILD_ACTOR from the shell), the child still
 // inherits the wrapper's environment exactly as it always did.
 func TestServeLeavesEnvironmentUnchangedWithoutActor(t *testing.T) {
 	requireBash(t)
 	_, controlSlave := newControlPty(t)
-	t.Setenv("AGENT_COMMS_ACTOR", "shell-set-actor")
+	t.Setenv("OUTBUILD_ACTOR", "shell-set-actor")
 
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "printenv.sh")
 	script := "#!/bin/bash\n" +
-		"echo \"ACTOR=$AGENT_COMMS_ACTOR\"\n" +
+		"echo \"ACTOR=$OUTBUILD_ACTOR\"\n" +
 		"exit 0\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ func TestServeLeavesEnvironmentUnchangedWithoutActor(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	if !bytes.Contains([]byte(stdout.String()), []byte("ACTOR=shell-set-actor")) {
-		t.Fatalf("expected the child to inherit the wrapper's own AGENT_COMMS_ACTOR unchanged, got: %s", stdout.String())
+		t.Fatalf("expected the child to inherit the wrapper's own OUTBUILD_ACTOR unchanged, got: %s", stdout.String())
 	}
 }
 

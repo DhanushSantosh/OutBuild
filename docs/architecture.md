@@ -28,7 +28,7 @@ delivery, target claim, and completion remain separate facts.
 Personal mode coordinates concurrent processes on one machine. It does not
 claim multi-host availability or PostgreSQL service-mode load targets.
 
-`outbuild init` refuses to overwrite an existing `.agentcomms` bootstrap
+`outbuild init` refuses to overwrite an existing `.outbuild-project` bootstrap
 file rather than risk splitting an already-initialized project's history.
 Remove or rename that file yourself only after confirming it is not an
 active OutBuild bootstrap; initialization never does this automatically.
@@ -77,7 +77,7 @@ authority receipts, ranges, or the full chain. Actor public-key history and
 rotation boundaries remain part of the audit record.
 
 In both modes, private actor keys live in platform keyrings. The target
-repository receives a compact `.agentcomms` bootstrap; credentials are never
+repository receives a compact `.outbuild-project` bootstrap; credentials are never
 stored in project history.
 
 A HUMAN principal may additionally hold a second, distinct "elevated" key

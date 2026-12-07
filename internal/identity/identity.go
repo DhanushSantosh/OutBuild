@@ -21,7 +21,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-const Service = "agent-comms"
+const Service = "outbuild"
 
 const (
 	hostIDFileName = "host-id"
@@ -166,7 +166,7 @@ func (KeyringStore) Get(p, a string) (Credential, error) {
 func (KeyringStore) Delete(p, a string) error { return keyring.Delete(Service, account(p, a)) }
 
 // FileStore is an explicit headless credential backend. It is enabled only
-// through AGENT_COMMS_CREDENTIAL_DIR and must point outside project history.
+// through OUTBUILD_CREDENTIAL_DIR and must point outside project history.
 type FileStore struct{ Dir string }
 
 func (f FileStore) path(p, a string) string { return filepath.Join(f.Dir, p+"--"+a+".json") }
@@ -191,7 +191,7 @@ func (f FileStore) Get(p, a string) (Credential, error) {
 }
 func (f FileStore) Delete(p, a string) error { return os.Remove(f.path(p, a)) }
 func DefaultStore() Store {
-	if d := os.Getenv("AGENT_COMMS_CREDENTIAL_DIR"); d != "" {
+	if d := os.Getenv("OUTBUILD_CREDENTIAL_DIR"); d != "" {
 		return FileStore{Dir: d}
 	}
 	return KeyringStore{}
@@ -493,14 +493,14 @@ func DetectProviderSessionID() string {
 }
 
 func ConfigDir() (string, error) {
-	if v := os.Getenv("AGENT_COMMS_CONFIG_DIR"); v != "" {
+	if v := os.Getenv("OUTBUILD_CONFIG_DIR"); v != "" {
 		return v, nil
 	}
 	d, e := os.UserConfigDir()
 	if e != nil {
 		return "", e
 	}
-	return filepath.Join(d, "agent-comms"), nil
+	return filepath.Join(d, "outbuild"), nil
 }
 
 func LoadOrCreateHostID() (string, error) {
@@ -559,7 +559,7 @@ func readHostID(path string, securePermissions bool) (string, error) {
 	value := strings.TrimSpace(string(raw))
 	decoded, err := hex.DecodeString(value)
 	if err != nil || len(decoded) != hostIDBytes {
-		return "", errors.New("agent-comms host ID is malformed")
+		return "", errors.New("outbuild host ID is malformed")
 	}
 	if securePermissions {
 		if err = os.Chmod(path, 0o600); err != nil {
@@ -607,10 +607,10 @@ func SaveUserConfig(c UserConfig) error {
 	return os.Rename(tmp, filepath.Join(d, "config.json"))
 }
 func ResolveCredential(s Store, p, a string) (Credential, error) {
-	if raw := os.Getenv("AGENT_COMMS_CREDENTIAL"); raw != "" {
+	if raw := os.Getenv("OUTBUILD_CREDENTIAL"); raw != "" {
 		var c Credential
 		if e := json.Unmarshal([]byte(raw), &c); e != nil {
-			return Credential{}, fmt.Errorf("AGENT_COMMS_CREDENTIAL: %w", e)
+			return Credential{}, fmt.Errorf("OUTBUILD_CREDENTIAL: %w", e)
 		}
 		if c.ProjectID != p || c.Actor != a {
 			return Credential{}, errors.New("environment credential does not match project and actor")

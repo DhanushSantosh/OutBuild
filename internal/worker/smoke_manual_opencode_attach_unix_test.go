@@ -12,18 +12,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/creack/pty"
 )
 
 // Real native terminal client, not an HTTP approximation of attach. It stays
 // attached while the production adapter resets/prepares a second turn.
 func TestManualSmokeOpenCodeLiveAttachAcrossReset(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_ATTACH_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_ATTACH_SMOKE=1 for actual native terminal attach verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_ATTACH_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_ATTACH_SMOKE=1 for actual native terminal attach verification")
 	}
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", root+"/user")
+	t.Setenv("OUTBUILD_CONFIG_DIR", root+"/user")
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	adapter := &openCodeLiveAdapter{}
@@ -52,7 +52,7 @@ func TestManualSmokeOpenCodeLiveAttachAcrossReset(t *testing.T) {
 	attachCtx, stopAttach := context.WithCancel(ctx)
 	defer stopAttach()
 	arguments := []string{"attach", endpoint, "--dir", adapter.workDir, "--session", adapter.sessionID}
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_ATTACH_UI") == "mini" {
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_ATTACH_UI") == "mini" {
 		arguments = append(arguments, "--mini")
 	}
 	command := exec.Command("opencode", arguments...)

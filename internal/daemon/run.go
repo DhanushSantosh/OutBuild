@@ -19,14 +19,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/draftstore"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/localcache"
-	"github.com/DhanushSantosh/AgentComms/internal/personalauthority"
-	"github.com/DhanushSantosh/AgentComms/internal/remote"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/draftstore"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
+	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 const (

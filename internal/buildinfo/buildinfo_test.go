@@ -18,8 +18,8 @@ func TestDevBuildIDIsStableForIdenticalContentAtDifferentPaths(t *testing.T) {
 	content := []byte("identical binary content for this test")
 	dirA := t.TempDir()
 	dirB := t.TempDir()
-	pathA := filepath.Join(dirA, "agent-comms")
-	pathB := filepath.Join(dirB, "nested", "agent-comms")
+	pathA := filepath.Join(dirA, "outbuild")
+	pathB := filepath.Join(dirB, "nested", "outbuild")
 	if err := os.MkdirAll(filepath.Dir(pathB), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestDevBuildIDIsStableForIdenticalContentAtDifferentPaths(t *testing.T) {
 // exactly what devBuildID exists to prevent.
 func TestDevBuildIDChangesWithContent(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "agent-comms")
+	path := filepath.Join(dir, "outbuild")
 	if err := os.WriteFile(path, []byte("build one"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestDevBuildIDChangesWithContent(t *testing.T) {
 // every cache restore triggers a spurious daemon restart.
 func TestDevBuildIDIsStableAcrossModtimeChangesAlone(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "agent-comms")
+	path := filepath.Join(dir, "outbuild")
 	if err := os.WriteFile(path, []byte("unchanged content"), 0o755); err != nil {
 		t.Fatal(err)
 	}

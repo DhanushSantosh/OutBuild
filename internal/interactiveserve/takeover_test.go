@@ -16,7 +16,7 @@ func TestTakeoverTerminatesALiveProcess(t *testing.T) {
 	// immediately and is reaped normally, leaving sleep reparented to
 	// init) rather than as this test's own direct child. Takeover's real
 	// target is always someone else's process -- a shell, a terminal
-	// emulator -- never a child of the agent-comms process calling it; a
+	// emulator -- never a child of the outbuild process calling it; a
 	// direct child would become a zombie only this test could reap after
 	// SIGKILL, which the real use case never has to contend with.
 	// The background job's stdio is redirected away from this command's own

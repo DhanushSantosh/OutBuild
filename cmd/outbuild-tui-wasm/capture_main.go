@@ -7,7 +7,7 @@ import (
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/tui"
+	"github.com/DhanushSantosh/OutBuild/internal/tui"
 	"github.com/charmbracelet/colorprofile"
 )
 
@@ -23,7 +23,7 @@ func main() {
 		err = tui.Run(svc, demoOwner, os.Stdin, os.Stdout, tea.WithColorProfile(colorprofile.TrueColor))
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "agent-comms demo:", err)
+		fmt.Fprintln(os.Stderr, "outbuild demo:", err)
 		os.Exit(1)
 	}
 }

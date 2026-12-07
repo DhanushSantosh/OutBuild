@@ -19,8 +19,8 @@ import (
 // port 4096. It deliberately inherits the production server's permission
 // configuration: forcing ask here would conceal a request-emission gap.
 func TestManualSmokeOpenCodeLiveRoutingAndPolicy(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_LIVE_ROUTING_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_LIVE_ROUTING_SMOKE=1 for owned real-provider verification")
+	if os.Getenv("OUTBUILD_OPENCODE_LIVE_ROUTING_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_LIVE_ROUTING_SMOKE=1 for owned real-provider verification")
 	}
 	runOwnedNativePolicyProbe(t, nativePolicyProbe{})
 }
@@ -29,8 +29,8 @@ func TestManualSmokeOpenCodeLiveRoutingAndPolicy(t *testing.T) {
 // In particular, the inherited-approval control must demonstrate the unsafe
 // edit, so passing this test cannot certify the live adapter's policy.
 func TestManualSmokeOpenCodeNativePermissionMechanics(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_NATIVE_POLICY_MECHANICS") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_NATIVE_POLICY_MECHANICS=1 for owned provider mechanism controls")
+	if os.Getenv("OUTBUILD_OPENCODE_NATIVE_POLICY_MECHANICS") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_NATIVE_POLICY_MECHANICS=1 for owned provider mechanism controls")
 	}
 	for name, probe := range map[string]nativePolicyProbe{
 		"ask-only":                           {forceAsk: true},

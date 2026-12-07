@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/authority"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/localcache"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/remote"
+	"github.com/DhanushSantosh/OutBuild/internal/authority"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
 	"github.com/google/uuid"
 )
 
 func TestPostgresToCacheToLocalConnectorDelivery(t *testing.T) {
-	databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if databaseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	serviceSigner, err := controlplane.GenerateSigner()
 	if err != nil {

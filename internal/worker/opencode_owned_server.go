@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
 )
 
 // ownedLiveServer retains process ownership, not just a cached URL. A worker

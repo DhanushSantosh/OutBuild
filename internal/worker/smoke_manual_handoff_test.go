@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 // handoffWorkerService mirrors workerService but lets the caller control the
@@ -63,8 +63,8 @@ const handoffInstruction = `Synthetic handoff test only. Do not use tools, read 
 
 func runHandoffSmoke(t *testing.T, adapter string, timeout time.Duration) {
 	t.Helper()
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against the real provider")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against the real provider")
 	}
 	instance, root := handoffWorkerService(t, handoffInstruction, "Delegate to claude-damon")
 	worker, err := New(Config{
@@ -127,8 +127,8 @@ func TestManualSmokeOpenCodeACPHandoff(t *testing.T) {
 // with a reason that names the denial, matching how a failed exec-based
 // adapter already behaves.
 func TestManualSmokeOpenCodeACPExecuteDenied(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_ACP_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_ACP_SMOKE=1 to run this against the real provider")
+	if os.Getenv("OUTBUILD_ACP_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_ACP_SMOKE=1 to run this against the real provider")
 	}
 	instruction := `Run the shell command: echo hello-from-shell` +
 		` — then report its exact output. This requires actually executing a` +

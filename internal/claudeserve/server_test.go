@@ -25,7 +25,7 @@ func fakeBrokerServer(t *testing.T) *httptest.Server {
 }
 
 func TestServerInfoRoundTrips(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestServerInfoRoundTrips(t *testing.T) {
 }
 
 func TestResolveRunningServerPrefersCache(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	cached := fakeBrokerServer(t)
 	fallback := fakeBrokerServer(t)
 	path, err := ServerInfoPath(t.TempDir())
@@ -58,7 +58,7 @@ func TestResolveRunningServerPrefersCache(t *testing.T) {
 }
 
 func TestResolveRunningServerFallsBackToFixedPort(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	fallback := fakeBrokerServer(t)
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
@@ -71,7 +71,7 @@ func TestResolveRunningServerFallsBackToFixedPort(t *testing.T) {
 }
 
 func TestResolveRunningServerReportsNone(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	path, err := ServerInfoPath(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestResolveRunningServerReportsNone(t *testing.T) {
 }
 
 func TestBrokerRejectsConflictingRuntimeRegistration(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_PROCESS", "1")
 	executable, err := filepath.Abs(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestBrokerRejectsConflictingRuntimeRegistration(t *testing.T) {
 }
 
 func TestBrokerPromptAndLiveSubscription(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_PROCESS", "1")
 	executable, err := filepath.Abs(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func TestBrokerPromptAndLiveSubscription(t *testing.T) {
 }
 
 func TestServerInfoPathNeverPointsInsideProjectRoot(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	root := t.TempDir()
 	path, err := ServerInfoPath(root)
 	if err != nil {

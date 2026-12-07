@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/draftstore"
-	"github.com/DhanushSantosh/AgentComms/internal/localcache"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/draftstore"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -48,8 +48,8 @@ func TestVersionOlderPrerelease(t *testing.T) {
 
 func TestReconcileUpgradesBaselineWithoutChangingSignedEventsOrDrafts(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.1.0"
 	store.RuntimeBuildID = "old-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -162,15 +162,15 @@ func TestReconcileUpgradesBaselineWithoutChangingSignedEventsOrDrafts(t *testing
 
 // TestReconcileRenamesLegacyBootstrapFile is the regression test for RFC
 // 0031: a project initialized before the bootstrap marker moved from
-// LegacyBootstrap (".agents") to store.Bootstrap (".agentcomms") upgrades
+// LegacyBootstrap (".agents") to store.Bootstrap (".outbuild-project") upgrades
 // automatically -- the old file's content is preserved in the backup this
 // same Reconcile already takes, store.Bootstrap ends up present with
 // current content, and LegacyBootstrap is actually gone from the project
 // root afterward, not just newly ignored.
 func TestReconcileRenamesLegacyBootstrapFile(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.1.0"
 	store.RuntimeBuildID = "old-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -288,8 +288,8 @@ func TestReconcilePreservesUnrelatedThirdPartyAgentsPath(t *testing.T) {
 	} {
 		t.Run(unrelated.name, func(t *testing.T) {
 			root := t.TempDir()
-			t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-			t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+			t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+			t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 			legacyPath := filepath.Join(root, store.LegacyBootstrap)
 			unrelated.prepare(t, legacyPath)
 
@@ -333,8 +333,8 @@ func TestLifecycleLockSerializesClients(t *testing.T) {
 
 func TestFreshProjectDoesNotRequireImmediateUpgrade(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.1.0"
 	store.RuntimeBuildID = "current-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -353,8 +353,8 @@ func TestFreshProjectDoesNotRequireImmediateUpgrade(t *testing.T) {
 
 func TestReconcileMovesLegacyDaemonEndpoint(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.2.0"
 	store.RuntimeBuildID = "current-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -367,7 +367,7 @@ func TestReconcileMovesLegacyDaemonEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.DaemonEndpoint = filepath.Join(os.TempDir(), "agent-comms", config.ProjectID+".sock")
+	config.DaemonEndpoint = filepath.Join(os.TempDir(), "outbuild", config.ProjectID+".sock")
 	raw, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -419,8 +419,8 @@ func TestReconcileMovesLegacyDaemonEndpoint(t *testing.T) {
 func newUpgradableFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.1.0"
 	store.RuntimeBuildID = "old-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -672,8 +672,8 @@ func TestReconcileRequiresApprovalForDisruptiveActions(t *testing.T) {
 
 func TestInspectRejectsProjectNewerThanRunningBinary(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.5.0"
 	store.RuntimeBuildID = "future-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -693,8 +693,8 @@ func TestInspectRejectsProjectNewerThanRunningBinary(t *testing.T) {
 
 func TestInspectFailsOnCorruptConfig(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.1.0"
 	store.RuntimeBuildID = "current-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
@@ -789,8 +789,8 @@ func TestConcurrentReconcileIsSerializedAndConsistent(t *testing.T) {
 // directory before repopulating it.
 func TestBackupProjectResumesOverAPartialBackupDirectory(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
 	store.RuntimeVersion = "0.1.0"
 	store.RuntimeBuildID = "old-build"
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{

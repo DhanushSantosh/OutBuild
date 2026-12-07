@@ -4,7 +4,7 @@
 // a real, live, agent-to-agent conversation visible in their own real
 // terminal UIs, in any terminal emulator, not just a specific multiplexer.
 //
-// AgentComms owns the pty directly rather than relying on an external
+// OutBuild owns the pty directly rather than relying on an external
 // multiplexer: `outbuild runtime interactive-serve --id <runtimeID> --
 // <command>` allocates its own pty, execs the real provider CLI attached to
 // it, and transparently forwards the wrapper's own stdin/stdout so the
@@ -19,7 +19,7 @@
 // Delivery is intentionally narrow: the injected text is always this
 // package's own fixed notification template (see NotifyInvocationWithEvidence),
 // never raw instruction content. The target runtime is expected to read the
-// instruction back through the normal, audited agent-comms CLI
+// instruction back through the normal, audited outbuild CLI
 // (list/claim/start/complete), the same as every other adapter — this keeps
 // terminal injection limited to "wake up and look," never a second,
 // unaudited channel for instruction content to reach a runtime.
@@ -46,10 +46,10 @@ type ServeOptions struct {
 	Command     []string
 
 	// Actor is the identity the wrapper itself resolved (--actor, --profile,
-	// host-label match, or the active profile) for its OWN agent-comms
+	// host-label match, or the active profile) for its OWN outbuild
 	// actions. Serve exports it into the child's environment as
-	// AGENT_COMMS_ACTOR, so the wrapped provider's own subsequent
-	// agent-comms calls (invocation claim/start/complete, etc.) authenticate
+	// OUTBUILD_ACTOR, so the wrapped provider's own subsequent
+	// outbuild calls (invocation claim/start/complete, etc.) authenticate
 	// as the same identity, instead of falling back to ambient owner
 	// resolution -- the same fallback path that let an unregistered agent
 	// self-grant ORCHESTRATOR before the elevated key existed. Left empty,
@@ -183,7 +183,7 @@ func TryDeliverWithEvidence(ctx context.Context, projectRoot, runtimeID, message
 // NotifyInvocationWithEvidence delivers a standard, bounded notification for
 // a newly requested invocation — not the invocation's instruction itself,
 // since the runtime is expected to read that back through the normal,
-// auditable agent-comms CLI (list/claim/start/complete), the same as every
+// auditable outbuild CLI (list/claim/start/complete), the same as every
 // other adapter's invocation handling. This keeps the terminal-injection
 // channel limited to "wake up and look," never a second, unaudited path for
 // instruction content to reach the runtime.

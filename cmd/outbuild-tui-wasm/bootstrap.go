@@ -48,14 +48,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
-	"github.com/DhanushSantosh/AgentComms/internal/wasmdemo"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/wasmdemo"
 	"github.com/google/uuid"
 )
 
@@ -126,7 +126,7 @@ func bootstrapDemoService() (*service.Service, error) {
 		return nil, fmt.Errorf("construct in-process daemon client: %w", err)
 	}
 
-	root, err := os.MkdirTemp("", "agent-comms-tui-wasm-*")
+	root, err := os.MkdirTemp("", "outbuild-tui-wasm-*")
 	if err != nil {
 		return nil, fmt.Errorf("create demo project root: %w", err)
 	}
@@ -137,10 +137,10 @@ func bootstrapDemoService() (*service.Service, error) {
 	// internal/testsupport.StartPersonalProject and remote_test.go apply via
 	// t.Setenv, done here with plain os.Setenv since this runs once at
 	// process startup, not inside a *testing.T.
-	if err = os.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user")); err != nil {
+	if err = os.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user")); err != nil {
 		return nil, fmt.Errorf("set config dir: %w", err)
 	}
-	if err = os.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials")); err != nil {
+	if err = os.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials")); err != nil {
 		return nil, fmt.Errorf("set credential dir: %w", err)
 	}
 

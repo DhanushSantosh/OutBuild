@@ -12,22 +12,22 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/brokeridentity"
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/claudeserve"
-	"github.com/DhanushSantosh/AgentComms/internal/claudetail"
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/codexserve"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/mcp"
-	"github.com/DhanushSantosh/AgentComms/internal/onboarding"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
-	tuiterm "github.com/DhanushSantosh/AgentComms/internal/tui"
+	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/claudeserve"
+	"github.com/DhanushSantosh/OutBuild/internal/claudetail"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/codexserve"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/mcp"
+	"github.com/DhanushSantosh/OutBuild/internal/onboarding"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
+	tuiterm "github.com/DhanushSantosh/OutBuild/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -332,7 +332,7 @@ func (c *cli) daemonCmd() *cobra.Command {
 			if configErr != nil {
 				return configErr
 			}
-			cachePath = os.Getenv("AGENT_COMMS_CACHE_PATH")
+			cachePath = os.Getenv("OUTBUILD_CACHE_PATH")
 			if cachePath == "" {
 				cachePath = filepath.Join(configDir, "cache.db")
 			}
@@ -362,9 +362,9 @@ func (c *cli) daemonCmd() *cobra.Command {
 func serveRunConfig(projectRoot string, cfg store.Config, cachePath, servicePrivateKey string) daemon.RunConfig {
 	return daemon.RunConfig{
 		AuthorityURL: cfg.AuthorityURL, ServicePublicKey: cfg.ServicePublicKey,
-		AuthorityToken: strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_TOKEN")),
+		AuthorityToken: strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 		CachePath:      cachePath, Endpoint: cfg.DaemonEndpoint,
-		ConnectorConfigPath: strings.TrimSpace(os.Getenv("AGENT_COMMS_CONNECTOR_CONFIG")),
+		ConnectorConfigPath: strings.TrimSpace(os.Getenv("OUTBUILD_CONNECTOR_CONFIG")),
 		RuntimeMode:         cfg.RuntimeMode, PersonalDatabase: runtimeinit.DatabasePath(projectRoot),
 		ServicePrivateKey: servicePrivateKey, ProjectID: cfg.ProjectID,
 		ProductVersion: Version, BuildID: buildinfo.ResolvedBuildID(),

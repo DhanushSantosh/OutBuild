@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/mcp"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/mcp"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 // Compare the actual adapters against one isolated authority. Generated event

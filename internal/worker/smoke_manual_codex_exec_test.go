@@ -13,8 +13,8 @@ import (
 // This opt-in test verifies the real native exec adapter through the complete
 // claim/execute/publish/complete pipeline in a disposable project.
 func TestManualSmokeCodexExec(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_CODEX_EXEC_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_CODEX_EXEC_SMOKE=1 to use the configured Codex account")
+	if os.Getenv("OUTBUILD_CODEX_EXEC_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_CODEX_EXEC_SMOKE=1 to use the configured Codex account")
 	}
 	executable, err := exec.LookPath("codex")
 	if err != nil {
@@ -35,7 +35,7 @@ func TestManualSmokeCodexExec(t *testing.T) {
 		Service: instance, Actor: "claude-axiom", RuntimeID: "runtime-axiom",
 		Adapter: "codex", Executable: executable, WorkDir: root,
 		Sandbox: "read-only", CodexIgnoreUserConfig: true,
-		Model:      os.Getenv("AGENTCOMMS_CODEX_SMOKE_MODEL"),
+		Model:      os.Getenv("OUTBUILD_CODEX_SMOKE_MODEL"),
 		ListenWait: time.Second, ExecutionTimeout: 150 * time.Second, Once: true,
 	})
 	if err != nil {

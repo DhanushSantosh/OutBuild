@@ -12,10 +12,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/DhanushSantosh/AgentComms/internal/durablefs"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/opencodeclient"
-	"github.com/DhanushSantosh/AgentComms/internal/sessioncache"
+	"github.com/DhanushSantosh/OutBuild/internal/durablefs"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/opencodeclient"
+	"github.com/DhanushSantosh/OutBuild/internal/sessioncache"
 )
 
 // Local routing/recovery metadata, never signed authority state. Original

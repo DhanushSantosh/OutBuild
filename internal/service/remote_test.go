@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemonclient"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // roundTripFunc adapts a function to http.RoundTripper -- the same trivial,
@@ -37,8 +37,8 @@ func (f roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) 
 // (unlike New/NewTolerant, which both require exactly that).
 func TestNewWithRemoteConstructsUsableService(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(root, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(root, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(root, "credentials"))
 	if _, err := runtimeinit.Initialize(t.Context(), runtimeinit.Config{
 		ProjectRoot: root, Owner: "owner", Mode: "personal",
 	}); err != nil {

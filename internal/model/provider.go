@@ -51,7 +51,7 @@ var providerName = regexp.MustCompile(`^[a-z][a-z0-9]{1,23}$`)
 var reservedProviderNames = map[string]bool{
 	"agent": true, "human": true, "system": true, "owner": true,
 	"orchestrator": true, "observer": true, "worker": true, "agc": true,
-	"agentcomms": true, "unknown": true, "none": true, "all": true,
+	"outbuild": true, "unknown": true, "none": true, "all": true,
 }
 
 // ProviderSet is the set of provider names agent IDs are checked against.

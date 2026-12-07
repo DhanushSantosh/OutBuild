@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 )
 
 func TestOpenWaitsForTransientInitializationLock(t *testing.T) {

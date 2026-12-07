@@ -11,15 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/doctor"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/runtimeinit"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/doctor"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -301,7 +301,7 @@ func (c *cli) initCmd() *cobra.Command {
 		}
 		initialized, e := runtimeinit.Initialize(cmd.Context(), runtimeinit.Config{
 			ProjectRoot: root, Owner: owner, Mode: mode, AuthorityURL: authorityURL,
-			AuthorityToken:   strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_TOKEN")),
+			AuthorityToken:   strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 			ServicePublicKey: servicePublicKey, DaemonEndpoint: daemonEndpoint,
 		})
 		if e != nil {
@@ -455,7 +455,7 @@ func (c *cli) doctorCmd() *cobra.Command {
 				// re-inspection below instead and let the refreshed
 				// findings say whether the work actually got done.
 				//
-				// Confirmed by holding .agent-comms/upgrade.lock with
+				// Confirmed by holding .outbuild/upgrade.lock with
 				// flock(1) and running `doctor --fix`: reproduces the
 				// report a real run produced right after a binary swap.
 				conflict := isLifecycleConflict(reconcileErr)

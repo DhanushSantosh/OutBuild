@@ -6,17 +6,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 func TestProviderSessionUsesItsOwnSigner(t *testing.T) {
 	project := t.TempDir()
 	cleanupProjectDaemon(t, project)
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 	t.Setenv("CODEX_THREAD_ID", "")
-	t.Setenv("AGENT_COMMS_ACTOR", "")
+	t.Setenv("OUTBUILD_ACTOR", "")
 	var out, stderr bytes.Buffer
 	run := func(args ...string) error {
 		t.Helper()
@@ -65,14 +65,14 @@ func TestProviderSessionUsesItsOwnSigner(t *testing.T) {
 		t.Fatalf("key rotation should use the bound agent: %v", err)
 	}
 
-	t.Setenv("AGENT_COMMS_AGENT_ID", "codex-one")
-	t.Setenv("AGENT_COMMS_PROJECT_ID", "different-project")
+	t.Setenv("OUTBUILD_AGENT_ID", "codex-one")
+	t.Setenv("OUTBUILD_PROJECT_ID", "different-project")
 	if err := run("message", "post", "--actor", "codex-one", "--to", "owner", "--subject", "Wrong project"); err == nil || !strings.Contains(err.Error(), "managed runtime identity") {
 		t.Fatalf("cross-project runtime should fail before signing: %v", err)
 	}
 
-	t.Setenv("AGENT_COMMS_AGENT_ID", "")
-	t.Setenv("AGENT_COMMS_PROJECT_ID", "")
+	t.Setenv("OUTBUILD_AGENT_ID", "")
+	t.Setenv("OUTBUILD_PROJECT_ID", "")
 	t.Setenv("CODEX_THREAD_ID", "")
 	must("approval", "approve", "--actor", "owner", "--id", "human-review")
 	must("verify")

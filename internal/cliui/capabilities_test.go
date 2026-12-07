@@ -3,7 +3,7 @@ package cliui_test
 import (
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 )
 
 // TestNonInteractiveContextNeverGetsAGuessedWidth is the regression test

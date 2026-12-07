@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 // notifyLocalInteractive always fails in a js/wasm build. Delivering to an

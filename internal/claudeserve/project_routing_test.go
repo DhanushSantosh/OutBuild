@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/brokeridentity"
+	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
 )
 
 func TestBrokerProjectRuntimeNamesDoNotCollide(t *testing.T) {
-	t.Setenv("AGENTCOMMS_FAKE_CLAUDE_PROCESS", "1")
+	t.Setenv("OUTBUILD_FAKE_CLAUDE_PROCESS", "1")
 	broker := NewBroker()
 	defer broker.Close()
 	server := httptest.NewServer(broker.Handler())

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
-	"github.com/DhanushSantosh/AgentComms/internal/durablefs"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/projectlifecycle"
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/durablefs"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 const userLifecycleStateName = "lifecycle.json"
@@ -120,7 +120,7 @@ func (c *cli) reconcileUserInstallation(ctx context.Context, currentRoot string)
 // identity profile's registered ProjectRoot, plus currentRoot. A registered
 // profile's root is trusted at registration time, but the project it points
 // at can drift out from under it later -- deleted, moved, or left with only
-// a stray .agent-comms/cache directory from some unrelated command that
+// a stray .outbuild/cache directory from some unrelated command that
 // never actually ran `init` there (see initializedProject's own doc
 // comment). Every candidate, not just currentRoot, is filtered through
 // initializedProject before being returned, so a caller like update apply's
@@ -160,17 +160,17 @@ func (c *cli) knownProjectRoots(currentRoot string) ([]string, error) {
 }
 
 // initializedProject reports whether root is a genuinely initialized
-// project -- not just a directory that happens to have a .agent-comms
+// project -- not just a directory that happens to have a .outbuild
 // subdirectory. Several unrelated code paths (sessionbind's runtime-session
 // cache, the claude/codex/opencode live-serve caches, worker adapter state)
-// write into <root>/.agent-comms/cache eagerly, independent of whether
+// write into <root>/.outbuild/cache eagerly, independent of whether
 // `outbuild init` was ever run there; a stray directory left behind that
 // way must never be mistaken for a real project by knownProjectRoots/
 // upgradeRoots, or `update apply`/`project upgrade --all-known` crashes
 // trying to read a config.json that was never created (confirmed live: a
-// stray .agent-comms/cache/runtime-sessions.json with no config.json next
+// stray .outbuild/cache/runtime-sessions.json with no config.json next
 // to it, in a directory nobody ever `init`-ed, reproduced the exact
-// "open <root>/.agent-comms/config.json: no such file or directory"
+// "open <root>/.outbuild/config.json: no such file or directory"
 // failure). config.json is what store.Store.Config() and
 // projectlifecycle.Inspect() actually require, so its presence is the real
 // test, not just the parent directory's.

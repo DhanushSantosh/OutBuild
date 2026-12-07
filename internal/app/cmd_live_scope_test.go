@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/brokeridentity"
+	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
 )
 
 func TestLiveAttachExplicitProjectRouting(t *testing.T) {
@@ -51,10 +51,10 @@ func TestLiveAttachScopeSelection(t *testing.T) {
 
 func TestLiveAttachLocalProjectRouting(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, ".agent-comms"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".outbuild"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, ".agent-comms", "config.json")
+	path := filepath.Join(root, ".outbuild", "config.json")
 	if err := os.WriteFile(path, []byte(`{"runtime_mode":"personal","project_id":"stored-project"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

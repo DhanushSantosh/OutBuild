@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/google/uuid"
 )
 
@@ -136,9 +136,9 @@ func TestNewerSchemaIsRefused(t *testing.T) {
 }
 
 func TestBackfillRefusesUnverifiableHistoryWithoutPublishing(t *testing.T) {
-	databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if databaseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	ctx := context.Background()
 	serviceSigner, err := controlplane.GenerateSigner()

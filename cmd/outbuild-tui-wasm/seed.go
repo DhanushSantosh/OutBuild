@@ -3,9 +3,9 @@ package main
 import (
 	"fmt"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 )
 
 // The reviewer/developer/tester demo agents and the story they tell,
@@ -139,7 +139,7 @@ func seedOnlineRuntime(s *service.Service, agentID, runtimeID string, maxConcurr
 // matching the workforce table's "test/auth" current-work entry.
 func seedTaskHandoff(s *service.Service) error {
 	if _, err := s.Execute(demoOwner, "task.create", authTaskID, model.TaskCreated{
-		Title: "test/auth", Repository: "agent-comms-demo", Branch: "test/auth",
+		Title: "test/auth", Repository: "outbuild-demo", Branch: "test/auth",
 		Resources: []string{"auth"}, Risk: "ROUTINE",
 	}); err != nil {
 		return err

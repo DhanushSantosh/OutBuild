@@ -67,7 +67,7 @@ to reactivate it. The built-in providers can't be retired.
 
 A provider is identity only. Which program serves the agent is still the
 worker's `--adapter`; for a new runtime that's usually a declarative adapter
-file under `.agent-comms/adapters/`. Adapter files never change which
+file under `.outbuild/adapters/`. Adapter files never change which
 providers a project accepts. The TUI's Providers view (Team group, or
 Settings › Agent providers) does the same as these commands.
 

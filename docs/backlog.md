@@ -115,7 +115,7 @@ The actual release gates and promotion sequence live in
   adapter (`internal/worker/adapter_agy.go`, deleted), its `builtInAdapters`
   entry, its declarative-Prompt() special case, `sessionbind`'s
   `ANTIGRAVITY_CONVERSATION_ID` capture (`AgyUndocumentedEnvAllowed`,
-  `AGENT_COMMS_ALLOW_UNDOCUMENTED_AGY_ENV`, all deleted, not just gated),
+  `OUTBUILD_ALLOW_UNDOCUMENTED_AGY_ENV`, all deleted, not just gated),
   `interactiveserve.PinResumeArgs`'s agy resume-flag mapping, and
   `app.discoverSessionID`'s `/proc/<pid>/environ` auto-discovery for it. The
   generic `interactive-serve -- <any CLI>` wrapping capability itself is
@@ -127,7 +127,7 @@ The actual release gates and promotion sequence live in
   `TestDeclarativeAdapterAgyEquivalence`, which predates this removal and
   still passes), and "agy" is no longer a blocked built-in name
   (`TestRegisterDeclarativeAdapterAcceptsAgy`) -- a project that wants this
-  can add its own `.agent-comms/adapters/agy.json` spec, entirely at its own
+  can add its own `.outbuild/adapters/agy.json` spec, entirely at its own
   discretion and risk, with zero agy-specific code shipped by this project
   itself. The rest of this entry is kept verbatim below as the research
   record that led here.
@@ -180,7 +180,7 @@ The actual release gates and promotion sequence live in
   behavior Google never published, a narrower but still real concern
   independent of Section 6. Fixed 2026-08-07: `sessionbind.Capture()` now
   only acts on `ANTIGRAVITY_CONVERSATION_ID` when an operator has
-  explicitly set `AGENT_COMMS_ALLOW_UNDOCUMENTED_AGY_ENV`, unlike Claude
+  explicitly set `OUTBUILD_ALLOW_UNDOCUMENTED_AGY_ENV`, unlike Claude
   Code's and Codex's own vars (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`),
   which are publicly documented behavior of those CLIs and are read
   unconditionally.
@@ -213,13 +213,13 @@ The actual release gates and promotion sequence live in
 
 - **RESOLVED 2026-09-02: added first-phase application authentication for the
   shared authority service ([RFC 0026](rfcs/0026-authority-bearer-token.md)).**
-  Production `agent-comms-server` now requires
-  `AGENT_COMMS_AUTHORITY_TOKEN`; all authority endpoints except
+  Production `outbuild-server` now requires
+  `OUTBUILD_AUTHORITY_TOKEN`; all authority endpoints except
   `/health/live` and `/health/ready` require that bearer token when it is
   configured, including project creation, state/events/stream, verification,
   metrics, deletion, and signed command submission. Service-mode clients and
   daemons send the token from the same environment variable without storing it
-  in `.agent-comms/config.json`. This closes the anonymous service-admission
+  in `.outbuild/config.json`. This closes the anonymous service-admission
   part of the audit follow-up. The release targets trusted self-hosted teams,
   not mutually untrusted tenants; per-principal durable quotas and token
   rotation remain future hardening rather than a release gate.
@@ -291,7 +291,7 @@ The actual release gates and promotion sequence live in
   hitting "owner or orchestrator role required" with no obvious cause.
   Root-caused (not guessed at): `identity.UserConfig.ActiveProfile` was a
   single string in one JSON file shared by *every* process on the machine
-  — a different agent running `agent-comms profile use --name <itself>`
+  — a different agent running `outbuild profile use --name <itself>`
   for its own ordinary convenience ("default my own commands to me")
   silently redirected every other concurrent session's default actor too,
   including the human's own. Worse than a display bug: every registered
@@ -340,7 +340,7 @@ The actual release gates and promotion sequence live in
   refuses outright to sign any governed write resolved via the legacy
   fallback whenever the project has 2+ locally-registered identities to
   silently choose between (`identity.UserConfig.ProfileCountForProject`),
-  forcing an explicit `--actor`/`AGENT_COMMS_ACTOR` instead of ever guessing.
+  forcing an explicit `--actor`/`OUTBUILD_ACTOR` instead of ever guessing.
   Projects with 0-1 local identities are unaffected — there's nothing
   ambiguous to guess between. A deliberate, human-picked switch through the
   TUI's actor-switch form (which shows each candidate's real role, not a
@@ -398,7 +398,7 @@ kept:
   (`docs/site/guide/records.md`), and have TUI surfaces. The bar for
   removing working, signed-history features on a "seems speculative"
   hunch is not met. Revisit only with evidence that no one uses them.
-- **No `agent-comms live serve --provider opencode` is correct, not a
+- **No `outbuild live serve --provider opencode` is correct, not a
   gap.** `claudeserve`/`codexserve` exist because the `claude` and
   `codex` CLIs have no live-attach story of their own; OpenCode ships
   `opencode serve` + `opencode attach` natively, which the `opencode-live`
@@ -611,7 +611,7 @@ kept:
   errors and ignored the log writer. CI uploads any non-empty daemon.log as an artifact on
   failure. The error already reports probe count and elapsed time.
   **The one real clue so far.** The most recent failure read: `398 probes
-  over 40.084s, last error: ... open \\.\pipe\agent-comms-<id>: The system
+  over 40.084s, last error: ... open \\.\pipe\outbuild-<id>: The system
   cannot find the file specified`. The named pipe was never created, so
   this is not the slow-but-healthy case fixed earlier — the daemon process
   did not start, or exited before binding. The next occurrence should say
@@ -710,7 +710,7 @@ kept:
   with signed `provider.register` / `provider.retire` events, validated in
   `ValidateTransition`, so the personal daemon and a remote team authority
   derive the same accepted set from history. The owner or an active
-  orchestrator, human or agent, manages them through `agent-comms provider`,
+  orchestrator, human or agent, manages them through `outbuild provider`,
   the MCP `provider_*` tools and the TUI Providers view. RFC 0039's removed
   attempt (declarative adapter files adding names in the CLI process) stays
   removed: adapter files still never affect identity.
@@ -789,7 +789,7 @@ production-scale concurrent soak and a design for bounded entity listings.
   feature, despite the primitive already existing.** `runtime worker`
   (`internal/worker/worker.go`) is already a fully general process any actor
   with shell access can start — including an agent itself, since starting a
-  subprocess is an ordinary capability, not something gated by AgentComms.
+  subprocess is an ordinary capability, not something gated by OutBuild.
   In principle an orchestrator agent could already `exec` a `runtime worker`
   process for a *different* registered identity, supervise it, restart it on
   crash, and treat it like a managed subagent pool — the default (looping)
@@ -862,7 +862,7 @@ production-scale concurrent soak and a design for bounded entity listings.
   Neither found a file, but each found a real, different mechanism instead:
   HULK confirmed agy carries `ANTIGRAVITY_CONVERSATION_ID` in its own live
   process environment, readable externally via `/proc/<pid>/environ`
-  (Linux-only; gated behind the same `AGENT_COMMS_ALLOW_UNDOCUMENTED_AGY_ENV`
+  (Linux-only; gated behind the same `OUTBUILD_ALLOW_UNDOCUMENTED_AGY_ENV`
   opt-in `sessionbind.Capture` already requires for this same undocumented
   variable — see `sessionbind.AgyUndocumentedEnvAllowed`). PETER confirmed
   `opencode session list --format json --max-count 1`, run from the

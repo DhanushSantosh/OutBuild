@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/google/uuid"
 )
 
@@ -26,9 +26,9 @@ func TestPostgresTransactionalAuthorityBoundedPool(t *testing.T) {
 }
 
 func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
-	databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if databaseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	serviceSigner, _ := controlplane.GenerateSigner()
 	engine, err := Open(context.Background(), Config{DatabaseURL: databaseURL, MaxConnections: maxConnections}, serviceSigner)
@@ -274,9 +274,9 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 }
 
 func TestPostgresMutationLockTimeoutIsRecoverable(t *testing.T) {
-	databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if databaseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	signer, err := controlplane.GenerateSigner()
 	if err != nil {
@@ -350,9 +350,9 @@ func TestPostgresMutationLockTimeoutIsRecoverable(t *testing.T) {
 }
 
 func TestConcurrentSchemaInitializationIsSerialized(t *testing.T) {
-	databaseURL := os.Getenv("AGENT_COMMS_TEST_POSTGRES_URL")
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
 	if databaseURL == "" {
-		t.Skip("AGENT_COMMS_TEST_POSTGRES_URL is not configured")
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
 	}
 	const workers = 4
 	start := make(chan struct{})
@@ -390,7 +390,7 @@ func TestConcurrentSchemaInitializationIsSerialized(t *testing.T) {
 // migration marked Automatic:false must be refused (and left unrecorded)
 // under normal ApplySchema(allowDisruptive=false) startup, and only
 // applied when the caller passes allowDisruptive=true -- the same flag
-// `agent-comms-server migrate apply --yes --allow-disruptive` sets.
+// `outbuild-server migrate apply --yes --allow-disruptive` sets.
 func TestApplySchemaSkipsDisruptiveMigrationWithoutAllowFlag(t *testing.T) {
 	databaseURL := migrationDatabaseURL(t)
 	db, err := sql.Open("pgx", databaseURL)

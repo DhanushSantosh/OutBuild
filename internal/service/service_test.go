@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 func setup(t *testing.T) *service.Service {
@@ -50,8 +50,8 @@ func setupWithLocalConnector(t *testing.T) *service.Service {
 	if err = os.WriteFile(configPath, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AGENT_COMMS_CONNECTOR_CONFIG", configPath)
-	t.Setenv("AGENT_COMMS_TEST_CONNECTOR_OUTCOME", outcomePath)
+	t.Setenv("OUTBUILD_CONNECTOR_CONFIG", configPath)
+	t.Setenv("OUTBUILD_TEST_CONNECTOR_OUTCOME", outcomePath)
 	return setup(t)
 }
 

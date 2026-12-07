@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 )
 
 func TestPresenterPlainOutputRemovesTerminalControlSequences(t *testing.T) {

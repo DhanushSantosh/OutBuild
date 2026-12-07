@@ -17,8 +17,8 @@ func fakeRelease(tag string) githubRelease {
 }
 
 func TestUpdatePromptsAndInstallsOnYes(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	Version = "0.7.0"
 	t.Cleanup(func() { Version = "0.7.0" })
 
@@ -58,8 +58,8 @@ func TestUpdatePromptsAndInstallsOnYes(t *testing.T) {
 }
 
 func TestUpdatePromptsAndSkipsInstallOnNo(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	Version = "0.7.0"
 	t.Cleanup(func() { Version = "0.7.0" })
 
@@ -89,8 +89,8 @@ func TestUpdatePromptsAndSkipsInstallOnNo(t *testing.T) {
 }
 
 func TestUpdateNonInteractiveInstallsWithoutPrompting(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	Version = "0.7.0"
 	t.Cleanup(func() { Version = "0.7.0" })
 
@@ -127,8 +127,8 @@ func TestUpdateNonInteractiveInstallsWithoutPrompting(t *testing.T) {
 }
 
 func TestUpdateReportsAlreadyCurrentWithoutPrompting(t *testing.T) {
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
 	Version = "0.7.1"
 	t.Cleanup(func() { Version = "0.7.0" })
 
@@ -172,25 +172,25 @@ func TestUpdateReportsAlreadyCurrentWithoutPrompting(t *testing.T) {
 // the pre-run pass must not happen at all.
 func TestUpdateDoesNotReconcileProjectsWithTheOutgoingBinary(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", filepath.Join(home, "config"))
-	t.Setenv("AGENT_COMMS_CREDENTIAL_DIR", filepath.Join(home, "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(home, "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(home, "credentials"))
 	Version = "0.7.1"
 	t.Cleanup(func() { Version = "0.7.1" })
 
 	// A project that only the incoming version may touch: exactly the
 	// shape the outgoing binary refuses to inspect.
 	project := filepath.Join(home, "future-project")
-	if err := os.MkdirAll(filepath.Join(project, ".agent-comms"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(project, ".outbuild"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(project, ".agentcomms"),
-		[]byte("# OutBuild managed bootstrap\nruntime = .agent-comms\nmode = personal\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(project, ".outbuild-project"),
+		[]byte("# OutBuild managed bootstrap\nruntime = .outbuild\nmode = personal\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	config := `{"schema_version":"2.2.0","toolkit_version":"9.9.9","minimum_toolkit_version":"9.9.9",` +
 		`"project_format_version":1,"managed_files_version":2,"runtime_mode":"personal",` +
 		`"project_id":"ac-future","owner":"owner"}`
-	if err := os.WriteFile(filepath.Join(project, ".agent-comms", "config.json"), []byte(config), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(project, ".outbuild", "config.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

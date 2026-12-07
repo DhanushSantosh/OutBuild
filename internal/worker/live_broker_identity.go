@@ -3,7 +3,7 @@ package worker
 import (
 	"errors"
 
-	"github.com/DhanushSantosh/AgentComms/internal/brokeridentity"
+	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
 )
 
 // Resolve identity from the stored project, never from a relocatable workdir.

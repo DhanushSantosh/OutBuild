@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"io"
 	"os"
 	"os/exec"
@@ -77,14 +77,14 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 	cmd.Env = childEnviron()
 	if opts.Actor != "" {
 		// Appended, not prepended: os/exec keeps only the last value for a
-		// duplicate key, so this deliberately overrides any AGENT_COMMS_ACTOR
+		// duplicate key, so this deliberately overrides any OUTBUILD_ACTOR
 		// already present in the wrapper's own environment (e.g. one set by
 		// hand in the shell) with the identity actually resolved for this
 		// invocation -- the explicit, resolved value should win.
 		if opts.ProjectID != "" {
 			cmd.Env = identity.RuntimeEnvironment(cmd.Env, opts.ProjectID, opts.Actor)
 		} else {
-			cmd.Env = append(cmd.Env, "OUTBUILD_ACTOR="+opts.Actor, "AGENT_COMMS_ACTOR="+opts.Actor)
+			cmd.Env = append(cmd.Env, "OUTBUILD_ACTOR="+opts.Actor)
 		}
 	}
 	w, h, sizeErr := term.GetSize(fd)
@@ -106,7 +106,7 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 	// nothing here can tell a human directly using this terminal apart from
 	// the runtime it serves being idle; see docs/agent-invocations.md's
 	// "Many-to-many delivery" section for that structural limit.
-	fmt.Fprintf(opts.Stdout, "\x1b[1;36m[agent-comms] serving runtime %q here — do not use this terminal as a personal session\x1b[0m\r\n", opts.RuntimeID)
+	fmt.Fprintf(opts.Stdout, "\x1b[1;36m[outbuild] serving runtime %q here — do not use this terminal as a personal session\x1b[0m\r\n", opts.RuntimeID)
 
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)

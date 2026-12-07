@@ -400,7 +400,7 @@ func TestDetectProviderSessionIDReadsClaudeAndCodexEnv(t *testing.T) {
 
 func TestHostIDIsRandomStableAndPrivate(t *testing.T) {
 	configDir := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", configDir)
+	t.Setenv("OUTBUILD_CONFIG_DIR", configDir)
 	first, err := LoadOrCreateHostID()
 	if err != nil {
 		t.Fatal(err)
@@ -423,7 +423,7 @@ func TestHostIDIsRandomStableAndPrivate(t *testing.T) {
 
 func TestLoadUserConfigIgnoresLegacyTheme(t *testing.T) {
 	configDir := t.TempDir()
-	t.Setenv("AGENT_COMMS_CONFIG_DIR", configDir)
+	t.Setenv("OUTBUILD_CONFIG_DIR", configDir)
 	legacy := []byte(`{"theme":"dark","update_channel":"stable","profiles":{}}`)
 	if err := os.WriteFile(filepath.Join(configDir, "config.json"), legacy, 0o600); err != nil {
 		t.Fatal(err)

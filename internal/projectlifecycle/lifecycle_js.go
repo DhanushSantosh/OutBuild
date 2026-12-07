@@ -5,7 +5,7 @@ package projectlifecycle
 import (
 	"context"
 
-	"github.com/DhanushSantosh/AgentComms/internal/store"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // js/wasm entry points for the lifecycle operations that packages in the

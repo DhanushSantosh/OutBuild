@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 func TestFollowUpActionRejectsTrailingContent(t *testing.T) {
@@ -26,7 +26,7 @@ func TestWorkerMalformedFollowUpDoesNotPublishOrInvoke(t *testing.T) {
 	worker := newTestWorker(t, instance, root)
 	worker.run = func(context.Context, model.Invocation) (string, error) {
 		return `Synthetic result.
-AGENT_COMMS_INVOKE: {"target":"claude-damon","instruction":"Verify the result"} {"target":"other","instruction":"Second action"}`, nil
+OUTBUILD_INVOKE: {"target":"claude-damon","instruction":"Verify the result"} {"target":"other","instruction":"Second action"}`, nil
 	}
 	if err := worker.Run(context.Background()); err == nil {
 		t.Fatal("malformed follow-up should fail the invocation")

@@ -9,9 +9,9 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/protocol"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 )
 
 func agentLabels(acts []RowAction) []string {
@@ -1006,7 +1006,7 @@ func TestRefreshSilentTracksConsecutiveFailuresAndShowsAStaleIndicator(t *testin
 	p := colors()
 
 	// A service pointed at an uninitialized directory: Store.Config() (the
-	// first thing State() does) fails reliably with no .agent-comms there.
+	// first thing State() does) fails reliably with no .outbuild there.
 	m.svc = service.New(t.TempDir())
 
 	for i := 1; i < staleReadThreshold; i++ {

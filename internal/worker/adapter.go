@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/acpclient"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/acpclient"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	acpsdk "github.com/coder/acp-go-sdk"
 )
 

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DhanushSantosh/AgentComms/internal/claudepath"
-	"github.com/DhanushSantosh/AgentComms/internal/model"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/testsupport"
+	"github.com/DhanushSantosh/OutBuild/internal/claudepath"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
 func TestWorkerExecutesPublishesAndCompletesInvocation(t *testing.T) {
@@ -115,7 +115,7 @@ func TestWorkerResumesBoundClaudeSession(t *testing.T) {
 	instance, root := workerService(t)
 	worker := newTestWorker(t, instance, root)
 	worker.config.SessionID = "e22cbdad-7233-4d6d-8ecc-0c4bffd8c475"
-	worker.config.AgentCommsPath = worker.config.Executable
+	worker.config.OutBuildPath = worker.config.Executable
 	writeFakeClaudeSession(t, root, worker.config.SessionID)
 	arguments := worker.arguments()
 	assertArgumentsContain(t, arguments, "--resume", worker.config.SessionID)

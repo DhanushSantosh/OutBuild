@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/DhanushSantosh/AgentComms/internal/buildinfo"
+	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
 )
 
 //go:embed schema.sql
@@ -136,7 +136,7 @@ END $$;
 
 // schemaMigration is one ordered, checksummed step. Automatic migrations
 // apply at every normal server startup; a migration with Automatic:false
-// only applies via `agent-comms-server migrate apply --yes
+// only applies via `outbuild-server migrate apply --yes
 // --allow-disruptive` -- normal startup refuses to start rather than
 // silently run against a schema a pending disruptive migration hasn't
 // been applied to. The registered migrations are currently automatic and
@@ -212,7 +212,7 @@ func SchemaPlan(ctx context.Context, db *sql.DB) ([]SchemaMigrationStatus, error
 // allowDisruptive is false, ApplySchema refuses to proceed at all -- normal
 // server startup (allowDisruptive=false) must never silently run against a
 // schema a disruptive migration hasn't been applied to; only
-// `agent-comms-server migrate apply --yes --allow-disruptive` passes true.
+// `outbuild-server migrate apply --yes --allow-disruptive` passes true.
 func ApplySchema(ctx context.Context, db *sql.DB, allowDisruptive bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -238,7 +238,7 @@ func ApplySchema(ctx context.Context, db *sql.DB, allowDisruptive bool) error {
 		return err
 	}
 	if newest > CurrentSchemaVersion {
-		return fmt.Errorf("authority database schema is version %d, newer than this binary supports (%d); upgrade agent-comms-server", newest, CurrentSchemaVersion)
+		return fmt.Errorf("authority database schema is version %d, newer than this binary supports (%d); upgrade outbuild-server", newest, CurrentSchemaVersion)
 	}
 	for _, migration := range schemaMigrations {
 		sum := sha256.Sum256([]byte(migration.SQL))
@@ -260,7 +260,7 @@ func ApplySchema(ctx context.Context, db *sql.DB, allowDisruptive bool) error {
 			}
 			if needsConfirmation && !allowDisruptive {
 				return fmt.Errorf(
-					"authority migration %d (%s) is disruptive and has not been applied; run `agent-comms-server migrate apply --yes --allow-disruptive`",
+					"authority migration %d (%s) is disruptive and has not been applied; run `outbuild-server migrate apply --yes --allow-disruptive`",
 					migration.Version, migration.Name)
 			}
 			if migration.Run != nil {

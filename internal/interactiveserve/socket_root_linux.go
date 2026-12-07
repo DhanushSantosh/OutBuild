@@ -13,7 +13,7 @@ const sharedLinuxTemporaryRoot = "/tmp"
 func socketRootDir() string {
 	return filepath.Join(
 		sharedLinuxTemporaryRoot,
-		"agent-comms-"+strconv.Itoa(os.Geteuid()),
+		"outbuild-"+strconv.Itoa(os.Geteuid()),
 		"interactive",
 	)
 }

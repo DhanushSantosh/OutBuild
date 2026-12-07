@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/DhanushSantosh/AgentComms/internal/brokeridentity"
+	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
 )
 
 // Client talks to one local Codex live broker.

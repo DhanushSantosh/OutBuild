@@ -15,10 +15,10 @@ import (
 // normal suite: it runs a live invocation through the full Worker pipeline
 // (claim, execute, publish result) using whatever OpenCode provider
 // credentials are configured locally. Skipped unless
-// AGENTCOMMS_OPENCODE_SMOKE=1, so it never runs in CI.
+// OUTBUILD_OPENCODE_SMOKE=1, so it never runs in CI.
 func TestManualSmokeOpenCodeExec(t *testing.T) {
-	if os.Getenv("AGENTCOMMS_OPENCODE_SMOKE") != "1" {
-		t.Skip("set AGENTCOMMS_OPENCODE_SMOKE=1 to run this against the real opencode binary")
+	if os.Getenv("OUTBUILD_OPENCODE_SMOKE") != "1" {
+		t.Skip("set OUTBUILD_OPENCODE_SMOKE=1 to run this against the real opencode binary")
 	}
 	executable, err := exec.LookPath("opencode")
 	if err != nil {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
 func TestDeclarativePromptDistinguishesExecutorAndRequester(t *testing.T) {
@@ -26,7 +26,7 @@ func TestDeclarativeAdapterAgyEquivalence(t *testing.T) {
 		ExecutableName:                  "agy",
 		DefaultPermissionMode:           "acceptEdits",
 		ValidPermissionModes:            []string{"acceptEdits", "accept-edits", "auto", "dontAsk", "manual", "plan"},
-		DisallowClaudeAllowAgentComms:   true,
+		DisallowClaudeAllowOutBuild:     true,
 		DisallowClaudeAllowErrorMessage: "agy has no per-tool permission scoping to apply --claude-allow-outbuild to; omit that flag for this adapter",
 		BaseArgs:                        []string{"--print", "--output-format", "text"},
 		PermissionModeArgs: map[string][]string{

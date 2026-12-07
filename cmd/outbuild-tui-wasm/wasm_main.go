@@ -2,7 +2,7 @@
 
 // This file is the actual GOOS=js GOARCH=wasm entrypoint. Terminal I/O is
 // bridged to xterm.js in the browser via jsbridge.go's syscall/js exports
-// (agentCommsTUIWrite/agentCommsTUIResize) and its window.agentCommsTUIOnOutput
+// (outbuildTUIWrite/outbuildTUIResize) and its window.outbuildTUIOnOutput
 // output callback -- see jsbridge.go for the full contract.
 package main
 
@@ -11,7 +11,7 @@ import (
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/DhanushSantosh/AgentComms/internal/tui"
+	"github.com/DhanushSantosh/OutBuild/internal/tui"
 	"github.com/charmbracelet/colorprofile"
 )
 
@@ -27,11 +27,11 @@ const (
 func main() {
 	svc, err := bootstrapDemoService()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "agent-comms-tui-wasm: bootstrap failed:", err)
+		fmt.Fprintln(os.Stderr, "outbuild-tui-wasm: bootstrap failed:", err)
 		select {}
 	}
 	if err = seedDemoProject(svc); err != nil {
-		fmt.Fprintln(os.Stderr, "agent-comms-tui-wasm: seed failed:", err)
+		fmt.Fprintln(os.Stderr, "outbuild-tui-wasm: seed failed:", err)
 		select {}
 	}
 
@@ -61,7 +61,7 @@ func main() {
 
 	go func() {
 		if runErr := tui.Run(svc, demoOwner, input, output, colorOpt); runErr != nil {
-			fmt.Fprintln(os.Stderr, "agent-comms-tui-wasm: tui exited:", runErr)
+			fmt.Fprintln(os.Stderr, "outbuild-tui-wasm: tui exited:", runErr)
 		}
 	}()
 

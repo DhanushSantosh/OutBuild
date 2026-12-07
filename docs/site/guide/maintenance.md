@@ -43,7 +43,7 @@ outbuild runtime list
 outbuild invocation list
 ```
 
-`doctor` detects project compatibility problems, invalid connector references, runtime/owner mismatches, foreign-host interactive endpoints, ambiguous routing, and stale delivery attempts. Follow its repair command exactly rather than modifying `.agent-comms/`.
+`doctor` detects project compatibility problems, invalid connector references, runtime/owner mismatches, foreign-host interactive endpoints, ambiguous routing, and stale delivery attempts. Follow its repair command exactly rather than modifying `.outbuild/`.
 
 `outbuild doctor --fix` applies bounded, routine lifecycle repairs and
 attempts to recover an unavailable local daemon, then rechecks the result.

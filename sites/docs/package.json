@@ -26,6 +26,6 @@
     "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.65.2",
     "lighthouse": "^13.7.0",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   }
 }

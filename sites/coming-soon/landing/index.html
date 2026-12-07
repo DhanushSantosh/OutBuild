@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#09090B" />
+  <title>OutBuild — Coming Soon</title>
+  <meta name="description" content="Better software. Built together. The shared engineering workspace for you and your coding agents — launching soon." />
+  <link rel="canonical" href="https://outbuild.dev/" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="OutBuild — Better software. Built together." />
+  <meta property="og:description" content="The shared engineering workspace for you and your coding agents — launching soon." />
+  <meta property="og:url" content="https://outbuild.dev/" />
+  <meta property="og:image" content="https://outbuild.dev/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="OutBuild — Better software. Built together." />
+  <meta name="twitter:description" content="The shared engineering workspace for you and your coding agents — launching soon." />
+  <meta name="twitter:image" content="https://outbuild.dev/og.png" />
+  <link rel="preload" href="/fonts/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/commit-mono-latin-400.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    @font-face {
+      font-family: "Manrope";
+      src: url("/fonts/manrope-latin-variable.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Commit Mono";
+      src: url("/fonts/commit-mono-latin-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: dark;
+      --void: #09090b;
+      --surface: #131317;
+      --ink: #f4f4f5;
+      --secondary: #a1a1aa;
+      --muted: #82828b;
+      --hairline: rgba(255, 255, 255, 0.08);
+      --hairline-strong: rgba(255, 255, 255, 0.16);
+      --signal: #38bdf8;
+      --aurora: linear-gradient(90deg, #38bdf8 0%, #6366f1 52%, #34d399 100%);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--void);
+      color: var(--ink);
+      font-family: "Manrope", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    .aurora-edge {
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: var(--aurora);
+      z-index: 30;
+    }
+
+    .canvas-stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 2;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .topbar {
+      border-bottom: 1px solid var(--hairline);
+      background: rgba(9, 9, 11, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .topbar__inner,
+    .hero__inner,
+    .foot__inner {
+      width: min(74rem, 100%);
+      margin-inline: auto;
+      padding-inline: clamp(1.15rem, 4vw, 2.5rem);
+    }
+
+    .topbar__inner {
+      height: 3.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.96rem;
+      letter-spacing: -0.025em;
+    }
+
+    .brand svg {
+      width: 1.7rem;
+      height: 1.7rem;
+      flex-shrink: 0;
+    }
+
+    .brand-mark__quadrant--static { display: none; }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 1.15rem;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: "Commit Mono", ui-monospace, Menlo, monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--secondary);
+      padding: 0.3rem 0.65rem;
+      border-radius: 9999px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(19, 19, 23, 0.8);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--signal);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+      animation: aurora-dot 14s linear infinite;
+    }
+
+    @keyframes aurora-dot {
+      0%, 100% { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); }
+      33% { background: #6366f1; box-shadow: 0 0 8px rgba(99, 102, 241, 0.7); }
+      66% { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
+    }
+
+    .gh-link {
+      color: var(--secondary);
+      text-decoration: none;
+      font-size: 0.86rem;
+      font-weight: 500;
+      transition: color 150ms ease;
+    }
+    .gh-link:hover { color: var(--ink); }
+
+    .hero {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      padding-block: clamp(3.5rem, 10vh, 6.5rem);
+    }
+
+    .hero__copy {
+      max-width: 39rem;
+    }
+
+    .kicker {
+      margin: 0 0 1rem;
+      font-family: "Commit Mono", ui-monospace, Menlo, monospace;
+      font-size: 0.76rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--signal);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2.65rem, 6.2vw, 4.75rem);
+      font-weight: 600;
+      line-height: 1.03;
+      letter-spacing: -0.045em;
+      color: var(--ink);
+    }
+
+    .lede {
+      margin: 1.45rem 0 0;
+      font-size: clamp(1rem, 1.45vw, 1.15rem);
+      line-height: 1.6;
+      color: var(--secondary);
+      max-width: 35rem;
+    }
+
+    .actions {
+      margin-top: 2.15rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1.1rem;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.74rem 1.25rem;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--void);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      transition: opacity 150ms ease, transform 150ms ease;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+
+    .meta-note {
+      font-family: "Commit Mono", ui-monospace, Menlo, monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      letter-spacing: -0.01em;
+    }
+
+    .foot {
+      border-top: 1px solid var(--hairline);
+      background: rgba(9, 9, 11, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .foot__inner {
+      padding-block: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      font-family: "Commit Mono", ui-monospace, Menlo, monospace;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 40rem) {
+      .gh-link { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .brand-mark__quadrant--live { display: none; }
+      .brand-mark__quadrant--static { display: inline; }
+      .status-dot { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="aurora-edge" aria-hidden="true"></div>
+  <canvas id="spatial-canvas" class="canvas-stage" aria-hidden="true"></canvas>
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="brand" href="/" aria-label="OutBuild">
+          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="ob-cs-static" x1="18" y1="6" x2="26" y2="14" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38BDF8" />
+                <stop offset="52%" stop-color="#6366F1" />
+                <stop offset="100%" stop-color="#34D399" />
+              </linearGradient>
+              <linearGradient id="ob-cs-live" x1="18" y1="6" x2="26" y2="14" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38BDF8">
+                  <animate attributeName="stop-color" values="#38BDF8;#6366F1;#34D399;#22D3EE;#38BDF8" dur="14s" repeatCount="indefinite" />
+                </stop>
+                <stop offset="52%" stop-color="#6366F1">
+                  <animate attributeName="stop-color" values="#6366F1;#34D399;#22D3EE;#38BDF8;#6366F1" dur="14s" repeatCount="indefinite" />
+                </stop>
+                <stop offset="100%" stop-color="#34D399">
+                  <animate attributeName="stop-color" values="#34D399;#22D3EE;#38BDF8;#6366F1;#34D399" dur="14s" repeatCount="indefinite" />
+                </stop>
+              </linearGradient>
+            </defs>
+            <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="#131317" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+            <path d="M15.5 9H10.5A4.5 4.5 0 0 0 6 13.5V21.5A4.5 4.5 0 0 0 10.5 26H18.5A4.5 4.5 0 0 0 23 21.5V16.5H19V20.8A1.2 1.2 0 0 1 17.8 22H11.2A1.2 1.2 0 0 1 10 20.8V14.2A1.2 1.2 0 0 1 11.2 13H15.5V9Z" fill="#F4F4F5" />
+            <path class="brand-mark__quadrant--live" d="M18.5 6H21.5A4.5 4.5 0 0 1 26 10.5V13.5H22V11.2A1.2 1.2 0 0 0 20.8 10H18.5V6Z" fill="url(#ob-cs-live)" />
+            <path class="brand-mark__quadrant--static" d="M18.5 6H21.5A4.5 4.5 0 0 1 26 10.5V13.5H22V11.2A1.2 1.2 0 0 0 20.8 10H18.5V6Z" fill="url(#ob-cs-static)" />
+          </svg>
+          <span>OutBuild</span>
+        </a>
+        <div class="top-right">
+          <span class="status-chip"><span class="status-dot" aria-hidden="true"></span>Coming Soon</span>
+          <a class="gh-link" href="https://github.com/DhanushSantosh/OutBuild" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="hero">
+      <div class="hero__inner">
+        <div class="hero__copy">
+          <p class="kicker">Agentic Engineering Workspace · Coming Soon</p>
+          <h1>Better software.<br />Built together.</h1>
+          <p class="lede">
+            The shared engineering workspace for you and your coding agents — coordinating work, governing decisions, and keeping a verifiable record of every change. We are putting the final pieces in place for public launch.
+          </p>
+          <div class="actions">
+            <a class="btn-primary" href="https://github.com/DhanushSantosh/OutBuild" target="_blank" rel="noopener noreferrer">Follow on GitHub ↗</a>
+            <span class="meta-note">Open source · Apache-2.0 · Local-first</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__inner">
+        <span>Claude Code · Codex · OpenCode · Custom Providers</span>
+        <span>Personal SQLite &amp; Team PostgreSQL</span>
+        <span>outbuild.dev</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("spatial-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let width = 0, height = 0, dpr = 1, time = 1.85, lastTs = performance.now(), raf = 0;
+
+      const auroraStops = [[56,189,248],[99,102,241],[52,211,153],[34,211,238]];
+      const sample = (pos) => {
+        const n = auroraStops.length, w = ((pos % n) + n) % n, i = Math.floor(w), f = w - i;
+        const a = auroraStops[i], b = auroraStops[(i + 1) % n];
+        return [Math.round(a[0]+(b[0]-a[0])*f), Math.round(a[1]+(b[1]-a[1])*f), Math.round(a[2]+(b[2]-a[2])*f)];
+      };
+
+      const project = (p, rx, ry, cx, cy, s) => {
+        const cy1 = Math.cos(ry), sy1 = Math.sin(ry);
+        const x1 = p.x * cy1 - p.z * sy1, z1 = p.x * sy1 + p.z * cy1;
+        const cx1 = Math.cos(rx), sx1 = Math.sin(rx);
+        const y2 = p.y * cx1 - z1 * sx1, z2 = p.y * sx1 + z1 * cx1;
+        const d = 4.4 / Math.max(1.2, 4.4 - z2);
+        return { x: cx + x1 * s * d, y: cy + y2 * s * d, z: z2, d };
+      };
+
+      const orbits = [
+        { r: 1.04, tx: 0.48, tz: -0.24, sp: 0.34, ph: 0.6, sig: true },
+        { r: 1.32, tx: -0.38, tz: 0.30, sp: -0.25, ph: 2.35, sig: false },
+        { r: 1.58, tx: 0.18, tz: 0.48, sp: 0.19, ph: 4.25, sig: false }
+      ];
+
+      const op = (r, a, tx, tz) => {
+        const x0 = Math.cos(a)*r, z0 = Math.sin(a)*r;
+        const y1 = -z0*Math.sin(tx), z1 = z0*Math.cos(tx);
+        return { x: x0*Math.cos(tz)-y1*Math.sin(tz), y: x0*Math.sin(tz)+y1*Math.cos(tz), z: z1 };
+      };
+
+      const edges = [
+        [[-0.48,-0.48,-0.48],[0.48,-0.48,-0.48]],[[-0.48,-0.48,-0.48],[-0.48,0.48,-0.48]],
+        [[-0.48,-0.48,-0.48],[-0.48,-0.48,0.48]],[[0.48,-0.48,-0.48],[0.48,-0.48,0.48]],
+        [[-0.48,0.48,-0.48],[-0.48,0.48,0.48]],[[0.48,0.48,0.48],[-0.48,0.48,0.48]],
+        [[0.48,0.48,0.48],[0.48,-0.48,0.48]],[[0.48,0.48,0.48],[0.48,0.48,-0.48]],
+        [[-0.48,0.48,0.48],[-0.48,-0.48,0.48]],[[0.48,-0.48,0.48],[-0.48,-0.48,0.48]],
+        [[0.48,0.48,-0.48],[0.48,-0.48,-0.48]],[[0.48,0.48,-0.48],[-0.48,0.48,-0.48]]
+      ].map(([a,b]) => [{x:a[0],y:a[1],z:a[2]},{x:b[0],y:b[1],z:b[2]}]);
+
+      const draw = () => {
+        if (width <= 0 || height <= 0) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        const wide = width >= 860;
+        const cx = wide ? width * 0.74 : width * 0.8;
+        const cy = wide ? height * 0.5 : height * 0.25;
+        const s = Math.min(width, height) * (wide ? 0.29 : 0.22);
+        const rx = 0.46, ry = time * 0.14;
+
+        const outerR = s * 1.72;
+        ctx.strokeStyle = "rgba(244,244,245,0.11)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, outerR, 0, Math.PI*2); ctx.stroke();
+
+        for (let i = 0; i < 60; i++) {
+          const a = (i/60)*Math.PI*2, maj = i%5===0, inn = maj ? outerR-8 : outerR-4;
+          ctx.strokeStyle = maj ? "rgba(244,244,245,0.22)" : "rgba(244,244,245,0.08)";
+          ctx.beginPath();
+          ctx.moveTo(cx+Math.cos(a)*inn, cy+Math.sin(a)*inn);
+          ctx.lineTo(cx+Math.cos(a)*outerR, cy+Math.sin(a)*outerR);
+          ctx.stroke();
+        }
+
+        const ph = reduced ? 0 : ((time - 1.85) / 14) * auroraStops.length;
+        const [ar,ag,ab] = sample(ph), [br,bg,bb] = sample(ph + 1.15);
+
+        for (const o of orbits) {
+          ctx.beginPath();
+          for (let i = 0; i <= 96; i++) {
+            const p = project(op(o.r, (i/96)*Math.PI*2, o.tx, o.tz), rx, ry, cx, cy, s);
+            i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y);
+          }
+          ctx.strokeStyle = "rgba(244,244,245,0.15)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          const ha = o.ph + time * o.sp, dir = o.sp >= 0 ? -1 : 1;
+          for (let i = 0; i < 24; i++) {
+            const t0 = i/24, t1 = (i+1)/24;
+            const p0 = project(op(o.r, ha+dir*t0*0.8, o.tx, o.tz), rx, ry, cx, cy, s);
+            const p1 = project(op(o.r, ha+dir*t1*0.8, o.tx, o.tz), rx, ry, cx, cy, s);
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+            const alpha = (1-t0)*0.82;
+            ctx.strokeStyle = o.sig
+              ? `rgba(${Math.round(ar+(br-ar)*t0)},${Math.round(ag+(bg-ag)*t0)},${Math.round(ab+(bb-ab)*t0)},${alpha.toFixed(3)})`
+              : `rgba(244,244,245,${(alpha*0.72).toFixed(3)})`;
+            ctx.lineWidth = 1.7;
+            ctx.stroke();
+          }
+
+          const hp = project(op(o.r, ha, o.tx, o.tz), rx, ry, cx, cy, s);
+          ctx.beginPath(); ctx.arc(hp.x, hp.y, 3.4*hp.d, 0, Math.PI*2);
+          ctx.fillStyle = o.sig ? `rgb(${ar},${ag},${ab})` : "#F4F4F5";
+          ctx.fill();
+        }
+
+        for (const [a,b] of edges) {
+          const pa = project(a, rx, ry, cx, cy, s), pb = project(b, rx, ry, cx, cy, s);
+          const al = Math.max(0.16, Math.min(0.62, 0.36 + (pa.z+pb.z)*0.17));
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y);
+          ctx.strokeStyle = `rgba(244,244,245,${al.toFixed(3)})`;
+          ctx.lineWidth = 1.1; ctx.stroke();
+        }
+
+        const c = project({x:0,y:0,z:0}, rx, ry, cx, cy, s);
+        const cg = ctx.createLinearGradient(c.x-5, c.y-5, c.x+5, c.y+5);
+        cg.addColorStop(0, `rgb(${ar},${ag},${ab})`);
+        cg.addColorStop(1, `rgb(${br},${bg},${bb})`);
+        ctx.fillStyle = cg;
+        ctx.fillRect(c.x-4.5, c.y-4.5, 9, 9);
+      };
+
+      const resize = () => {
+        width = window.innerWidth; height = window.innerHeight;
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(width*dpr); canvas.height = Math.round(height*dpr);
+        draw();
+      };
+      resize();
+      window.addEventListener("resize", resize);
+
+      if (!reduced) {
+        const tick = (now) => {
+          time += Math.min(0.05, Math.max(0.001, (now - lastTs)/1000));
+          lastTs = now;
+          draw();
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      }
+    })();
+  </script>
+</body>
+</html>

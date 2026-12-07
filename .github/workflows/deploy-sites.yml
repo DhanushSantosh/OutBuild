@@ -2,13 +2,27 @@ name: deploy-sites
 on:
   push:
     branches: [dev]
-    paths: ['sites/**']
-  workflow_dispatch: {}
+    paths: ['sites/landing/**', 'sites/docs/**', 'sites/design-system/**', 'docs/site/**']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deployment environment'
+        required: true
+        default: development
+        type: choice
+        options:
+          - development
+          - staging
+          - production
+          - coming-soon
+
 permissions:
   contents: read
+
 concurrency:
-  group: deploy-sites-${{ github.ref }}
+  group: deploy-sites-${{ github.ref }}-${{ inputs.target || 'development' }}
   cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -25,30 +39,84 @@ jobs:
     env:
       VERCEL_ORG_ID: team_2cM7s1JXUBtYKXGzcArdtbeQ
       VERCEL_PROJECT_ID: ${{ matrix.project_id }}
+      DEPLOY_TARGET: ${{ inputs.target || 'development' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: {fetch-depth: 0}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+
+      - name: Deploy Coming Soon curtain to production
+        if: env.DEPLOY_TARGET == 'coming-soon'
+        working-directory: sites/coming-soon/${{ matrix.site }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          url=$(npx vercel deploy --prod --yes --token="$VERCEL_TOKEN")
+          echo "Deployed coming-soon/${{ matrix.site }} -> $url"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef2d2fc7ad053ef454303e # v7.0.0
+        if: env.DEPLOY_TARGET != 'coming-soon'
         with: {go-version: '1.26.9'}
+
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: env.DEPLOY_TARGET != 'coming-soon'
         with: {node-version: '24', cache: npm}
-      - run: npm ci
-      - name: Build and deploy to production
+
+      - name: Install workspace dependencies
+        if: env.DEPLOY_TARGET != 'coming-soon'
+        run: npm ci
+
+      - name: Build and deploy site
+        if: env.DEPLOY_TARGET != 'coming-soon'
         working-directory: sites/${{ matrix.site }}
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           OUTBUILD_RELEASE_API_TOKEN: ${{ github.token }}
-          DOCS_SITE_URL: https://docs.outbuild.dev
-          PUBLIC_MARKETING_SITE_URL: https://outbuild.dev
-          NEXT_PUBLIC_DOCS_URL: https://docs.outbuild.dev
-          NEXT_PUBLIC_SITE_URL: https://outbuild.dev
-          # The public docs are the only docs deployment and are built from dev,
-          # where astro.config.mjs would label a 1.x build "next". They document
-          # the latest published release, so label them stable.
+          SITE_NAME: ${{ matrix.site }}
           PUBLIC_DOCS_CHANNEL: stable
         run: |
           set -euo pipefail
-          npx vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
-          npx vercel build --prod --token="$VERCEL_TOKEN"
-          url=$(npx vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
-          echo "Deployed dev/${{ matrix.site }} -> $url"
+
+          case "$DEPLOY_TARGET" in
+            production)
+              MARKETING_URL="https://outbuild.dev"
+              DOCS_URL="https://docs.outbuild.dev"
+              VERCEL_ENV="production"
+              ALIAS_HOST=""
+              ;;
+            staging)
+              MARKETING_URL="https://staging.outbuild.dev"
+              DOCS_URL="https://docs-staging.outbuild.dev"
+              VERCEL_ENV="preview"
+              if [ "$SITE_NAME" = "landing" ]; then ALIAS_HOST="staging.outbuild.dev"; else ALIAS_HOST="docs-staging.outbuild.dev"; fi
+              ;;
+            development)
+              MARKETING_URL="https://dev.outbuild.dev"
+              DOCS_URL="https://docs-dev.outbuild.dev"
+              VERCEL_ENV="preview"
+              if [ "$SITE_NAME" = "landing" ]; then ALIAS_HOST="dev.outbuild.dev"; else ALIAS_HOST="docs-dev.outbuild.dev"; fi
+              ;;
+            *)
+              echo "Unsupported DEPLOY_TARGET: $DEPLOY_TARGET" >&2
+              exit 1
+              ;;
+          esac
+
+          export NEXT_PUBLIC_SITE_URL="$MARKETING_URL"
+          export PUBLIC_MARKETING_SITE_URL="$MARKETING_URL"
+          export NEXT_PUBLIC_DOCS_URL="$DOCS_URL"
+          export DOCS_SITE_URL="$DOCS_URL"
+
+          npx vercel pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
+
+          if [ "$VERCEL_ENV" = "production" ]; then
+            npx vercel build --prod --token="$VERCEL_TOKEN"
+            url=$(npx vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+            echo "Deployed production/$SITE_NAME -> $url"
+          else
+            npx vercel build --token="$VERCEL_TOKEN"
+            url=$(npx vercel deploy --prebuilt --token="$VERCEL_TOKEN")
+            npx vercel alias set "$url" "$ALIAS_HOST" --token="$VERCEL_TOKEN"
+            echo "Deployed $DEPLOY_TARGET/$SITE_NAME -> https://$ALIAS_HOST ($url)"
+          fi

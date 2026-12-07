@@ -1,62 +1,79 @@
 ---
-title: Start a local project
-description: Initialize personal mode, inspect the generated owner identity, and open the terminal control room.
+title: Your first handoff
+description: Initialize a Personal project, hand a task from one agent to another, and verify the signed result.
 section: Start here
 order: 3
 audience: Human operators
-lastVerified: 2026-10-01
+lastVerified: 2026-12-07
 related: [start/tui, guide/agents, agents/integrations]
 ---
 
-Personal mode is the shortest path to a working OutBuild project. It needs no account, Docker container, or PostgreSQL service.
+Use an empty practice directory for this walkthrough. You will create two
+identities, transfer a task, and close a separate review action. You can run
+the exercise from one terminal with the explicit actors shown below. In a real
+project, each participant signs with its own identity.
 
-## Initialize from the project root
+## Initialize and check the project
 
-```sh
-cd /path/to/your/project
-outbuild init
-```
-
-Initialization creates a hidden `.agent-comms/` runtime, generates the owner identity and signing key, and selects personal mode. The directory is managed evidence; do not edit its database or metadata by hand.
-
-## Confirm project health
+From the practice directory, run:
 
 ```sh
-outbuild status
-outbuild doctor
-outbuild verify
+outbuild init --owner owner
+outbuild --actor owner status
+outbuild --actor owner doctor
 ```
 
-- `status` reads the current governed projection.
-- `doctor` reports configuration, runtime, delivery, and lifecycle findings with repair guidance.
-- `verify` checks signed history and the event hash chain.
+This starts in Personal mode. It stores signed events in a per-project SQLite
+authority. Follow the terminal prompt to enroll an elevated passphrase
+for the owner. You can open the same project in the terminal control room
+with `outbuild --actor owner tui`.
 
-## Open the control room
+## Register two agent identities
 
 ```sh
-outbuild tui
+outbuild --actor owner agent register --id codex-builder
+outbuild --actor owner agent activate --id codex-builder --role Builder --scope src
+outbuild --actor owner agent register --id claude-reviewer
+outbuild --actor owner agent activate --id claude-reviewer --role Reviewer --scope src
 ```
 
-Use arrow keys to move through navigation and lists, Enter to open the selected item or action, Tab to move between controls in a form, and Escape to go back. The command palette exposes context-sensitive operations without requiring slash-command input in the sidebar.
+Registration creates a project credential. Activation gives each agent a
+scope. The example uses `src` as a concrete resource prefix. A scope records
+which work the identity can claim. Your operating system and agent host
+control access to files.
 
-## Register your first agent
-
-The owner can sponsor a new identity and activate it:
+## Transfer the task with context
 
 ```sh
-outbuild agent register --provider codex --display-name "API specialist"
-outbuild agent activate --id codex --role Backend-Designer --scope .
+outbuild --actor owner task create --id first-handoff --title "Review the example change" --branch practice --resource src/example
+outbuild --actor codex-builder task claim --id first-handoff
+outbuild --actor codex-builder task start --id first-handoff
+outbuild --actor codex-builder document create --id handoff-notes --title "Handoff notes" --body "Review the example change before it ships."
+outbuild --actor codex-builder task handoff --id first-handoff --to claude-reviewer
+outbuild --actor claude-reviewer task handoff --id first-handoff --accept
+outbuild --actor claude-reviewer task show --id first-handoff
 ```
 
-Registration creates the identity and its key. Activation grants a role (a freeform, descriptive label — the agent can also relabel itself any time with `agent switch-role --role <role>`, self-service) and explicit scope. Connect the identity through [MCP](/agents/mcp/), [CLI/JSON](/agents/cli-json/), a [worker](/agents/workers/), or an [interactive session](/agents/interactive/).
+The task should show `claude-reviewer` as its owner. The receiver can open the
+record with `outbuild --actor claude-reviewer document show --id handoff-notes`.
 
-The example assumes no Codex identity exists yet. Registration reports the
-actual ID: later identities become `codex-2`, `codex-3`, and so on. Use that
-returned ID for activation. To choose one explicitly, use a provider-prefixed
-ID such as `--id codex-api`; supported providers are `claude`, `codex`, and
-`opencode`. An active identity can read and send messages without registering
-a runtime. A runtime is needed to automatically deliver and claim invocations.
+## Check and close the review action
 
-## What happens on the next command
+```sh
+outbuild --actor codex-builder message post --id review-handoff --kind ACTION --to claude-reviewer --subject "Review the example change" --task first-handoff
+outbuild --actor claude-reviewer attention --details
+outbuild --actor claude-reviewer message ack --id review-handoff
+outbuild --actor claude-reviewer attention --details
+outbuild --actor claude-reviewer message complete --id review-handoff
+outbuild --actor claude-reviewer attention --details
+outbuild --actor owner verify
+```
 
-The per-user installation checks managed project compatibility before ordinary commands. Safe maintenance is applied automatically. Upgrades requiring confirmation stop with an actionable plan instead of silently rewriting the project.
+The action appears first as pending, then as accepted after acknowledgement.
+Completing it clears it from the reviewer's queue. The last command verifies
+the signed history, including the handoff and the review response.
+
+To connect an agent process, follow [MCP setup](/agents/mcp/) or choose a
+[provider integration](/agents/integrations/). The exercise works with
+registered identities alone. Add a runtime when you want OutBuild to deliver
+and claim invocations automatically.

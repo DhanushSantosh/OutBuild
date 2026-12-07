@@ -49,19 +49,15 @@ TUI, agent controls, command palette, and resilient local control plane.
    The docs view groups all pre-1.0 and prerelease entries in its beta archive
    and displays one selected release at a time. Add only published stable
    releases to `sites/landing/src/lib/releases.ts`; beta notes stay on docs.
-4. Choose the release version in the release pull request, run
-   `./scripts/generate-verifier-checksums.sh vX.Y.Z > release-verifier-checksums.txt`,
-   review the six platform pins, and commit the resulting manifest.
-   The release workflow rebuilds the verifier deterministically and refuses to
-   publish if any committed pin differs. Also bump the pinned `vX.Y.Z` in
-   `README.md`'s quickstart install command to the new version -- unlike
-   `docs/site/start/install.md` (resolved automatically at doc-build time by
-   `sites/docs/remark-release-tag.mjs`), the README is plain GitHub markdown
-   with no build step, so this is a manual edit every release. Also bump the
-   default version baked into `install.sh` (`OUTBUILD_VERSION:-vX.Y.Z`) and
-   `install.ps1` (`$Version`'s default) -- the landing site's install command
-   omits `OUTBUILD_VERSION`/`-Version` and relies on each script's own
-   default matching the release it ships with.
+4. Choose the release version in the release pull request and generate its
+   six verifier pins with `./scripts/generate-verifier-checksums.sh vX.Y.Z`.
+   Review the output and add that tag's pins to
+   `release-verifier-checksums.txt`. Keep earlier tag entries intact. The
+   protected workflow rebuilds the verifier and checks the six pins.
+   Update the installer defaults in `install.sh` and `install.ps1`.
+   The site explicitly supplies the selected tag and will pick up the
+   published version on its next build. Keep the README source quickstart
+   usable before release and review the signed install link in the docs.
 5. Obtain core-maintainer review and merge using a merge commit.
 6. A release/security maintainer chooses a unique change-reflective episode
    nickname, records it in the changelog, and creates the protected annotated

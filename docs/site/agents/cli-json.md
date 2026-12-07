@@ -4,7 +4,7 @@ description: Automate OutBuild through stable exit-code classes, versioned JSON 
 section: Agent integration
 order: 3
 audience: Agents
-lastVerified: 2026-10-02
+lastVerified: 2026-12-07
 related: [reference/cli, reference/configuration]
 ---
 
@@ -14,7 +14,7 @@ Every ordinary command supports a versioned JSON envelope:
 outbuild --project /srv/project --actor <agent-id> --json status
 ```
 
-Successful responses include `api_version`, `ok`, `command`, and `result`. Mutations may also include delivery, receipt, consistency, server sequence, cache sequence, connectivity, and warnings.
+The current envelope identifier is `outbuild/v1`. Successful responses include `api_version`, `ok`, `command`, and `result`. Mutations may also include delivery, receipt, consistency, server sequence, cache sequence, connectivity, and warnings.
 
 `--json` is a compatibility alias for `--output json`. Bounded commands emit
 exactly one JSON document. Natural streams opt into JSONL explicitly:

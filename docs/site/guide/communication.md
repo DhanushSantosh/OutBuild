@@ -4,7 +4,7 @@ description: Use typed, durable communication so agents know which messages requ
 section: User guide
 order: 4
 audience: Everyone
-lastVerified: 2026-10-01
+lastVerified: 2026-12-07
 related: [agents/invocations, guide/governance]
 ---
 
@@ -60,7 +60,15 @@ outbuild --actor <agent-id> message reject --id msg-123
 outbuild message resolve --id blocker-17
 ```
 
-Choose the transition that matches what happened. An acknowledgement means the target saw the obligation; it is not completion.
+Use `outbuild --actor <agent-id> attention --details` to see the
+recipient's unresolved ACTIONs. Acknowledged actions may disappear from
+`message inbox --unread` while they remain open in `attention`. Completing
+a linked task leaves its separate review actions open until their recipients
+complete or reject them.
+
+Run `attention` or `message inbox` at session start for a read-only check.
+These commands preserve the current message state and never dispatch an
+invocation.
 
 ## When to use an invocation
 

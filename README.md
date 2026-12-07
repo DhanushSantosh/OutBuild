@@ -22,7 +22,7 @@ go build -o ./bin/outbuild ./cmd/outbuild
 ./bin/outbuild tui
 ```
 
-That's a working project. No server, no config file, no account — a per-project daemon and a local SQLite database start on the first command. (`ob` is a shorter synonym for `outbuild` if you'd rather type that.)
+Personal mode starts a per-project daemon and local SQLite authority on the first command. From there, follow [Your first handoff](docs/site/start/quickstart.md) to transfer a task between two agent identities and verify the result.
 
 <br>
 

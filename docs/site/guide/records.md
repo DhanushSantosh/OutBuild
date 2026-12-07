@@ -4,7 +4,7 @@ description: Keep durable project knowledge, content-addressed outputs, environm
 section: User guide
 order: 6
 audience: Everyone
-lastVerified: 2026-08-01
+lastVerified: 2026-12-07
 related: [security/integrity, guide/maintenance]
 ---
 
@@ -25,6 +25,22 @@ outbuild document list
 ```
 
 Updates append a new signed version. Superseding a document points readers at its replacement without deleting the old content.
+
+### Guard a document update
+
+Read the document and its current version before editing. Use that exact
+version as the base when you submit the change:
+
+```sh
+outbuild --actor claude-reviewer document show --id handoff-notes
+outbuild --actor claude-reviewer document update --id handoff-notes --title "Handoff notes" --body "Reviewed the example change." --base-version 1
+```
+
+The example assumes the document is at version 1. If the authority returns
+`STALE_PRECONDITION`, reload the latest body and reconcile the changes before
+retrying. This works in Personal and Team modes. An update without
+`--base-version` uses the compatibility path and does not check the document
+version.
 
 ## Artifacts
 

@@ -1,0 +1,51 @@
+# Shared backend and capability parity
+
+The desktop apps and CLI use the same project service, local daemon, Personal
+authority and Team authority. The native clients use the official OutBuild
+CLI as their current process adapter. Keep business rules in the Go core so
+every entry point sees the same identity, policy, event preconditions, error
+codes, receipts and verified state. A future typed desktop adapter must call
+those same entry points and pass the same acceptance fixtures.
+
+The native frontends own screens, input, navigation, confirmation presentation,
+accessibility and assets. They pass typed, bounded operations to the adapter.
+They keep signing keys and passphrases out of app state and never implement
+their own role, scope, elevation, signing or event-history rules.
+
+## Coverage gate
+
+`coverage.json` classifies every currently documented CLI command. It is an
+access plan. The preview list identifies the commands exercised by the current
+macOS client. Run the checks from the repository root:
+
+```sh
+go run ./cmd/outbuild-docgen --check
+python3 apps/desktop/backend/check_coverage.py
+```
+
+The check compares the plan to the generated public command tree and fails if
+a command is missing, duplicated, stale, or tied to a different protocol
+version.
+
+| Access method | Client behavior |
+| --- | --- |
+| Request | Use structured argument lists and the versioned CLI envelope. Preserve the error code and exit status. Supply an explicit project and profile for writes. |
+| Privileged | Preserve the core's existing conditional elevation, approval and destructive-action rules. Use an approved local signer interaction. Verify denial without authorization as well as the successful path. |
+| Stream | Present updates from the existing process or stream. Handle reconnect, cancellation, missed updates and cursor recovery. |
+| Terminal or process | Offer a task-specific launcher or operator UI for interactive and long-running commands. Use the existing process lifecycle and pass project and profile. Keep terminal integration attached to the same core. |
+| Navigation | Keep command groups discoverable as workflows. Groups do not add independent backend operations. |
+
+## Parity acceptance
+
+For each workflow run the CLI and native adapter against disposable Personal
+and Team projects. Compare setup, role/scope and elevation rejection, state
+observed through both interfaces, signed event and signer, conflict behavior,
+offline behavior, and recovery. Test long-running commands through their
+actual lifecycle. Use the same fixtures across macOS, Windows and Linux.
+Record implementation and evidence per platform before marking parity
+complete.
+
+The current macOS preview proves project attach, status and attention queries,
+profile selection, signed history verification, and a Personal-mode ACTION
+acknowledgement. Native workflows for the other commands and the Windows and
+Linux frontends remain Phase 7 work.

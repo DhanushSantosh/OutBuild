@@ -12,6 +12,18 @@ appropriate to its platform.
 
 [SwiftUI split navigation](https://developer.apple.com/documentation/technotes/tn3154-adopting-swiftui-navigation-split-view) · [WinUI 3](https://learn.microsoft.com/en-us/windows/apps/winui) · [GTK 4 and Libadwaita](https://gtk-rs.org/gtk4-rs/stable/latest/book/libadwaita.html)
 
+## Ownership and design dependency
+
+Antigravity owns the native frontends and reusable visual assets. The desktop
+redesign follows the finalized site design system. Use the same navigation,
+workflow states, terminology, brand assets and semantic tokens across the
+three native apps. On macOS, use the adopting-liquid-glass skill for system
+chrome, controls, accessibility checks and the native app icon.
+
+Codex owns the [shared backend and capability parity gate](backend/README.md).
+The functional macOS preview remains available while Antigravity finishes the
+site design system.
+
 ## Shared contract
 
 - Use the installed Core candidate and versioned `outbuild/v1` JSON responses.

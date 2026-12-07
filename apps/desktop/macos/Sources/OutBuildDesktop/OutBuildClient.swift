@@ -76,15 +76,20 @@ struct OutBuildClient {
     var profile: LocalProfile?
 
     private struct Envelope<T: Decodable>: Decodable {
-        struct Failure: Decodable { let message: String }
+        struct CommandError: Decodable {
+            let code: String
+            let message: String
+        }
         let api_version: String
         let ok: Bool
         let result: T?
-        let error: Failure?
+        let error: CommandError?
     }
 
     struct Failure: LocalizedError {
         let message: String
+        var code: String? = nil
+        var exitStatus: Int32? = nil
         var errorDescription: String? { message }
     }
 
@@ -109,24 +114,37 @@ struct OutBuildClient {
         return try await Task.detached(priority: .userInitiated) {
             let process = Process()
             let output = Pipe()
+            let errors = Pipe()
             process.executableURL = executable
             process.currentDirectoryURL = project
             process.arguments = arguments
             process.standardOutput = output
-            process.standardError = output
+            process.standardError = errors
             try process.run()
             let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: timer)
             defer { timer.cancel() }
-            let data = output.fileHandleForReading.readDataToEndOfFile()
+
+            // Drain both streams so a warning on stderr cannot block or corrupt a JSON response.
+            async let outputData = output.fileHandleForReading.readDataToEndOfFile()
+            async let errorData = errors.fileHandleForReading.readDataToEndOfFile()
+            let (stdout, stderr) = await (outputData, errorData)
             process.waitUntilExit()
 
-            guard let envelope = try? JSONDecoder().decode(Envelope<T>.self, from: data),
-                  envelope.api_version == "outbuild/v1" else {
-                throw Failure(message: "OutBuild returned an unreadable response. Check the CLI version and project path, then retry.")
+            let decoder = JSONDecoder()
+            if process.terminationStatus != 0 {
+                let commandError = [stdout, stderr]
+                    .compactMap { try? decoder.decode(Envelope<T>.self, from: $0) }
+                    .first { $0.api_version == "outbuild/v1" && !$0.ok }?.error
+                throw Failure(
+                    message: commandError?.message ?? "OutBuild could not complete the request.",
+                    code: commandError?.code,
+                    exitStatus: process.terminationStatus
+                )
             }
-            guard process.terminationStatus == 0, envelope.ok, let value = envelope.result else {
-                throw Failure(message: envelope.error?.message ?? "OutBuild could not complete the request.")
+            guard let envelope = try? decoder.decode(Envelope<T>.self, from: stdout),
+                  envelope.api_version == "outbuild/v1", envelope.ok, let value = envelope.result else {
+                throw Failure(message: "OutBuild returned an unreadable response. Check the CLI version and project path, then retry.")
             }
             return value
         }.value

@@ -7,5 +7,5 @@ export const dynamic = "force-static";
 
 export default async function Image() {
   const { downloadRelease } = await getDownloadData();
-  return renderOgImage(`Install Agent Comms ${downloadRelease.tag}`, "One command, no account, no cloud dependency");
+  return renderOgImage(`Install OutBuild ${downloadRelease.tag}`, "One command · local-first · verified release");
 }

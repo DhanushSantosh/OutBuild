@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 
-const hydrationAttributeName = "data-agent-comms-hydrated";
-const hydrationEventName = "agent-comms:hydrated";
+const hydrationAttributeName = "data-outbuild-hydrated";
+const hydrationEventName = "outbuild:hydrated";
 
 export function MotionHydrationBridge() {
   useEffect(() => {

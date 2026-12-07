@@ -8,7 +8,7 @@ lastVerified: 2026-08-10
 related: [agents/delivery, agents/invocations]
 ---
 
-`interactive-serve` owns a real pseudo-terminal and runs the provider inside it. The terminal remains the provider's native UI while Agent Comms supervises registration, heartbeat, endpoint publication, delivery serialization, and clean offline state. On Linux and macOS this is a real pty (`github.com/creack/pty`); on Windows it's ConPTY (`github.com/charmbracelet/x/conpty`) — same behavior, platform-appropriate mechanism underneath.
+`interactive-serve` owns a real pseudo-terminal and runs the provider inside it. The terminal remains the provider's native UI while OutBuild supervises registration, heartbeat, endpoint publication, delivery serialization, and clean offline state. On Linux and macOS this is a real pty (`github.com/creack/pty`); on Windows it's ConPTY (`github.com/charmbracelet/x/conpty`) — same behavior, platform-appropriate mechanism underneath.
 
 > [!NOTE]
 > Windows requires **Windows 10 version 1809 (October 2018 Update) or
@@ -31,7 +31,7 @@ resuming a session you aren't certain has already finished.
 ## Codex
 
 ```sh
-agent-comms --actor <agent-id> runtime interactive-serve \
+outbuild --actor <agent-id> runtime interactive-serve \
   --id <agent-id> \
   -- codex resume --last
 ```
@@ -39,7 +39,7 @@ agent-comms --actor <agent-id> runtime interactive-serve \
 ## OpenCode
 
 ```sh
-agent-comms --actor <agent-id> runtime interactive-serve \
+outbuild --actor <agent-id> runtime interactive-serve \
   --id <agent-id> \
   -- opencode
 ```
@@ -47,20 +47,20 @@ agent-comms --actor <agent-id> runtime interactive-serve \
 ## Claude Code
 
 ```sh
-agent-comms --actor <agent-id> runtime interactive-serve \
+outbuild --actor <agent-id> runtime interactive-serve \
   --id <agent-id> \
-  --claude-allow-agent-comms \
+  --claude-allow-outbuild \
   -- claude --continue
 ```
 
-The `--` separator is required. Everything after it belongs to the wrapped provider. `--claude-allow-agent-comms` grants unattended Bash permission only for the resolved Agent Comms executable and its basename; it does not grant general shell access or override Claude's prompt-injection judgment.
+The `--` separator is required. Everything after it belongs to the wrapped provider. `--claude-allow-outbuild` grants unattended Bash permission only for the resolved OutBuild executable and its basename; it does not grant general shell access or override Claude's prompt-injection judgment.
 
 ## Runtime repair
 
 If an existing runtime has the wrong kind or connector, stop it and apply the exact `doctor` repair while it is offline:
 
 ```sh
-agent-comms --actor <agent-id> runtime configure \
+outbuild --actor <agent-id> runtime configure \
   --id <agent-id> \
   --kind INTERACTIVE \
   --connector INTERACTIVE \
@@ -71,6 +71,6 @@ agent-comms --actor <agent-id> runtime configure \
 
 ## Delivery discipline
 
-The wrapped terminal must be dedicated to the runtime. Agent Comms cannot distinguish a human actively typing from an otherwise idle provider. The delivery coordinator serializes writers, waits for the provider's busy marker to clear, rejects embedded newlines, verifies that the full notification text echoed, and then submits Enter.
+The wrapped terminal must be dedicated to the runtime. OutBuild cannot distinguish a human actively typing from an otherwise idle provider. The delivery coordinator serializes writers, waits for the provider's busy marker to clear, rejects embedded newlines, verifies that the full notification text echoed, and then submits Enter.
 
 Interactive PTY delivery is host-local. A foreign-host runtime is unavailable and never marked delivered — including across a Linux/macOS host and a Windows host, which never share a control socket even for the same project.

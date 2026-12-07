@@ -11,4 +11,4 @@ related: [agents/cli-json, reference/configuration]
 
 This catalog is generated from the same Cobra command tree used by the binary. Hidden service commands are excluded. Global flags appear with the commands that inherit them.
 
-Use `agent-comms <command> --help` in the installed build for terminal-native help.
+Use `outbuild <command> --help` in the installed build for terminal-native help.

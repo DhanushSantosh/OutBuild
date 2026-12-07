@@ -6,7 +6,7 @@ const repositoryRoot = resolve(siteRoot, "../..");
 const contentRoot = join(repositoryRoot, "docs/site");
 const distRoot = join(siteRoot, "dist");
 const requiredOutputs = [
-  "index.html", "404.html", "llms.txt", "llms-full.txt", "sitemap-index.xml",
+  "index.html", "404.html", "llms.txt", "llms-full.txt", "robots.txt", "sitemap-index.xml",
   "start/quickstart/index.html", "agents/invocations/index.html", "reference/cli/index.html", "reference/mcp/index.html"
 ];
 const forbiddenPatterns = [

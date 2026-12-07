@@ -11,7 +11,7 @@ related: [guide/agents, guide/governance, guide/maintenance, security/identity]
 Launch the terminal control room from any initialized project:
 
 ```sh
-agent-comms tui
+outbuild tui
 ```
 
 ![Current overview separating message readiness and runtime presence, with work, attention, and signed history](/tui-overview.png)

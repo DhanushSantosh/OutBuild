@@ -1,6 +1,6 @@
 ---
 title: Threat model
-description: Know which coordination and integrity failures Agent Comms addresses and which operating-system compromises remain outside its boundary.
+description: Know which coordination and integrity failures OutBuild addresses and which operating-system compromises remain outside its boundary.
 section: Security and trust
 order: 3
 audience: Security reviewers
@@ -8,7 +8,7 @@ lastVerified: 2026-08-01
 related: [security/identity, security/integrity]
 ---
 
-Agent Comms coordinates cooperative principals sharing a filesystem and operating-system trust boundary.
+OutBuild coordinates cooperative principals sharing a filesystem and operating-system trust boundary.
 
 ## In scope
 

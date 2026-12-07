@@ -13,13 +13,13 @@ An agent identity and an agent process are different things. Registration create
 ## Register and activate
 
 ```sh
-agent-comms agent register \
+outbuild agent register \
   --provider codex \
   --id codex-api \
   --display-name "API specialist" \
   --principal-type AGENT
 
-agent-comms agent activate \
+outbuild agent activate \
   --id codex-api \
   --role Backend-Designer \
   --scope src \
@@ -47,10 +47,10 @@ cover, such as a Gemini CLI or an in-house tool, register its provider for
 the project first:
 
 ```sh
-agent-comms provider add gemini --display-name "Google Gemini CLI"
-agent-comms agent register --provider gemini        # registers "gemini"
-agent-comms agent register --id gemini-reviewer
-agent-comms provider list
+outbuild provider add gemini --display-name "Google Gemini CLI"
+outbuild agent register --provider gemini        # registers "gemini"
+outbuild agent register --id gemini-reviewer
+outbuild provider list
 ```
 
 Registering a provider is a signed project event, so every machine and the
@@ -60,7 +60,7 @@ lower-case letters and digits, with no hyphens, and can't clash with an
 existing principal ID. When you run `agent register` interactively with a
 provider that isn't registered yet, the CLI offers to register it first.
 
-`agent-comms provider retire gemini --reason "..."` stops new agents from
+`outbuild provider retire gemini --reason "..."` stops new agents from
 registering under it. Existing `gemini-*` agents keep working; suspend or
 revoke them separately if that's the intent. Run `provider add gemini` again
 to reactivate it. The built-in providers can't be retired.
@@ -74,11 +74,11 @@ Settings › Agent providers) does the same as these commands.
 ## Manage the lifecycle
 
 ```sh
-agent-comms agent list
-agent-comms agent rename --id <agent-id> --display-name "API specialist"
-agent-comms agent suspend --id <agent-id>
-agent-comms agent activate --id <agent-id> --role Backend-Designer --scope src
-agent-comms agent rotate-key --actor <agent-id>
+outbuild agent list
+outbuild agent rename --id <agent-id> --display-name "API specialist"
+outbuild agent suspend --id <agent-id>
+outbuild agent activate --id <agent-id> --role Backend-Designer --scope src
+outbuild agent rotate-key --actor <agent-id>
 ```
 
 Suspension stops new authority without erasing history. Key rotation records a new key boundary while preserving the old public-key history required to verify earlier events.
@@ -88,7 +88,7 @@ Suspension stops new authority without erasing history. Key rotation records a n
 Any active principal can relabel its own role at any time, self-service, without an owner or orchestrator:
 
 ```sh
-agent-comms --actor <agent-id> agent switch-role --role Tester
+outbuild --actor <agent-id> agent switch-role --role Tester
 ```
 
 This only ever changes the caller's own role — never another principal's, never `OWNER`, and never capabilities or scopes. Switching to `ORCHESTRATOR` this way keeps the exact same gate as being granted it through `agent activate` (see below): the switching principal must be a HUMAN principal, a pre-existing HUMAN-tier approval for the grant must already be approved, and the elevated-key passphrase is required if one is registered.
@@ -98,7 +98,7 @@ This only ever changes the caller's own role — never another principal's, neve
 A human principal can register a separate passphrase-protected signing key:
 
 ```sh
-agent-comms --actor owner agent elevate-key
+outbuild --actor owner agent elevate-key
 ```
 
 Elevated-key registration is CLI-only so an unattended MCP client cannot
@@ -112,13 +112,13 @@ to an agent or put it in a message.
 Revocation is terminal for the current principal:
 
 ```sh
-agent-comms agent revoke --id <agent-id> --reason "runtime retired"
+outbuild agent revoke --id <agent-id> --reason "runtime retired"
 ```
 
 Deletion is deliberately narrower. The target must already be `REVOKED`, the actor must be a human principal with the required elevated key, and a non-empty audit reason is mandatory:
 
 ```sh
-agent-comms --actor owner agent delete --id <agent-id> --reason "identity retired after key compromise"
+outbuild --actor owner agent delete --id <agent-id> --reason "identity retired after key compromise"
 ```
 
 Deletion removes the principal from current projections but never erases signed history. The ID can later be registered with a new key, while event fingerprints keep the old and new occupants distinguishable.

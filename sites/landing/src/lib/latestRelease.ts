@@ -28,7 +28,7 @@ async function loadLatestVersion(): Promise<string> {
   const release = await new Promise<GithubRelease>((resolve, reject) => {
     const request = get(latestReleaseApiUrl, {
       headers: {
-        Accept: "application/vnd.github+json", "User-Agent": "AgentComms-site-build",
+        Accept: "application/vnd.github+json", "User-Agent": "OutBuild-site-build",
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       }
     }, (response) => {

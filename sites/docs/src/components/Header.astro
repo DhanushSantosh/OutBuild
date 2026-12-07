@@ -18,13 +18,13 @@ import { product } from "@data/product";
   </div>
 
   <div class="site-header__actions">
-    <button class="search-trigger" type="button" data-search-trigger aria-haspopup="dialog" aria-label="Search documentation">
+    <button class="search-trigger" type="button" data-search-trigger aria-haspopup="dialog" aria-label="Search the manual">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
       <span>Search the manual</span>
-      <kbd>⌘ K</kbd>
+      <kbd>⌘K</kbd>
     </button>
 
-    <a class="icon-button" href={product.repository} aria-label="Agent Comms on GitHub">
+    <a class="icon-button" href={product.repository} aria-label="OutBuild on GitHub">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8a9.3 9.3 0 0 0-3 18.1c.5.1.6-.2.6-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 0 1.6 1 1.6 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.7-1.3-2.3-.3-4.6-1.1-4.6-5A3.9 3.9 0 0 1 7 8.1c-.1-.3-.5-1.3.1-2.7 0 0 .8-.3 2.9 1.1a10 10 0 0 1 5.2 0c2-1.4 2.9-1.1 2.9-1.1.6 1.4.2 2.4.1 2.7a3.9 3.9 0 0 1 1 2.7c0 3.9-2.3 4.8-4.6 5 .4.3.7 1 .7 1.9v2.7c0 .3.2.6.7.5A9.3 9.3 0 0 0 12 2.8Z" /></svg>
     </a>
 
@@ -33,7 +33,7 @@ import { product } from "@data/product";
       <svg class="theme-icon theme-icon--moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.2A8 8 0 0 1 8.8 3.6 8.4 8.4 0 1 0 20.4 15.2Z" /></svg>
     </button>
 
-    <a class="product-link" href={product.marketingSite} aria-label="Agent Comms product website">
+    <a class="product-link" href={product.marketingSite} aria-label="OutBuild product website">
       <span>Product</span><i aria-hidden="true">↗</i>
     </a>
   </div>
@@ -51,68 +51,72 @@ import { product } from "@data/product";
   document.querySelector("[data-theme-button]")?.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("agent-comms-docs-theme", next);
+    try {
+      localStorage.setItem("outbuild-docs-theme", next);
+    } catch {
+      // Ignore storage failures in restricted contexts.
+    }
   });
 </script>
 
 <style>
   .site-header {
     align-items: center;
-    background: color-mix(in srgb, var(--chrome) 94%, transparent);
-    border-bottom: 1px solid var(--chrome-line);
+    background: color-mix(in srgb, var(--ob-bg-canvas) 86%, transparent);
+    border-bottom: 1px solid var(--ob-border-hairline);
     display: flex;
     height: var(--header-height);
     justify-content: space-between;
-    padding: 0 1.2rem 0 1.45rem;
+    padding: 0 1.25rem;
     position: sticky;
     top: 0;
     z-index: 50;
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(16px);
   }
 
   .site-header__brand,
   .site-header__actions {
     align-items: center;
     display: flex;
-    gap: 0.7rem;
+    gap: 0.55rem;
   }
 
   .icon-button,
   .search-trigger,
   .product-link {
     align-items: center;
-    background: transparent;
-    border: 1px solid transparent;
-    color: color-mix(in srgb, #ffffff 78%, transparent);
+    background: var(--ob-bg-subtle);
+    border: 1px solid var(--ob-border-default);
+    border-radius: var(--radius-sm);
+    color: var(--ob-fg-secondary);
     cursor: pointer;
     display: inline-flex;
     justify-content: center;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
   }
 
   .icon-button {
-    border-color: color-mix(in srgb, #ffffff 38%, transparent);
-    border-radius: 0;
-    height: 2.25rem;
-    width: 2.25rem;
+    height: 2.15rem;
+    width: 2.15rem;
   }
 
   .icon-button:hover,
   .search-trigger:hover,
   .product-link:hover {
-    background: var(--signal);
-    border-color: var(--signal);
-    color: var(--chrome);
+    background: var(--ob-bg-surface);
+    border-color: var(--ob-border-strong);
+    color: var(--ob-fg-primary);
   }
 
   .icon-button svg,
   .search-trigger svg {
     fill: none;
-    height: 1.1rem;
+    height: 1rem;
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-width: 1.6;
-    width: 1.1rem;
+    width: 1rem;
   }
 
   .icon-button[href] svg {
@@ -121,32 +125,11 @@ import { product } from "@data/product";
   }
 
   .search-trigger {
-    background: color-mix(in srgb, var(--chrome) 38%, transparent);
-    border-color: color-mix(in srgb, #ffffff 40%, transparent);
-    border-radius: 0;
-    gap: 0.55rem;
-    height: 2.25rem;
+    gap: 0.5rem;
+    height: 2.15rem;
     justify-content: flex-start;
-    min-width: 15.5rem;
-    padding: 0 0.55rem 0 0.7rem;
-  }
-
-  .product-link {
-    border-color: color-mix(in srgb, #ffffff 38%, transparent);
-    border-radius: 0;
-    font-family: var(--font-mono);
-    font-size: 0.66rem;
-    gap: 0.45rem;
-    height: 2.25rem;
-    letter-spacing: 0.04em;
-    padding: 0 0.7rem;
-    text-decoration: none;
-    text-transform: uppercase;
-  }
-
-  .product-link i {
-    color: var(--signal);
-    font-style: normal;
+    min-width: 14.5rem;
+    padding: 0 0.5rem 0 0.7rem;
   }
 
   .search-trigger span {
@@ -156,38 +139,60 @@ import { product } from "@data/product";
   }
 
   .search-trigger kbd {
-    background: var(--chrome);
-    border: 1px solid var(--chrome-line);
-    border-radius: 0;
-    color: var(--chrome-muted);
+    background: var(--ob-bg-canvas);
+    border: 1px solid var(--ob-border-hairline);
+    border-radius: var(--radius-xs);
+    color: var(--ob-fg-muted);
     font-family: var(--font-mono);
-    font-size: 0.62rem;
-    padding: 0.16rem 0.32rem;
+    font-size: 0.65rem;
+    padding: 0.12rem 0.35rem;
+  }
+
+  .product-link {
+    background: var(--ob-action-bg);
+    border-color: var(--ob-action-bg);
+    color: var(--ob-action-fg);
+    font-size: 0.78rem;
+    font-weight: 600;
+    gap: 0.35rem;
+    height: 2.15rem;
+    padding: 0 0.75rem;
+    text-decoration: none;
+  }
+
+  .product-link:hover {
+    background: var(--ob-action-hover);
+    border-color: var(--ob-action-hover);
+    color: var(--ob-action-fg);
+  }
+
+  .product-link i {
+    font-style: normal;
   }
 
   .channel {
     align-items: center;
-    border-left: 1px solid color-mix(in srgb, #ffffff 24%, transparent);
-    color: color-mix(in srgb, #ffffff 82%, transparent);
-    display: flex;
+    background: var(--ob-bg-subtle);
+    border: 1px solid var(--ob-border-hairline);
+    border-radius: 999px;
+    color: var(--ob-fg-secondary);
+    display: inline-flex;
     font-family: var(--font-mono);
-    font-size: 0.66rem;
-    gap: 0.42rem;
-    letter-spacing: 0.04em;
-    padding-left: 0.7rem;
-    text-transform: uppercase;
+    font-size: 0.68rem;
+    gap: 0.4rem;
+    margin-left: 0.35rem;
+    padding: 0.22rem 0.6rem;
   }
 
   .channel__signal {
-    background: var(--signal);
+    background: var(--ob-active);
     border-radius: 50%;
-    box-shadow: 0 0 0 3px var(--signal-soft);
     height: 0.38rem;
     width: 0.38rem;
   }
 
   .channel__version {
-    color: color-mix(in srgb, #ffffff 58%, transparent);
+    color: var(--ob-fg-muted);
   }
 
   .menu-button {
@@ -221,9 +226,9 @@ import { product } from "@data/product";
 
     .search-trigger {
       justify-content: center;
-      min-width: 2.25rem;
+      min-width: 2.15rem;
       padding: 0;
-      width: 2.25rem;
+      width: 2.15rem;
     }
 
     .product-link span {
@@ -232,7 +237,7 @@ import { product } from "@data/product";
 
     .product-link {
       padding: 0;
-      width: 2.25rem;
+      width: 2.15rem;
     }
   }
 </style>

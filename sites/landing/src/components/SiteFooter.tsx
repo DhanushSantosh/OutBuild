@@ -9,11 +9,11 @@ export async function SiteFooter() {
     <footer className="site-footer" data-reveal="footer">
       <div className="site-footer-main">
         <div className="site-footer-about">
-          <a className="brand brand--footer" href="/" aria-label="Agent Comms home">
+          <a className="brand brand--footer" href="/" aria-label="OutBuild home">
             <BrandMark />
-            <span>Agent Comms</span>
+            <span>OutBuild</span>
           </a>
-          <p>Governed coordination for concurrent coding agents and the people directing them.</p>
+          <p>Better software. Built together. The open-source, local-first shared workspace for your coding agents.</p>
         </div>
 
         <nav aria-label="Footer navigation" className="site-footer-nav">
@@ -28,7 +28,7 @@ export async function SiteFooter() {
             <p>Community</p>
             <a href="/support">Contact</a>
             <a href="/support#report-issue">Report an issue</a>
-            <a href="https://github.com/DhanushSantosh/AgentComms">GitHub</a>
+            <a href={site.repositoryUrl}>GitHub</a>
           </div>
           <div>
             <p>Legal</p>
@@ -40,8 +40,8 @@ export async function SiteFooter() {
       </div>
 
       <div className="site-footer-bottom">
-        <span>Agent Comms is free and open source.</span>
-        <span>AC / {version}</span>
+        <span>OutBuild is free and open source under Apache-2.0.</span>
+        <span>OUTBUILD / v{version}</span>
       </div>
     </footer>
   );

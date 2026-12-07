@@ -5,18 +5,18 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { site, utilityNavItems } from "@/lib/site";
 import styles from "@/styles/content-page.module.css";
 
-const pageTitle = "Agent Comms support";
+const pageTitle = "OutBuild support";
 const pageDescription = "Where to report bugs, propose features, ask open-ended questions, and the community standard the project holds everyone to.";
 
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
-  alternates: { canonical: "/support" },
+  alternates: { canonical: "/support/" },
   openGraph: {
     type: "website",
     title: pageTitle,
     description: pageDescription,
-    url: "/support"
+    url: "/support/"
   },
   twitter: { card: "summary_large_image", title: pageTitle, description: pageDescription }
 };
@@ -32,16 +32,18 @@ export default function SupportPage() {
 
         <header className={styles.intro} data-reveal="support-intro">
           <p className="eyebrow">Get help</p>
-          <h1>Stuck? Here's<br />where to go.</h1>
+          <h1>Stuck? Here&rsquo;s<br />where to go.</h1>
           <p>Security reports belong in a private advisory, not here — see the <a href="/security">security policy</a> instead.</p>
         </header>
 
         <section className={styles.section} id="report-issue" data-reveal="support-bugs">
           <h2>Reporting a reproducible bug</h2>
-          <p>File it in GitHub Issues, and include the Agent Comms version, operating system, <code>doctor --json</code> output with sensitive paths redacted, and exact reproduction steps.</p>
+          <p>File it in GitHub Issues, and include the OutBuild version, operating system, <code>outbuild doctor --json</code> output with sensitive paths redacted, and exact reproduction steps.</p>
           <p className={styles.externalLabel}>Issue tracker</p>
           <div className={styles.externalAction}>
-            <code id="issue-tracker-url">https://github.com/DhanushSantosh/AgentComms/issues/new</code>
+            <a href="https://github.com/DhanushSantosh/AgentComms/issues/new" target="_blank" rel="noopener noreferrer">
+              <code id="issue-tracker-url">https://github.com/DhanushSantosh/AgentComms/issues/new</code>
+            </a>
             <button type="button" data-copy-command data-command-source="issue-tracker-url" aria-live="polite" aria-label="Copy the issue tracker link"><span data-copy-label>Copy</span></button>
           </div>
         </section>
@@ -51,7 +53,9 @@ export default function SupportPage() {
           <p>Product ideas and community questions belong in GitHub Discussions. Maintainers do not automatically close accepted bugs, roadmap work, security work, or accessibility issues solely because they are old.</p>
           <p className={styles.externalLabel}>Discussions</p>
           <div className={styles.externalAction}>
-            <code id="discussions-url">https://github.com/DhanushSantosh/AgentComms/discussions</code>
+            <a href="https://github.com/DhanushSantosh/AgentComms/discussions" target="_blank" rel="noopener noreferrer">
+              <code id="discussions-url">https://github.com/DhanushSantosh/AgentComms/discussions</code>
+            </a>
             <button type="button" data-copy-command data-command-source="discussions-url" aria-live="polite" aria-label="Copy the discussions link"><span data-copy-label>Copy</span></button>
           </div>
         </section>

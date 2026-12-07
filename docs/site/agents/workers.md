@@ -15,7 +15,7 @@ related: [agents/invocations, agents/delivery]
 Use the direct adapters unless you need a specific alternative:
 
 ```sh
-agent-comms --actor <agent-id> runtime worker \
+outbuild --actor <agent-id> runtime worker \
   --id <runtime-id> \
   --adapter codex \
   --executable /usr/local/bin/codex \
@@ -24,7 +24,7 @@ agent-comms --actor <agent-id> runtime worker \
 ```
 
 ```sh
-agent-comms --actor <agent-id> runtime worker \
+outbuild --actor <agent-id> runtime worker \
   --id <runtime-id> \
   --adapter claude \
   --executable /usr/local/bin/claude \
@@ -39,7 +39,7 @@ OpenCode uses `--adapter opencode`. Its session continuity is stored in a local 
 
 - `claude`, `codex`, `opencode`: proven direct CLI execution.
 - `claude-live`, `codex-live`: persistent provider processes with the broker event viewer `live attach --provider claude|codex --runtime <runtime-id>`.
-- `opencode-live`: a worker-owned native server on an assigned loopback port. Copy its reported `opencode attach` command; the AGC broker does not have an OpenCode attach provider. The server stays alive across turns while the worker runs and stops on shutdown or one-shot exit. Existing shared native servers remain untouched.
+- `opencode-live`: a worker-owned native server on an assigned loopback port. Copy its reported `opencode attach` command; the OutBuild broker does not have an OpenCode attach provider. The server stays alive across turns while the worker runs and stops on shutdown or one-shot exit. Existing shared native servers remain untouched.
 
 OpenCode live workers reset only their own instance before a turn, preserve native
 deny rules, and verify restrictive policy before prompting. Read requests use the
@@ -99,7 +99,7 @@ broker's local-host trust assumptions still apply.
 
 ## Follow-up invocations
 
-Provider shell or MCP access is not required for one agent to request another. A worker prompt accepts one bounded `AGENT_COMMS_INVOKE: {json}` action. The worker validates and signs the follow-up, submits it, and records the new invocation ID. Only one follow-up is accepted per completed turn to bound fan-out.
+Provider shell or MCP access is not required for one agent to request another. A worker prompt accepts one bounded `OUTBUILD_INVOKE: {json}` action. The worker validates and signs the follow-up, submits it, and records the new invocation ID. Only one follow-up is accepted per completed turn to bound fan-out.
 
 ## Supervise the process
 

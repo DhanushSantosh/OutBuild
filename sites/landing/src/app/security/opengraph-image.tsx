@@ -5,5 +5,5 @@ export const contentType = ogContentType;
 export const dynamic = "force-static";
 
 export default function Image() {
-  return renderOgImage("Agent Comms security policy", "Report a vulnerability, see the threat model");
+  return renderOgImage("OutBuild security policy", "Responsible disclosure and trust model");
 }

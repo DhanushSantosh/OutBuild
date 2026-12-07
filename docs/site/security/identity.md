@@ -37,7 +37,7 @@ A human principal may register a second passphrase-encrypted key. Argon2id and A
 
 Elevated signing is required for orchestrator grants, human-tier approval, revoking another human or orchestrator, and deleting any revoked principal. Do not type the passphrase into an agent chat.
 
-Permanently deleting an entire project (`agent-comms project delete`) also requires elevated signing, but is stricter than every action above: OWNER-only rather than owner-or-orchestrator, with no `--non-interactive` or MCP path at all, and no automatic backup. It destroys the local runtime, and in service mode the project's full row set on the shared authority too. See RFC 0020.
+Permanently deleting an entire project (`outbuild project delete`) also requires elevated signing, but is stricter than every action above: OWNER-only rather than owner-or-orchestrator, with no `--non-interactive` or MCP path at all, and no automatic backup. It destroys the local runtime, and in service mode the project's full row set on the shared authority too. See RFC 0020.
 
 ## Key history
 

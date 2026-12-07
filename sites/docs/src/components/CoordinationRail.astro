@@ -1,9 +1,9 @@
 ---
 const stages = [
-  { state: "REQUESTED", detail: "Signed obligation", tone: "signal" },
+  { state: "REQUESTED", detail: "Signed obligation", tone: "active" },
   { state: "DELIVERED", detail: "Transport evidence", tone: "receipt" },
-  { state: "CLAIMED", detail: "Target acknowledged", tone: "signal" },
-  { state: "RUNNING", detail: "Runtime owns work", tone: "signal" },
+  { state: "CLAIMED", detail: "Target acknowledged", tone: "active" },
+  { state: "RUNNING", detail: "Runtime owns work", tone: "active" },
   { state: "COMPLETED", detail: "Result committed", tone: "complete" }
 ];
 ---
@@ -31,51 +31,41 @@ const stages = [
 
 <style>
   .coordination-rail {
-    background: var(--chrome);
-    border: 1px solid color-mix(in srgb, var(--chrome-ink) 30%, transparent);
-    box-shadow: 12px 12px 0 var(--signal);
-    max-width: 33rem;
-    padding: 0.85rem 1rem;
+    background: var(--ob-bg-subtle);
+    border: 1px solid var(--ob-border-default);
+    border-radius: var(--radius-lg);
+    max-width: 32rem;
+    padding: 1.1rem 1.25rem;
     position: relative;
-  }
-
-  .coordination-rail::before {
-    background: var(--signal);
-    content: "";
-    height: 2px;
-    left: -1px;
-    position: absolute;
-    right: 66%;
-    top: -1px;
   }
 
   .rail-head,
   .rail-foot {
-    color: var(--chrome-muted);
+    color: var(--ob-fg-muted);
     display: flex;
     font-family: var(--font-mono);
-    font-size: 0.6rem;
+    font-size: 0.7rem;
     justify-content: space-between;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
   .rail-head {
-    border-bottom: 1px solid var(--chrome-line);
-    padding: 0.1rem 0 0.7rem;
+    border-bottom: 1px solid var(--ob-border-hairline);
+    padding: 0 0 0.7rem;
   }
 
   ol {
     list-style: none;
     margin: 0;
-    padding: 0.85rem 0 0.55rem;
+    padding: 0.65rem 0 0.45rem;
   }
 
   li {
     align-items: center;
     display: grid;
-    grid-template-columns: 1.2rem 1.6rem minmax(7.5rem, 0.8fr) 1fr;
-    min-height: 2.8rem;
+    grid-template-columns: 1.25rem 1.8rem minmax(7.2rem, 0.85fr) 1fr;
+    min-height: 2.55rem;
   }
 
   .track {
@@ -87,7 +77,7 @@ const stages = [
 
   .track::before,
   .track::after {
-    background: var(--chrome-line);
+    background: var(--ob-border-default);
     content: "";
     height: 50%;
     left: calc(50% - 0.5px);
@@ -101,22 +91,23 @@ const stages = [
   li:last-child .track::after { display: none; }
 
   .node {
-    background: var(--chrome);
-    border: 1.5px solid var(--signal);
+    background: var(--ob-bg-canvas);
+    border: 1.5px solid var(--ob-fg-muted);
     border-radius: 50%;
-    height: 0.55rem;
+    height: 0.52rem;
     position: relative;
-    width: 0.55rem;
+    width: 0.52rem;
     z-index: 1;
   }
 
   .tone-receipt .node {
-    border-color: var(--receipt);
-    box-shadow: 0 0 0 4px var(--receipt-soft);
+    border-color: var(--ob-receipt);
+    background: var(--ob-receipt-soft);
   }
 
   .tone-complete .node {
-    background: var(--signal);
+    background: var(--ob-active);
+    border-color: var(--ob-active);
   }
 
   .ordinal,
@@ -127,42 +118,40 @@ const stages = [
   }
 
   .ordinal {
-    color: var(--chrome-muted);
-    font-size: 0.58rem;
+    color: var(--ob-fg-muted);
+    font-size: 0.68rem;
   }
 
   .state {
-    color: var(--chrome-ink);
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    color: var(--ob-fg-primary);
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
   }
 
   .tone-receipt .state {
-    color: var(--receipt);
+    color: var(--ob-receipt);
   }
 
   .detail {
-    color: var(--chrome-muted);
-    font-size: 0.63rem;
+    color: var(--ob-fg-secondary);
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
   }
 
   .rail-foot {
-    border-top: 1px solid var(--chrome-line);
+    border-top: 1px solid var(--ob-border-hairline);
     padding-top: 0.7rem;
   }
 
   .verified {
-    color: var(--signal);
+    color: var(--ob-active);
+    font-weight: 600;
   }
 
   @media (max-width: 34rem) {
-    .coordination-rail {
-      box-shadow: 7px 7px 0 var(--signal);
-    }
-
     li {
-      grid-template-columns: 1rem 1.4rem minmax(0, 1fr);
+      grid-template-columns: 1.1rem 1.6rem minmax(0, 1fr);
     }
 
     .detail {

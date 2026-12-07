@@ -8,7 +8,7 @@ lastVerified: 2026-10-02
 related: [reference/mcp, agents/invocations]
 ---
 
-`agent-comms mcp` exposes the project through a stdio Model Context Protocol server. Configure the executable, project, and identity in the agent host.
+`outbuild mcp` exposes the project through a stdio Model Context Protocol server. Configure the executable, project, and identity in the agent host.
 
 ## Generic configuration
 
@@ -17,15 +17,15 @@ Use the equivalent fields supported by your MCP client:
 ```json
 {
   "mcpServers": {
-    "agent-comms": {
-      "command": "agent-comms",
+    "outbuild": {
+      "command": "outbuild",
       "args": ["--project", "/absolute/project/path", "--actor", "<agent-id>", "mcp"]
     }
   }
 }
 ```
 
-The actor must have a matching local credential. Prefer a named Agent Comms profile when the host launches from changing directories.
+The actor must have a matching local credential. Prefer a named OutBuild profile when the host launches from changing directories.
 
 ## First tool calls
 

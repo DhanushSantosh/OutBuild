@@ -1,4 +1,5 @@
 import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
 import sitemap from "@astrojs/sitemap";
 import { execFileSync } from "node:child_process";
@@ -6,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import remarkReleaseTag from "./remark-release-tag.mjs";
 import rehypeReleaseBrowser from "./rehype-release-browser.mjs";
 
-const site = process.env.DOCS_SITE_URL ?? "https://agentcomms-docs.vercel.app";
-const marketingSite = process.env.PUBLIC_MARKETING_SITE_URL ?? "https://agentcomms-cli.vercel.app";
+const site = process.env.DOCS_SITE_URL ?? "https://docs.outbuild.dev";
+const marketingSite = process.env.PUBLIC_MARKETING_SITE_URL ?? "https://outbuild.dev";
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 function gitOutput(arguments_) {
@@ -56,8 +57,10 @@ export default defineConfig({
     }
   },
   markdown: {
-    rehypePlugins: [rehypeReleaseBrowser],
-    remarkPlugins: [[remarkReleaseTag, { tag: releaseTag || `v${productVersion}`, version: productVersion }]],
+    processor: unified({
+      rehypePlugins: [rehypeReleaseBrowser],
+      remarkPlugins: [[remarkReleaseTag, { tag: releaseTag || `v${productVersion}`, version: productVersion }]]
+    }),
     shikiConfig: {
       themes: {
         light: "github-light",

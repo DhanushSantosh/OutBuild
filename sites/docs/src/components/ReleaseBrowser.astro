@@ -48,9 +48,10 @@
 
   /* Current release */
   .release-current {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-top: 3px solid var(--signal);
+    background: var(--ob-bg-subtle);
+    border: 1px solid var(--ob-border-default);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
     scroll-margin-top: calc(var(--header-height) + 1.5rem);
   }
   .release-current__head {
@@ -81,9 +82,10 @@
   .release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
   .release-badge {
     border: 1px solid currentColor;
-    font-weight: 700;
+    border-radius: 999px;
+    font-weight: 600;
     line-height: 1;
-    padding: 0.32rem 0.45rem;
+    padding: 0.28rem 0.55rem;
   }
   .release-badge[data-channel="stable"] { color: var(--signal); background: var(--signal-soft); }
   .release-badge[data-channel="beta"] { color: var(--receipt); background: var(--receipt-soft); }

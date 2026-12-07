@@ -5,7 +5,7 @@ import { flatNavigation } from "@data/navigation";
 <dialog class="search-dialog" data-search-dialog aria-labelledby="search-title">
   <div class="search-dialog__head">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
-    <label class="sr-only" id="search-title" for="docs-search">Search Agent Comms documentation</label>
+    <label class="sr-only" id="search-title" for="docs-search">Search OutBuild documentation</label>
     <input id="docs-search" type="search" autocomplete="off" placeholder="Search commands, concepts, and workflows" data-search-input />
     <button type="button" data-search-close aria-label="Close search">Esc</button>
   </div>
@@ -19,6 +19,8 @@ import { flatNavigation } from "@data/navigation";
   const results = document.querySelector("[data-search-results]");
   const status = document.querySelector("[data-search-status]");
   let pagefind;
+  let searchSeq = 0;
+  let debounceTimer = 0;
 
   const escapeHTML = (value) => value.replace(/[&<>'"]/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
@@ -44,21 +46,47 @@ import { flatNavigation } from "@data/navigation";
     status.textContent = items.length ? `${items.length} result${items.length === 1 ? "" : "s"}` : "No matching pages. Try a command or protocol state.";
   };
 
-  input.addEventListener("input", async () => {
+  const runSearch = async (query, seq) => {
+    if (pagefind) {
+      const search = await pagefind.search(query);
+      if (seq !== searchSeq) return;
+      const data = await Promise.all(search.results.slice(0, 8).map((result) => result.data()));
+      if (seq !== searchSeq) return;
+      render(data.map((item) => ({ title: item.meta.title, url: item.url, excerpt: item.excerpt })));
+      return;
+    }
+    const normalized = query.toLowerCase();
+    render(fallbackItems.filter((item) => item.title.toLowerCase().includes(normalized)).slice(0, 8).map((item) => ({ title: item.title, url: item.href })));
+  };
+
+  input.addEventListener("input", () => {
+    const seq = ++searchSeq;
+    window.clearTimeout(debounceTimer);
     const query = input.value.trim();
     if (!query) {
       results.innerHTML = "";
       status.textContent = "Start typing to search the manual.";
       return;
     }
-    if (pagefind) {
-      const search = await pagefind.search(query);
-      const data = await Promise.all(search.results.slice(0, 8).map((result) => result.data()));
-      render(data.map((item) => ({ title: item.meta.title, url: item.url, excerpt: item.excerpt })));
-      return;
+    debounceTimer = window.setTimeout(() => {
+      void runSearch(query, seq);
+    }, 100);
+  });
+
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const links = [...results.querySelectorAll("a")];
+    if (links.length === 0) return;
+    event.preventDefault();
+    const currentIndex = links.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") {
+      const next = currentIndex < links.length - 1 ? links[currentIndex + 1] : links[0];
+      next.focus();
+    } else if (currentIndex <= 0) {
+      input.focus();
+    } else {
+      links[currentIndex - 1].focus();
     }
-    const normalized = query.toLowerCase();
-    render(fallbackItems.filter((item) => item.title.toLowerCase().includes(normalized)).slice(0, 8).map((item) => ({ title: item.title, url: item.href })));
   });
 
   document.querySelectorAll("[data-search-trigger]").forEach((button) => button.addEventListener("click", openSearch));
@@ -76,76 +104,78 @@ import { flatNavigation } from "@data/navigation";
 
 <style is:global>
   .search-dialog {
-    background: var(--surface-raised);
-    border: 1px solid var(--chrome);
-    border-radius: 0;
-    box-shadow: 0.85rem 0.85rem 0 var(--signal), var(--shadow-large);
-    color: var(--ink);
+    background: var(--ob-bg-canvas);
+    border: 1px solid var(--ob-border-default);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-large);
+    color: var(--ob-fg-primary);
     margin: 12vh auto 0;
     max-height: min(38rem, 76vh);
+    overflow: hidden;
     padding: 0;
-    width: min(42rem, calc(100vw - 2rem));
+    width: min(40rem, calc(100vw - 2rem));
   }
 
   .search-dialog::backdrop {
-    background: color-mix(in srgb, var(--chrome) 74%, transparent);
-    backdrop-filter: blur(4px);
+    background: rgba(9, 9, 11, 0.65);
+    backdrop-filter: blur(6px);
   }
 
   .search-dialog__head {
     align-items: center;
-    background: var(--chrome);
-    border-bottom: 1px solid var(--chrome-line);
+    background: var(--ob-bg-subtle);
+    border-bottom: 1px solid var(--ob-border-hairline);
     display: flex;
     gap: 0.75rem;
-    padding: 1rem;
+    padding: 0.9rem 1rem;
   }
 
   .search-dialog__head svg {
     fill: none;
-    height: 1.15rem;
-    stroke: var(--signal);
+    height: 1.05rem;
+    stroke: var(--ob-fg-muted);
     stroke-width: 1.7;
-    width: 1.15rem;
+    width: 1.05rem;
   }
 
-  input {
+  .search-dialog input {
     background: transparent;
     border: 0;
-    color: var(--chrome-ink);
+    color: var(--ob-fg-primary);
     flex: 1;
     font: inherit;
-    font-family: var(--font-display);
-    font-size: 1.08rem;
-    font-weight: 560;
+    font-size: 0.96rem;
+    font-weight: 500;
     min-width: 0;
     outline: 0;
   }
 
-  input::placeholder {
-    color: var(--chrome-muted);
+  .search-dialog input::placeholder {
+    color: var(--ob-fg-muted);
   }
 
-  button {
-    /* --signal, not --brand -- see Sidebar.astro's identical fix. */
-    background: var(--signal);
-    border: 1px solid var(--signal);
-    border-radius: 0;
-    color: #000000;
+  .search-dialog button {
+    background: var(--ob-bg-surface);
+    border: 1px solid var(--ob-border-default);
+    border-radius: var(--radius-xs);
+    color: var(--ob-fg-secondary);
     cursor: pointer;
     font-family: var(--font-mono);
-    font-size: 0.62rem;
-    padding: 0.28rem 0.4rem;
+    font-size: 0.68rem;
+    padding: 0.25rem 0.45rem;
+  }
+
+  .search-dialog button:hover {
+    background: var(--ob-bg-elevated);
+    color: var(--ob-fg-primary);
   }
 
   .search-dialog__status {
-    color: var(--steel);
+    border-bottom: 1px solid var(--ob-border-hairline);
+    color: var(--ob-fg-muted);
     font-family: var(--font-mono);
-    font-size: 0.65rem;
-    letter-spacing: 0.03em;
-    border-bottom: 1px solid var(--line);
-    padding: 0.8rem 1rem;
-    text-transform: uppercase;
+    font-size: 0.7rem;
+    padding: 0.65rem 1rem;
   }
 
   .search-results {
@@ -153,35 +183,34 @@ import { flatNavigation } from "@data/navigation";
     margin: 0;
     max-height: 28rem;
     overflow-y: auto;
-    padding: 0;
+    padding: 0.35rem;
   }
 
   .search-results a {
-    border-bottom: 1px solid var(--line);
-    border-left: 3px solid transparent;
-    border-radius: 0;
-    color: var(--ink);
+    border-radius: var(--radius-sm);
+    color: var(--ob-fg-primary);
     display: grid;
-    gap: 0.15rem;
-    padding: 0.85rem 1rem;
+    gap: 0.2rem;
+    padding: 0.7rem 0.85rem;
     text-decoration: none;
+    transition: background 120ms ease;
   }
 
   .search-results a:hover,
   .search-results a:focus-visible {
-    background: var(--signal-soft);
-    border-left-color: var(--brand);
+    background: var(--ob-bg-surface);
+    outline: none;
   }
 
   .search-results span {
-    font-size: 0.86rem;
-    font-weight: 650;
+    font-size: 0.88rem;
+    font-weight: 600;
   }
 
   .search-results small {
-    color: var(--muted);
+    color: var(--ob-fg-secondary);
     display: -webkit-box;
-    font-size: 0.73rem;
+    font-size: 0.78rem;
     line-height: 1.45;
     overflow: hidden;
     -webkit-box-orient: vertical;
@@ -189,8 +218,9 @@ import { flatNavigation } from "@data/navigation";
   }
 
   .search-results mark {
-    background: var(--warning-soft);
-    color: var(--ink);
-    padding: 0 0.08em;
+    background: var(--ob-attention-soft);
+    border-radius: 2px;
+    color: var(--ob-fg-primary);
+    padding: 0 0.12em;
   }
 </style>

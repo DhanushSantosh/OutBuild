@@ -1,100 +1,112 @@
 .page {
-  --download-feedback-duration: 520ms;
-  --download-loop-brief: 3.8s;
-  --download-loop-medium: 5.6s;
-  --download-loop-long: 9s;
-  --download-reveal-delay-secondary: 150ms;
-  --download-reveal-delay-tertiary: 280ms;
-  --download-reveal-duration: 920ms;
-  --download-scan-duration: 1.6s;
-  background: var(--ink);
-  color: var(--text);
+  background: var(--ob-bg-canvas);
+  color: var(--ob-fg-primary);
   min-width: 0;
-  overflow: hidden;
+  overflow-x: clip;
 }
 
 .downloadDesk {
-  background:
-    linear-gradient(90deg, transparent calc(50% - 0.5px), color-mix(in srgb, var(--text) 9%, transparent) 50%, transparent calc(50% + 0.5px)),
-    var(--ink);
-  /* Bottom padding no longer needs to clear a third stacked platform
-     card + its sticky-index column -- .sourceBuild sets its own,
-     tighter spacing above. */
-  padding: 2rem var(--gutter) clamp(4rem, 7vw, 6rem);
+  margin: 0 auto;
+  max-width: var(--max-width);
+  padding: clamp(2.5rem, 5vw, 4rem) var(--gutter) clamp(4rem, 7vw, 6rem);
 }
 
 .intro {
-  border-bottom: 1px solid var(--line-light);
-  padding-bottom: clamp(3rem, 6vw, 6rem);
+  border-bottom: 1px solid var(--ob-border-subtle);
+  padding-bottom: clamp(2.5rem, 5vw, 4rem);
 }
 
 .releaseLine {
   align-items: center;
+  color: var(--ob-fg-muted);
   display: flex;
+  flex-wrap: wrap;
   font-family: var(--mono);
-  font-size: 0.52rem;
-  font-weight: 700;
+  font-size: 0.72rem;
+  font-weight: 500;
+  gap: 0.75rem;
   justify-content: space-between;
   letter-spacing: 0.08em;
 }
 
 .releaseLine span:last-child {
-  color: var(--steel);
+  background: var(--ob-bg-surface);
+  border: 1px solid var(--ob-border-default);
+  border-radius: var(--ob-radius-pill);
+  color: var(--ob-fg-secondary);
+  padding: 0.25rem 0.65rem;
 }
 
 .introGrid {
   align-items: end;
   display: grid;
-  gap: clamp(3rem, 9vw, 10rem);
-  grid-template-columns: minmax(0, 1.45fr) minmax(20rem, 0.55fr);
-  margin-top: clamp(2.8rem, 6vw, 6rem);
+  gap: clamp(2rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.75fr);
+  margin-top: clamp(1.75rem, 3.5vw, 3rem);
 }
 
 .intro h1 {
+  color: var(--ob-fg-primary);
   font-family: var(--display);
-  font-size: clamp(4.8rem, 9vw, 10rem);
-  font-weight: 630;
-  letter-spacing: -0.082em;
-  line-height: 0.76;
+  font-size: clamp(2.8rem, 6vw, 4.75rem);
+  font-weight: 700;
+  letter-spacing: -0.042em;
+  line-height: 1.02;
   margin: 0;
 }
 
 .intro h1 em {
-  color: var(--cyan);
+  color: var(--ob-fg-secondary);
   font-style: normal;
+  font-weight: 600;
 }
 
 .introNote {
-  border-left: 1px solid var(--line-dark);
-  padding-left: 1.4rem;
+  border-left: 1px solid var(--ob-border-default);
+  padding-left: 1.35rem;
 }
 
 .introNote p {
-  color: var(--steel-light);
-  font-size: clamp(0.88rem, 1.2vw, 1.02rem);
+  color: var(--ob-fg-secondary);
+  font-size: 0.96rem;
   line-height: 1.65;
-  margin: 0 0 1.5rem;
+  margin: 0 0 1.25rem;
+}
+
+.introNote code {
+  background: var(--ob-bg-elevated);
+  border: 1px solid var(--ob-border-subtle);
+  border-radius: 4px;
+  color: var(--ob-fg-primary);
+  font-family: var(--mono);
+  font-size: 0.84em;
+  padding: 0.1rem 0.35rem;
 }
 
 .introNote a {
   align-items: center;
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 40%, transparent);
-  color: inherit;
-  display: flex;
+  color: var(--ob-fg-primary);
+  display: inline-flex;
   font-family: var(--mono);
-  font-size: 0.53rem;
-  font-weight: 700;
-  justify-content: space-between;
-  padding-bottom: 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 0.5rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--ob-border-strong);
   text-decoration: none;
-  text-transform: uppercase;
+  transition: border-color var(--motion-fast) var(--ease-authority), color var(--motion-fast) var(--ease-authority);
+}
+
+.introNote a:hover {
+  border-color: var(--ob-fg-primary);
+  color: var(--ob-fg-primary);
 }
 
 .buildPicker {
   display: grid;
-  gap: clamp(3rem, 7vw, 7rem);
-  grid-template-columns: minmax(11rem, 0.38fr) minmax(0, 1.62fr);
-  margin-top: clamp(5rem, 9vw, 9rem);
+  gap: clamp(2.5rem, 5vw, 4.5rem);
+  grid-template-columns: minmax(13rem, 0.36fr) minmax(0, 1.64fr);
+  margin-top: clamp(3rem, 5vw, 4.5rem);
   scroll-margin-top: calc(var(--header-height) + 2rem);
 }
 
@@ -105,174 +117,263 @@
 }
 
 .buildIndex > p {
-  color: var(--steel);
+  color: var(--ob-fg-muted);
   font-family: var(--mono);
-  font-size: 0.5rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  margin: 0 0 1rem;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  margin: 0 0 0.85rem;
 }
 
 .buildIndex ol {
-  border-top: 1px solid var(--line-light);
+  border-top: 1px solid var(--ob-border-subtle);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .buildIndex li {
-  border-bottom: 1px solid var(--line-light);
+  border-bottom: 1px solid var(--ob-border-subtle);
 }
 
 .buildIndex li a {
   align-items: center;
-  color: inherit;
+  color: var(--ob-fg-secondary);
   display: flex;
-  font-size: 0.76rem;
-  font-weight: 720;
-  gap: 1rem;
-  padding: 1rem 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  gap: 0.85rem;
+  padding: 0.85rem 0;
   text-decoration: none;
+  transition: color var(--motion-fast) var(--ease-authority), padding-left var(--motion-fast) var(--ease-authority);
 }
 
-.buildIndex li a:hover { color: var(--cyan); padding-left: 0.35rem; }
-.buildIndex li span { color: var(--steel); font-family: var(--mono); font-size: 0.48rem; }
+.buildIndex li a:hover {
+  color: var(--ob-fg-primary);
+  padding-left: 0.25rem;
+}
+
+.buildIndex li span {
+  color: var(--ob-fg-muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
 
 .releaseStatus {
   align-items: start;
-  background: var(--text);
-  color: var(--ink);
+  background: var(--ob-bg-surface);
+  border: 1px solid var(--ob-border-default);
+  border-radius: var(--ob-radius-md);
+  color: var(--ob-fg-secondary);
   display: grid;
-  gap: 0.8rem;
+  gap: 0.75rem;
   grid-template-columns: auto 1fr;
-  margin-top: 2rem;
+  margin-top: 1.5rem;
   padding: 1rem;
 }
 
 .releaseStatus > span {
   align-items: center;
-  border: 1px solid var(--ink);
+  background: var(--ob-status-active-bg);
+  border: 1px solid color-mix(in srgb, var(--ob-status-active) 35%, transparent);
+  border-radius: 999px;
+  color: var(--ob-status-active);
   display: flex;
   font-family: var(--mono);
-  font-size: 0.6rem;
-  height: 1.3rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  height: 1.4rem;
   justify-content: center;
-  width: 1.3rem;
+  width: 1.4rem;
 }
 
-.releaseStatus p { font-size: 0.62rem; line-height: 1.5; margin: 0; }
-.releaseStatus strong { display: block; font-size: 0.65rem; margin-bottom: 0.3rem; }
+.releaseStatus p {
+  font-size: 0.8rem;
+  line-height: 1.55;
+  margin: 0;
+}
 
-.platformShelf { border-top: 1px solid var(--line-dark); }
+.releaseStatus strong {
+  color: var(--ob-fg-primary);
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.platformShelf {
+  display: grid;
+  gap: 1.25rem;
+}
 
 .platform {
-  border-bottom: 1px solid var(--line-dark);
+  background: var(--ob-bg-surface);
+  border: 1px solid var(--ob-border-subtle);
+  border-radius: var(--ob-radius-lg);
   display: grid;
-  gap: clamp(1.8rem, 3vw, 2.8rem);
+  gap: 1.35rem;
   grid-template-columns: 1fr;
-  overflow: hidden;
-  padding: clamp(2.5rem, 5vw, 4.5rem) 0;
+  padding: clamp(1.4rem, 2.5vw, 2rem);
   position: relative;
   scroll-margin-top: calc(var(--header-height) + 2rem);
+  transition: border-color var(--motion-fast) var(--ease-authority);
 }
 
-.platform::after {
-  background: var(--cyan);
-  content: "";
-  height: 2px;
-  left: 0;
-  position: absolute;
-  right: 0;
-  top: 0;
-  transform: scaleX(0);
-  transform-origin: left;
+.platform:hover {
+  border-color: var(--ob-border-default);
 }
 
 .platform > header {
-  align-items: end;
+  align-items: center;
   display: grid;
-  gap: 0 1rem;
+  gap: 0.35rem 1rem;
   grid-template-columns: auto minmax(10rem, 1fr) auto;
 }
 
 .platform > header > span {
   align-items: center;
-  background: var(--panel);
-  color: var(--text);
+  background: var(--ob-bg-elevated);
+  border: 1px solid var(--ob-border-default);
+  border-radius: var(--ob-radius-sm);
+  color: var(--ob-fg-secondary);
   display: flex;
   font-family: var(--mono);
-  font-size: 0.52rem;
-  height: 2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  height: 2.1rem;
   justify-content: center;
-  width: 2rem;
+  width: 2.1rem;
 }
 
 .platform > header p,
 .platform > header small {
-  color: var(--steel);
+  color: var(--ob-fg-muted);
   font-family: var(--mono);
-  font-size: 0.48rem;
+  font-size: 0.72rem;
   margin: 0;
-  text-transform: uppercase;
 }
 
 .platform > header h2 {
+  color: var(--ob-fg-primary);
   font-family: var(--display);
-  font-size: clamp(3rem, 5vw, 5rem);
-  font-weight: 620;
-  letter-spacing: -0.068em;
-  line-height: 0.86;
-  margin: 0.35rem 0 0;
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin: 0.15rem 0 0;
 }
 
-.platform > header small { align-self: end; grid-column: 3; justify-self: end; line-height: 1.5; }
+.platform > header small {
+  align-self: center;
+  grid-column: 3;
+  justify-self: end;
+  line-height: 1.45;
+}
 
 .installCommand {
-  align-items: center;
-  background: var(--panel);
-  border: 1px solid var(--line-dark);
-  color: var(--text);
+  align-items: stretch;
+  background: var(--ob-bg-well);
+  border: 1px solid var(--ob-border-default);
+  border-radius: var(--ob-radius-md);
+  color: var(--ob-fg-primary);
   display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr) auto;
-  min-height: 6.4rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  min-height: 3.75rem;
+  overflow: hidden;
   position: relative;
 }
 
 .installCommand::before {
   align-items: center;
   align-self: stretch;
-  background: var(--cyan);
-  border-right: 1px solid var(--ink);
+  background: var(--ob-bg-subtle);
+  border-right: 1px solid var(--ob-border-subtle);
+  color: var(--ob-fg-muted);
   content: "$";
   display: flex;
   font-family: var(--mono);
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
   justify-content: center;
 }
 
-.sourceNote { color: var(--steel); font-size: 0.78rem; line-height: 1.6; margin: 0; max-width: 46rem; }
-.sourceNote code { font-family: var(--mono); font-size: 0.82em; }
-.sourceNote a { color: var(--cyan); text-decoration: underline; text-underline-offset: 0.2em; }
+.installCommand pre {
+  align-items: center;
+  display: flex;
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.95rem 1.15rem;
+  white-space: pre;
+}
 
-/* Deliberately not another .platform card: a dashed rule (this site's own
-   "alternate path" marker, see LifecycleOrbit's legend-line--alternate)
-   and a compact, text-scale heading -- not a numbered index entry, not a
-   display-scale h2 -- so a contributor path reads as "also here, for
-   developers," not a third equal-weight choice for everyone landing on
-   this page. */
+.installCommand code {
+  color: var(--ob-fg-primary);
+  font-family: var(--mono);
+  font-size: 0.84rem;
+  font-weight: 450;
+  line-height: 1.55;
+}
+
+.installCommand button {
+  align-items: center;
+  align-self: stretch;
+  background: var(--ob-bg-surface);
+  border: 0;
+  border-left: 1px solid var(--ob-border-subtle);
+  color: var(--ob-fg-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  gap: 0.5rem;
+  justify-content: center;
+  min-width: 5.5rem;
+  padding: 0.65rem 1rem;
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-authority), color var(--motion-fast) var(--ease-authority);
+}
+
+.installCommand button > span {
+  display: block;
+}
+
+.installCommand button b {
+  display: none;
+}
+
+.installCommand button:hover {
+  background: var(--ob-accent-primary);
+  color: var(--ob-accent-primary-ink);
+}
+
+.installCommand button[data-copy-state="success"] {
+  background: var(--ob-status-active-bg);
+  color: var(--ob-status-active);
+}
+
+.installCommand button[data-copy-state="failure"] {
+  background: var(--ob-status-conflict-bg);
+  color: var(--ob-status-conflict);
+}
+
+.installCommand button:focus-visible {
+  outline: 2px solid var(--ob-fg-primary);
+  outline-offset: -3px;
+}
+
 .sourceBuild {
-  border-top: 1px dashed var(--line-dark);
+  border-top: 1px dashed var(--ob-border-default);
   display: grid;
-  gap: 1.1rem;
-  margin-top: clamp(3rem, 5vw, 4rem);
-  padding-top: clamp(2rem, 3.5vw, 2.75rem);
+  gap: 1rem;
+  margin-top: clamp(2.5rem, 4.5vw, 3.5rem);
+  padding-top: clamp(2rem, 3.5vw, 2.5rem);
 }
 
 .sourceBuildTag {
-  color: var(--steel);
+  color: var(--ob-fg-muted);
   font-family: var(--mono);
-  font-size: 0.48rem;
+  font-size: 0.7rem;
   letter-spacing: 0.1em;
   margin: 0;
   text-transform: uppercase;
@@ -282,207 +383,267 @@
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0.45rem 1rem;
 }
 
 .sourceBuildHead h2 {
-  color: var(--text);
+  color: var(--ob-fg-primary);
   font-family: var(--display);
-  font-size: clamp(1.3rem, 2vw, 1.6rem);
-  font-weight: 620;
+  font-size: 1.35rem;
+  font-weight: 650;
   letter-spacing: -0.02em;
   margin: 0;
 }
 
 .sourceBuildHead p {
-  color: var(--steel);
+  color: var(--ob-fg-muted);
   font-family: var(--mono);
-  font-size: 0.5rem;
+  font-size: 0.74rem;
   margin: 0;
-  text-transform: uppercase;
 }
 
-.installCommand pre { margin: 0; overflow-x: auto; padding: 1.25rem 1.4rem; white-space: pre; }
-.installCommand code { font-family: var(--mono); font-size: clamp(0.82rem, 1vw, 0.96rem); font-weight: 520; line-height: 1.65; }
-.installCommand button { align-items: center; align-self: stretch; background: var(--panel-raised); border: 0; border-left: 1px solid var(--ink); color: var(--text); cursor: pointer; display: flex; flex-direction: column-reverse; font-family: var(--mono); font-size: 0.48rem; font-weight: 700; gap: 0.55rem; justify-content: center; min-width: 5.4rem; padding: 0.7rem; text-transform: uppercase; white-space: nowrap; }
-.installCommand button > span { display: block; }
-.installCommand button b { display: block; height: 1.4rem; position: relative; width: 1.4rem; }
-.installCommand button b::before,
-.installCommand button b::after { border: 1px solid currentColor; content: ""; height: 0.72rem; position: absolute; width: 0.62rem; }
-.installCommand button b::before { left: 0.18rem; top: 0.18rem; }
-.installCommand button b::after { background: var(--text); left: 0.48rem; top: 0.48rem; }
-.installCommand button:hover,
-.installCommand button:hover { background: var(--cyan); color: var(--ink); }
-.installCommand button:hover b::after { background: var(--ink); transform: translate(0.1rem, 0.1rem); }
-.installCommand button[data-copy-state="success"] { background: var(--cyan); color: var(--ink); }
-.installCommand button[data-copy-state="success"] b::after { background: var(--cyan); }
-.installCommand button[data-copy-state="failure"] { background: var(--text); border-color: var(--text); color: var(--ink); }
-.installCommand button:focus-visible { outline: 3px solid var(--cyan); outline-offset: -4px; }
+.sourceNote {
+  color: var(--ob-fg-secondary);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 48rem;
+}
 
-.handoff > header > p,
-.handoff li > span {
+.sourceNote code {
+  background: var(--ob-bg-elevated);
+  border: 1px solid var(--ob-border-subtle);
+  border-radius: 4px;
+  color: var(--ob-fg-primary);
   font-family: var(--mono);
-  font-size: 0.5rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  margin: 0 0 0.8rem;
-  text-transform: uppercase;
+  font-size: 0.84em;
+  padding: 0.08rem 0.35rem;
+}
+
+.sourceNote a {
+  color: var(--ob-fg-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
 }
 
 .handoff {
-  background: var(--ink);
-  color: var(--ice);
+  background: var(--ob-bg-subtle);
+  border-top: 1px solid var(--ob-border-subtle);
+  border-bottom: 1px solid var(--ob-border-subtle);
   display: grid;
-  gap: clamp(2.5rem, 4vw, 5rem);
-  grid-template-columns: minmax(18rem, 0.62fr) minmax(28rem, 1.05fr) minmax(15rem, 0.45fr);
-  padding: clamp(3.5rem, 5vw, 4.5rem) var(--gutter);
+  gap: clamp(2rem, 4vw, 4rem);
+  grid-template-columns: minmax(16rem, 0.7fr) minmax(24rem, 1.15fr) minmax(14rem, 0.55fr);
+  padding: clamp(3.5rem, 6vw, 5rem) var(--gutter);
 }
 
 .handoff > header > p,
-.handoff li > span { color: var(--cyan); }
+.handoff li > span {
+  color: var(--ob-fg-muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  margin: 0 0 0.65rem;
+  text-transform: uppercase;
+}
 
 .handoff h2 {
+  color: var(--ob-fg-primary);
   font-family: var(--display);
-  font-size: clamp(2.8rem, 4.2vw, 4.6rem);
-  font-weight: 620;
-  letter-spacing: -0.066em;
-  line-height: 0.88;
+  font-size: clamp(1.85rem, 3vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.032em;
+  line-height: 1.08;
   margin: 0;
 }
 
 .handoff ol {
-  border-top: 1px solid var(--line-dark);
+  border-top: 1px solid var(--ob-border-subtle);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .handoff li {
-  border-bottom: 1px solid var(--line-dark);
-  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--ob-border-subtle);
+  padding: 1rem 0;
 }
 
 .handoff li p {
-  color: var(--steel-light);
-  font-size: 0.7rem;
-  line-height: 1.5;
+  color: var(--ob-fg-secondary);
+  font-size: 0.88rem;
+  line-height: 1.55;
   margin: 0 0 0.7rem;
 }
 
 .handoff li code {
-  background: color-mix(in srgb, var(--ice) 7%, transparent);
+  background: var(--ob-bg-well);
+  border: 1px solid var(--ob-border-subtle);
+  border-radius: var(--ob-radius-sm);
+  color: var(--ob-fg-primary);
   display: block;
   font-family: var(--mono);
-  font-size: 0.56rem;
-  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  padding: 0.6rem 0.8rem;
 }
 
-.handoff li code b { color: var(--cyan); }
+.handoff li code b {
+  color: var(--ob-status-active);
+  font-weight: 500;
+}
 
 .handoff aside {
   align-self: end;
-  border-top: 1px solid var(--cyan);
-  padding-top: 1rem;
+  background: var(--ob-bg-surface);
+  border: 1px solid var(--ob-border-subtle);
+  border-radius: var(--ob-radius-md);
+  padding: 1.25rem;
 }
 
 .handoff aside p {
-  color: var(--cyan);
+  color: var(--ob-fg-muted);
   font-family: var(--mono);
-  font-size: 0.48rem;
-  margin: 0 0 0.7rem;
+  font-size: 0.72rem;
+  margin: 0 0 0.55rem;
   text-transform: uppercase;
 }
 
-.handoff aside strong { font-size: 0.7rem; line-height: 1.55; }
+.handoff aside strong {
+  color: var(--ob-fg-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1.55;
+}
 
 .supportLinks {
-  background: var(--panel);
-  color: var(--text);
+  background: var(--ob-bg-canvas);
+  color: var(--ob-fg-primary);
   display: grid;
+  gap: 1rem;
   grid-template-columns: repeat(3, 1fr);
-  padding: 0 var(--gutter);
+  margin: 0 auto;
+  max-width: var(--max-width);
+  padding: clamp(2.5rem, 5vw, 4rem) var(--gutter);
 }
 
 .supportLinks a {
-  border-left: 1px solid var(--line-dark);
+  background: var(--ob-bg-surface);
+  border: 1px solid var(--ob-border-subtle);
+  border-radius: var(--ob-radius-md);
   color: inherit;
   display: grid;
   gap: 0.35rem;
   grid-template-columns: 1fr auto;
-  padding: 2rem;
+  padding: 1.4rem 1.5rem;
   text-decoration: none;
+  transition: border-color var(--motion-fast) var(--ease-authority), background var(--motion-fast) var(--ease-authority);
 }
 
-.supportLinks a:last-child { border-right: 1px solid var(--line-dark); }
-.supportLinks a:hover { background: var(--cyan); color: var(--ink); }
-.supportLinks span { font-size: 0.74rem; font-weight: 760; }
-.supportLinks i { color: color-mix(in srgb, currentColor 68%, transparent); font-family: var(--mono); font-size: 0.48rem; font-style: normal; grid-column: 1; text-transform: uppercase; }
-.supportLinks b { grid-column: 2; grid-row: 1 / span 2; }
+.supportLinks a:hover {
+  background: var(--ob-bg-elevated);
+  border-color: var(--ob-border-strong);
+}
 
+.supportLinks span {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
 
-:global(.motion-ready) :is(.intro, .buildPicker, .handoff, .supportLinks):not(:global(.is-revealed)) > *,
+.supportLinks i {
+  color: var(--ob-fg-secondary);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-style: normal;
+  grid-column: 1;
+}
+
+.supportLinks b {
+  color: var(--ob-fg-muted);
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+:global(.motion-ready) :is(.buildPicker, .handoff, .supportLinks):not(:global(.is-revealed)) > *,
 :global(.motion-ready) :is(.platform, .sourceBuild):not(:global(.is-revealed)) > * {
   opacity: 0;
-  transform: translateY(1.4rem);
+  transform: translateY(0.85rem);
 }
 
-:global(.motion-ready) :is(.intro, .buildPicker, .handoff, .supportLinks):global(.is-revealed) > *,
+:global(.motion-ready) :is(.buildPicker, .handoff, .supportLinks):global(.is-revealed) > *,
 :global(.motion-ready) :is(.platform, .sourceBuild):global(.is-revealed) > * {
   opacity: 1;
   transform: none;
-  transition: opacity var(--download-reveal-duration) var(--ease-authority), transform var(--download-reveal-duration) var(--ease-authority);
+  transition: opacity var(--motion-medium) var(--ease-authority), transform var(--motion-medium) var(--ease-authority);
 }
 
-:global(.motion-ready) :is(.intro, .buildPicker, .platform, .sourceBuild, .handoff, .supportLinks):global(.is-revealed) > :nth-child(2) { transition-delay: var(--download-reveal-delay-secondary); }
-:global(.motion-ready) :is(.intro, .buildPicker, .platform, .sourceBuild, .handoff, .supportLinks):global(.is-revealed) > :nth-child(3) { transition-delay: var(--download-reveal-delay-tertiary); }
-
-@media (prefers-reduced-motion: no-preference) {
-  .intro:global(.is-active) h1 em { animation: headline-signal var(--download-loop-long) ease-in-out infinite; }
-  .buildPicker:global(.is-active) .releaseStatus > span { animation: warning-ping var(--download-loop-medium) ease-in-out infinite; }
-  .platform:global(.is-active)::after { animation: platform-scan var(--download-scan-duration) var(--ease-authority) both; }
-  .platform:global(.is-active) > header > span { animation: platform-index var(--download-loop-medium) ease-in-out infinite; }
-  .platform:global(.is-active) .installCommand::before { animation: prompt-ready var(--download-loop-medium) ease-in-out infinite; }
-  .handoff:global(.is-active) li code b { animation: handoff-cursor var(--download-loop-brief) ease-in-out infinite; }
-  .handoff:global(.is-active) li:nth-child(2) code b { animation-delay: var(--download-reveal-delay-tertiary); }
-  .handoff:global(.is-active) li:nth-child(3) code b { animation-delay: var(--download-feedback-duration); }
-  .installCommand button[data-copy-state="success"] { animation: copy-confirm var(--download-feedback-duration) var(--ease-authority) both; }
-}
-
-@keyframes headline-signal { 0%, 82%, 100% { color: var(--cyan); } 88% { color: var(--steel); } 92% { color: var(--text); } }
-@keyframes warning-ping { 0%, 72%, 100% { background: transparent; color: var(--ink); } 82%, 90% { background: var(--ink); color: var(--text); } }
-@keyframes platform-scan { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes platform-index { 0%, 76%, 100% { background: var(--panel); color: var(--text); } 85%, 92% { background: var(--cyan); color: var(--ink); } }
-@keyframes prompt-ready { 0%, 72%, 100% { background: var(--cyan); } 84%, 91% { background: var(--text); } }
-@keyframes handoff-cursor { 0%, 66%, 100% { color: var(--cyan); } 78%, 88% { color: var(--text); } }
-@keyframes copy-confirm { 0% { transform: scale(0.94); } 70% { transform: scale(1.04); } 100% { transform: scale(1); } }
-
-@media (max-width: 72rem) {
+@media (max-width: 68rem) {
   .introGrid,
-  .handoff { gap: 3rem; grid-template-columns: 1fr 1fr; }
+  .handoff {
+    gap: 2.25rem;
+    grid-template-columns: 1fr;
+  }
 
-  .handoff aside { grid-column: 2; }
+  .introNote {
+    border-left: 0;
+    border-top: 1px solid var(--ob-border-subtle);
+    padding-left: 0;
+    padding-top: 1.25rem;
+  }
+
+  .handoff aside {
+    grid-column: auto;
+  }
 }
 
-@media (max-width: 48rem) {
-  .downloadDesk { background: var(--ink); padding-top: 1.5rem; }
-  .introGrid,
-  .buildPicker,
-  .handoff { grid-template-columns: 1fr; }
-  .handoff { gap: 2.25rem; padding-bottom: 3rem; padding-top: 3rem; }
-  .introGrid { gap: 2.5rem; }
-  .intro h1 { font-size: clamp(4rem, 20vw, 6rem); line-height: 0.8; }
-  .buildIndex { position: static; }
-  .buildIndex ol { display: grid; grid-template-columns: repeat(2, 1fr); }
-  .buildIndex li a { justify-content: center; }
-  .buildIndex li span { display: none; }
-  .platform { scroll-margin-top: var(--header-height); }
-  .platform > header { align-items: start; grid-template-columns: auto 1fr; }
-  .platform > header small { grid-column: 2; justify-self: start; margin-top: 1rem; }
-  .installCommand { grid-template-columns: 3rem minmax(0, 1fr); }
-  .installCommand button { border-left: 0; border-top: 1px solid var(--ink); grid-column: 1 / -1; min-height: 3.5rem; width: 100%; }
-  .handoff aside { grid-column: auto; }
-  .supportLinks { grid-template-columns: 1fr; }
-  .supportLinks a,
-  .supportLinks a:last-child { border-bottom: 1px solid var(--line-dark); border-left: 0; border-right: 0; padding-left: 0; padding-right: 0; }
-  :global(.motion-ready) :is(.intro, .buildPicker, .platform, .handoff, .supportLinks):not(:global(.is-revealed)) > * { transform: translateY(0.7rem); }
+@media (max-width: 52rem) {
+  .buildPicker {
+    grid-template-columns: 1fr;
+  }
+
+  .buildIndex {
+    position: static;
+  }
+
+  .buildIndex ol {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+  }
+
+  .buildIndex li {
+    border: 1px solid var(--ob-border-subtle);
+    border-radius: var(--ob-radius-sm);
+    padding: 0 0.75rem;
+  }
+
+  .buildIndex li span {
+    display: none;
+  }
+
+  .platform > header {
+    align-items: start;
+    grid-template-columns: auto 1fr;
+  }
+
+  .platform > header small {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 0.25rem;
+  }
+
+  .installCommand {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+  }
+
+  .installCommand button {
+    border-left: 0;
+    border-top: 1px solid var(--ob-border-subtle);
+    grid-column: 1 / -1;
+    min-height: 2.85rem;
+    width: 100%;
+  }
+
+  .supportLinks {
+    grid-template-columns: 1fr;
+  }
 }

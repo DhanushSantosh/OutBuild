@@ -1,13 +1,25 @@
-import { ControlRoomFrame } from "@/components/ControlRoomFrame";
-import { LiveControlRoom } from "@/components/LiveControlRoom";
+import { ArrowUpRight, Copy } from "lucide-react";
+import { ProductSections } from "@/components/ProductSections";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { ProductSections } from "@/components/ProductSections";
-import { HeroWave } from "@/components/HeroWave";
+import { WorkspaceShowcase } from "@/components/WorkspaceShowcase";
+import { getDownloadData } from "@/lib/downloads";
 import { documentationPage, site } from "@/lib/site";
 import { softwareApplicationJsonLd } from "@/lib/structuredData";
 
-export default function HomePage() {
+const ecosystem = [
+  "Claude Code",
+  "Codex",
+  "OpenCode",
+  "Custom Agents",
+  "MCP",
+  "macOS · Linux · Windows"
+] as const;
+
+export default async function HomePage() {
+  const { installerMethods, downloadRelease } = await getDownloadData();
+  const unixInstall = installerMethods[0];
+
   return (
     <>
       <script
@@ -19,43 +31,73 @@ export default function HomePage() {
 
       <main id="main-content" tabIndex={-1}>
         <section className="hero" id="top" data-reveal="hero">
-          <div className="hero-wave-band"><HeroWave /></div>
-          <div className="hero-grain" aria-hidden="true" />
-          <div className="hero-copy">
-            <p className="hero-kicker"><span>PROJECT AUTHORITY</span><span>FOR CONCURRENT CODING AGENTS</span></p>
-            <h1><span>Let agents work</span><span>at once.</span><strong>Keep the project in one piece.</strong></h1>
-            <p className="hero-summary">Agent Comms gives every person and agent the same live answer to three questions: who owns the work, who has been reached, and what the project can prove.</p>
-            <div className="hero-actions">
-              <a className="action action--ink" href="/download">Install Agent Comms <span>↘</span></a>
-              <a className="action action--line" href={documentationPage("/start/overview/")}>Read the operating model <span>↗</span></a>
+          <div className="hero-inner">
+            <div className="hero-copy hero-copy--centered">
+              <h1>Better software.<br />Built together.</h1>
+              <p className="hero-summary">
+                The shared workspace for your coding agents. Run Claude Code, Codex, OpenCode, and custom agents on the same codebase — without them overwriting each other&rsquo;s work.
+              </p>
+
+              <div className="hero-bar hero-bar--centered">
+                <div className="hero-actions">
+                  <a className="action action--primary" href="/download">
+                    Install OutBuild
+                  </a>
+                  <a className="action action--secondary" href={documentationPage("/start/quickstart/")}>
+                    Quickstart <ArrowUpRight size={15} aria-hidden="true" />
+                  </a>
+                </div>
+
+                {unixInstall && (
+                  <div className="install-pill" aria-label="Quick install command">
+                    <span className="install-pill__prompt" aria-hidden="true">$</span>
+                    <code id="hero-install-command">{unixInstall.command}</code>
+                    <button
+                      type="button"
+                      data-copy-command
+                      data-command-source="hero-install-command"
+                      aria-live="polite"
+                      aria-label={`Copy ${downloadRelease.tag} install command`}
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      <span data-copy-label>Copy</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="studio-stage studio-stage--hero">
+              <WorkspaceShowcase />
             </div>
           </div>
 
-          <div className="hero-control-frame-window" id="live-tui">
-            <figure className="control-frame hero-control-frame">
-              <div className="frame-chrome"><span>AGENT COMMS / CONTROL ROOM</span><span><i /> LIVE · LOCAL · VERIFIED</span></div>
-              <div className="control-live-wrap"><LiveControlRoom /></div>
-              <div className="control-mobile-poster"><ControlRoomFrame /></div>
-              <figcaption>
-                <span>
-                  <span className="control-caption-desktop">THE REAL TUI, SEEDED WITH A DEMO PROJECT</span>
-                  <span className="control-caption-mobile">RECORDED FROM THE CURRENT TUI</span>
-                </span>
-                <span>PERSONAL MODE / ISOLATED DEMO</span>
-              </figcaption>
-            </figure>
-          </div>
-        </section>
-
-        <section className="statement" aria-label="Product thesis" data-reveal="statement">
-          <div className="statement-inner">
-            <p>Chat is where agents <em>talk.</em></p>
-            <p>Agent Comms is where the project <strong>decides.</strong></p>
+          <div className="ecosystem-bar" aria-label="Works with your tools">
+            <span className="ecosystem-bar__label">Works with the agents you already use</span>
+            <ul>
+              {ecosystem.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
           </div>
         </section>
 
         <ProductSections />
+
+        <section className="closing" aria-labelledby="closing-heading" data-reveal="closing">
+          <div className="closing__inner">
+            <h2 id="closing-heading">Give your agents a real workspace.</h2>
+            <p>Open-source under Apache-2.0. Free forever. Zero telemetry. Installs in ten seconds.</p>
+            <div className="closing__actions">
+              <a className="action action--primary" href="/download">Install OutBuild</a>
+              <a className="action action--secondary" href={documentationPage("/start/quickstart/")}>
+                Read the quickstart <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
       </main>
+
       <SiteFooter />
     </>
   );

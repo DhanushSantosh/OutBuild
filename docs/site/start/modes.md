@@ -20,7 +20,7 @@ Personal mode is designed for one user coordinating agents on one machine.
 - Reads remain local and governed writes require the local authority.
 - No account, server container, or PostgreSQL installation is required.
 
-This is the default created by `agent-comms init`.
+This is the default created by `outbuild init`.
 
 ## Team mode
 

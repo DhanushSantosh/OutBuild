@@ -6,18 +6,18 @@ import { readRepositoryFile } from "@/lib/repo";
 import { site, utilityNavItems } from "@/lib/site";
 import styles from "./license.module.css";
 
-const pageTitle = "Agent Comms license";
-const pageDescription = "Agent Comms is free and open source under the Apache License 2.0 — what that permits, requires, and limits, plus the full license text.";
+const pageTitle = "OutBuild license";
+const pageDescription = "OutBuild is free and open source under the Apache License 2.0 — what that permits, requires, and limits, plus the full license text.";
 
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
-  alternates: { canonical: "/license" },
+  alternates: { canonical: "/license/" },
   openGraph: {
     type: "website",
     title: pageTitle,
     description: pageDescription,
-    url: "/license"
+    url: "/license/"
   },
   twitter: { card: "summary_large_image", title: pageTitle, description: pageDescription }
 };
@@ -65,7 +65,7 @@ export default function LicensePage() {
         <header className={styles.intro} data-reveal="license-intro">
           <p className="eyebrow">Open source, Apache License 2.0</p>
           <h1>Use it. Modify it.<br />Ship it.</h1>
-          <p>Agent Comms is free and open source software. The Apache 2.0 license below is the entire agreement — no separate terms, no dual licensing, no per-seat clauses.</p>
+          <p>OutBuild is free and open source software. The Apache 2.0 license below is the entire agreement — no separate terms, no dual licensing, no per-seat clauses.</p>
         </header>
 
         <section className={styles.summary} aria-label="License summary" data-reveal="license-summary">

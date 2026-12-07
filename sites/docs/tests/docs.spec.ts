@@ -50,7 +50,7 @@ test("the home page gives humans and agents separate starting paths", async ({ p
   await expect(page.getByRole("heading", { name: "Know who owns the work. Prove what happened next." })).toBeVisible();
   await expect(page.getByRole("link", { name: /Control a project/ })).toHaveAttribute("href", "/start/quickstart/");
   await expect(page.getByRole("link", { name: /Connect an agent/ })).toHaveAttribute("href", "/agents/integrations/");
-  await expect(page.getByRole("link", { name: "Agent Comms product website" })).toHaveAttribute("href", "https://agentcomms-cli.vercel.app");
+  await expect(page.getByRole("link", { name: "OutBuild product website" })).toHaveAttribute("href", "https://outbuild.dev");
   await expect(page.getByLabel("Invocation lifecycle")).toContainText("Transport evidence");
   await expect(page.getByLabel("Invocation lifecycle")).toContainText("Target acknowledged");
 });
@@ -69,7 +69,7 @@ test("theme choice persists and code can be copied", async ({ page, context }) =
   await page.goto("/agents/interactive/");
   await page.getByRole("button", { name: "Toggle color theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("agent-comms-docs-theme"))).toBe("dark");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("outbuild-docs-theme"))).toBe("dark");
   await page.getByRole("button", { name: "Copy code block" }).first().click();
   await expect(page.getByRole("button", { name: "Copy code block" }).first()).toHaveText("Copied");
 });
@@ -143,7 +143,7 @@ test("platform tabs and related-page context are keyboard accessible", async ({ 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("tabpanel", { name: "Windows" })).toContainText("install.ps1");
   await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("agent-comms init");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("outbuild init");
 
   await page.goto("/start/quickstart/");
   const related = page.getByRole("region", { name: "Continue with" });
@@ -152,7 +152,7 @@ test("platform tabs and related-page context are keyboard accessible", async ({ 
 
 test("syntax tokens use the high-contrast code palette in both themes", async ({ page }) => {
   await page.goto("/start/quickstart/");
-  const commandBlock = page.locator(".prose pre").filter({ hasText: "agent-comms status" });
+  const commandBlock = page.locator(".prose pre").filter({ hasText: "outbuild status" });
   const firstCommandToken = commandBlock.locator('.line span[style*="--shiki-dark"]').first();
   await expect(firstCommandToken).toHaveCSS("color", "rgb(255, 166, 87)");
   await page.getByRole("button", { name: "Toggle color theme" }).click();

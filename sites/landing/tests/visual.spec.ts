@@ -9,12 +9,12 @@ test("landing page visual baselines", async ({ page }) => {
   await expect(page).toHaveScreenshot("landing-hero.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
-  await page.goto("/#handoff");
-  await expect(page).toHaveScreenshot("landing-protocol.png", {
+  await page.goto("/#features");
+  await expect(page).toHaveScreenshot("landing-features.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
   await page.goto("/#control");
-  await expect(page).toHaveScreenshot("landing-control-room.png", {
+  await expect(page).toHaveScreenshot("landing-control.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
   await page.goto("/download");

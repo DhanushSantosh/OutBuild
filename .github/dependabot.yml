@@ -20,3 +20,13 @@ updates:
       routine-actions:
         update-types: [minor, patch]
     labels: ["type: dependencies", "area: ci"]
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      routine-npm-dependencies:
+        update-types: [minor, patch]
+    labels: ["type: dependencies", "area: sites"]

@@ -14,12 +14,12 @@ const pageDescription = "Published stable OutBuild releases, with a written reco
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
-  alternates: { canonical: "/releases" },
+  alternates: { canonical: "/releases/" },
   openGraph: {
     type: "website",
     title: pageTitle,
     description: pageDescription,
-    url: "/releases"
+    url: "/releases/"
   },
   twitter: { card: "summary_large_image", title: pageTitle, description: pageDescription }
 };
@@ -36,18 +36,20 @@ export default function ReleasesPage() {
         <header className={contentStyles.intro} data-reveal="releases-intro">
           <p className="eyebrow">Stable releases</p>
           <h1>Nothing ships without a changelog.</h1>
-          <p>Choose a stable release to read what changed. Earlier beta releases are kept in the documentation archive.</p>
+          <p>Choose a stable release to read what changed. Earlier beta releases are preserved in the documentation archive.</p>
         </header>
 
         <section className="releases" data-reveal="releases-list">
           <ReleaseHistory releases={releases} />
           <div className="releases-links">
-            <a className="action action--ink" href={documentationPage("/releases/changelog/")}>Read the full changelog <span>↗</span></a>
+            <a className="action action--primary" href={documentationPage("/releases/changelog/")}>Read the full changelog <span>↗</span></a>
           </div>
           <p><a href={documentationPage("/releases/changelog/#beta-archive")}>Browse the beta release archive ↗</a></p>
           <p className={contentStyles.externalLabel}>Compare tags</p>
           <div className={contentStyles.externalAction}>
-            <code id="compare-tags-url">https://github.com/DhanushSantosh/AgentComms/releases</code>
+            <a href="https://github.com/DhanushSantosh/AgentComms/releases" target="_blank" rel="noopener noreferrer">
+              <code id="compare-tags-url">https://github.com/DhanushSantosh/AgentComms/releases</code>
+            </a>
             <button type="button" data-copy-command data-command-source="compare-tags-url" aria-live="polite" aria-label="Copy the compare-tags link"><span data-copy-label>Copy</span></button>
           </div>
         </section>

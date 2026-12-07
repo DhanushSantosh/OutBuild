@@ -31,8 +31,6 @@ export async function getDownloadData(): Promise<{
   const repositoryRawUrl = `https://raw.githubusercontent.com/DhanushSantosh/AgentComms/main`;
   const releaseBaseUrl = `${repositoryUrl}/releases/download/${releaseTag}`;
 
-  // The maintained installer accepts a fixed artifact tag, including the
-  // original signed assets for historical releases.
   const installerMethods: readonly InstallerMethod[] = [
     {
       id: "unix",
@@ -50,8 +48,6 @@ export async function getDownloadData(): Promise<{
     }
   ];
 
-  // Before v1, every release is beta-maturity, not "Stable" -- SemVer's own
-  // 0.x.y convention means anything may still change without notice.
   const channel: DownloadRelease["channel"] = version.split(".")[0] === "0" ? "Beta" : "Stable";
 
   const downloadRelease: DownloadRelease = {
@@ -63,15 +59,12 @@ export async function getDownloadData(): Promise<{
     checksumsUrl: `${releaseBaseUrl}/checksums.txt`,
     sourceUrl: `${repositoryUrl}/tree/${releaseTag}`,
     installerStatus: "Verified release",
-    installerDetail: `Both installers authenticate the verifier pinned to ${releaseTag} before it checks the signed CLI bundle.`
+    installerDetail: `Both installers authenticate the verifier pinned to ${releaseTag} before verifying the signed bundle. Installs outbuild and ob to your user PATH.`
   };
 
   return { installerMethods, downloadRelease };
 }
 
-// Not a fourth installer -- a distinct path for contributors who want dev's
-// current tip rather than a signed release, shown alongside the installers
-// with its own commands inline rather than only a link out to CONTRIBUTING.md.
 export const buildFromSourceMethod = {
   id: "source" as const,
   name: "Build from source",

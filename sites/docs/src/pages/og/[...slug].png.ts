@@ -11,7 +11,7 @@ export async function getStaticPaths() {
     props: { title: entry.data.title, kicker: entry.data.section }
   }));
   return [
-    { params: { slug: "home" }, props: { title: "Know who owns the work. Prove what happened next.", kicker: "The coordination manual" } },
+    { params: { slug: "home" }, props: { title: "Know who owns the work. Prove what happened next.", kicker: "OutBuild operating manual" } },
     ...docPaths
   ];
 }

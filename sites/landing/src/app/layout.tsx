@@ -5,16 +5,9 @@ import { MotionHydrationBridge } from "@/components/MotionHydrationBridge";
 import { site } from "@/lib/site";
 import "./globals.css";
 
-const displayFont = localFont({
-  src: "./fonts/bricolage-grotesque-latin-variable.woff2",
-  variable: "--font-display",
-  display: "swap",
-  weight: "200 800"
-});
-
-const bodyFont = localFont({
+const sansFont = localFont({
   src: "./fonts/manrope-latin-variable.woff2",
-  variable: "--font-body",
+  variable: "--font-sans",
   display: "swap",
   weight: "200 800"
 });
@@ -28,10 +21,10 @@ const monoFont = localFont({
   display: "swap"
 });
 
-const fontVariables = [displayFont.variable, bodyFont.variable, monoFont.variable].join(" ");
+const fontVariables = [sansFont.variable, monoFont.variable].join(" ");
 
-const title = "OutBuild — Keep concurrent agents in one coherent project";
-const description = "OutBuild is the project authority for concurrent coding agents. Control ownership, deliver work directly, and verify every handoff.";
+const title = "OutBuild — Better software. Built together.";
+const description = "OutBuild is the open-source, local-first engineering workspace for teams running concurrent coding agents on the same codebase.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.marketingSiteUrl),
@@ -49,15 +42,12 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     title,
-    description: "Project authority, direct agent relay, and signed evidence for concurrent coding agents.",
+    description,
     url: "/"
   },
   twitter: { card: "summary_large_image", title, description }
 };
 
-// RFC 0021: Organization JSON-LD, site-wide -- SoftwareApplication is added
-// separately on the homepage and /download only, where it's actually true
-// (a specific installable product), not duplicated on every content page.
 const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "Organization",
@@ -67,40 +57,19 @@ const organizationJsonLd = {
   sameAs: [site.repositoryUrl]
 };
 
-export const viewport: Viewport = { themeColor: "#071216", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#09090B", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
       <head>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
         <script dangerouslySetInnerHTML={{ __html: `document.documentElement.classList.add("motion-ready");` }} />
-        {/*
-          LiveControlRoom lazy-loads Task 4's public/tui/wasm-bridge.js at
-          runtime via a native, unbundled `import()`. That file in turn
-          imports "@xterm/xterm" and "@xterm/addon-fit" as bare specifiers,
-          which only resolve in a browser via an import map -- the npm
-          packages themselves ship CommonJS/UMD, not ES modules, so this
-          points those specifiers at the real ESM bundles
-          scripts/build-tui-wasm.mjs produces in public/tui/vendor/. Must
-          stay in <head>, ahead of any module script/import() on the page.
-        */}
-        <script
-          type="importmap"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              imports: {
-                "@xterm/xterm": "/tui/vendor/xterm.js",
-                "@xterm/addon-fit": "/tui/vendor/addon-fit.js"
-              }
-            })
-          }}
-        />
       </head>
-      <body className={fontVariables}>
+      <body>
         <MotionHydrationBridge />
         {children}
         <script src="/landing.js" defer />

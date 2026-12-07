@@ -39,7 +39,7 @@ OpenCode uses `--adapter opencode`. Its session continuity is stored in a local 
 
 - `claude`, `codex`, `opencode`: proven direct CLI execution.
 - `claude-live`, `codex-live`: persistent provider processes with the broker event viewer `live attach --provider claude|codex --runtime <runtime-id>`.
-- `opencode-live`: a worker-owned native server on an assigned loopback port. Copy its reported `opencode attach` command; the AGC broker does not have an OpenCode attach provider. The server stays alive across turns while the worker runs and stops on shutdown or one-shot exit. Existing shared native servers remain untouched.
+- `opencode-live`: a worker-owned native server on an assigned loopback port. Copy its reported `opencode attach` command; the OutBuild broker does not have an OpenCode attach provider. The server stays alive across turns while the worker runs and stops on shutdown or one-shot exit. Existing shared native servers remain untouched.
 
 OpenCode live workers reset only their own instance before a turn, preserve native
 deny rules, and verify restrictive policy before prompting. Read requests use the

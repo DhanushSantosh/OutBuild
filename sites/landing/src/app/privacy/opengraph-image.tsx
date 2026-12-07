@@ -5,5 +5,5 @@ export const contentType = ogContentType;
 export const dynamic = "force-static";
 
 export default function Image() {
-  return renderOgImage("Privacy", "No telemetry, ever");
+  return renderOgImage("OutBuild privacy", "No cookies · no trackers · no telemetry");
 }

@@ -1,146 +1,198 @@
 .page {
-  background: var(--ink);
-  color: var(--text);
+  background: var(--ob-bg-canvas);
+  color: var(--ob-fg-primary);
   min-width: 0;
 }
 
 .intro {
-  border-bottom: 1px solid var(--line-light);
-  padding: 2.5rem var(--gutter) clamp(3rem, 6vw, 6rem);
+  border-bottom: 1px solid var(--ob-border-subtle);
+  margin: 0 auto;
+  max-width: var(--max-width);
+  padding: clamp(2.5rem, 5vw, 4rem) var(--gutter) clamp(2.5rem, 5vw, 3.75rem);
 }
 
 .intro h1 {
+  color: var(--ob-fg-primary);
   font-family: var(--display);
-  font-size: clamp(3.2rem, 6vw, 5.6rem);
-  font-weight: 630;
-  letter-spacing: -0.07em;
-  line-height: 0.86;
-  margin: 1rem 0 1.6rem;
+  font-size: clamp(2.4rem, 5vw, 3.85rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  margin: 0.85rem 0 1.25rem;
+  max-width: 44rem;
 }
 
 .intro > p:last-child {
-  color: var(--steel-light);
-  font-size: clamp(0.92rem, 1.2vw, 1.05rem);
+  color: var(--ob-fg-secondary);
+  font-size: clamp(0.95rem, 1.2vw, 1.08rem);
   line-height: 1.65;
   margin: 0;
   max-width: 42rem;
 }
 
 .section {
-  border-bottom: 1px solid var(--line-light);
-  padding: clamp(2.5rem, 5vw, 4rem) var(--gutter);
+  border-bottom: 1px solid var(--ob-border-subtle);
+  margin: 0 auto;
+  max-width: var(--max-width);
+  padding: clamp(2.25rem, 4.5vw, 3.5rem) var(--gutter);
 }
 
-.section:last-of-type { border-bottom: 0; }
+.section:last-of-type {
+  border-bottom: 0;
+}
 
 .section h2 {
+  color: var(--ob-fg-primary);
   font-family: var(--display);
-  font-size: clamp(1.6rem, 2.6vw, 2.2rem);
-  font-weight: 620;
-  letter-spacing: -0.03em;
-  margin: 0 0 1.2rem;
-  max-width: 40rem;
-}
-
-.section p {
-  color: var(--steel-light);
-  font-size: 0.92rem;
-  line-height: 1.7;
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  line-height: 1.18;
   margin: 0 0 1rem;
   max-width: 42rem;
 }
 
-.section p:last-child { margin-bottom: 0; }
+.section p {
+  color: var(--ob-fg-secondary);
+  font-size: 0.94rem;
+  line-height: 1.7;
+  margin: 0 0 1rem;
+  max-width: 44rem;
+}
+
+.section p:last-child {
+  margin-bottom: 0;
+}
 
 .intro p a,
 .section p a {
-  border-bottom: 1px solid currentColor;
+  border-bottom: 1px solid var(--ob-border-strong);
+  color: var(--ob-fg-primary);
   text-decoration: none;
+  transition: border-color var(--motion-fast) var(--ease-authority);
 }
 
 .intro p a:hover,
-.section p a:hover { border-color: var(--cyan); color: var(--cyan); }
+.section p a:hover {
+  border-color: var(--ob-fg-primary);
+}
 
 .propertyList {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: 0.55rem;
   list-style: none;
-  margin: 1.5rem 0 0;
+  margin: 1.35rem 0 0;
   padding: 0;
 }
 
 .propertyList li {
-  background: var(--cyan);
-  color: var(--ink);
+  background: var(--ob-bg-surface);
+  border: 1px solid var(--ob-border-default);
+  border-radius: var(--ob-radius-pill);
+  color: var(--ob-fg-primary);
   font-family: var(--mono);
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 0.5rem 0.8rem;
-  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0.35rem 0.75rem;
 }
 
 .externalLabel {
-  color: var(--steel-light);
+  color: var(--ob-fg-muted);
   font-family: var(--mono);
-  font-size: 0.48rem;
+  font-size: 0.72rem;
   letter-spacing: 0.08em;
-  margin: 1.5rem 0 0.6rem;
+  margin: 1.5rem 0 0.55rem;
   text-transform: uppercase;
 }
 
 .externalAction {
   align-items: stretch;
-  background: var(--panel);
-  border: 1px solid var(--line-dark);
+  background: var(--ob-bg-well);
+  border: 1px solid var(--ob-border-default);
+  border-radius: var(--ob-radius-md);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 3.4rem;
+  max-width: 48rem;
+  min-height: 3.2rem;
+  overflow: hidden;
+}
+
+.externalAction a {
+  align-items: center;
+  color: var(--ob-fg-primary);
+  display: flex;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.externalAction a:hover code {
+  color: var(--ob-fg-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.externalAction a:focus-visible {
+  outline: 2px solid var(--ob-fg-primary);
+  outline-offset: -3px;
 }
 
 .externalAction code {
   align-self: center;
-  color: var(--text);
+  color: var(--ob-fg-secondary);
   font-family: var(--mono);
-  font-size: clamp(0.66rem, 1vw, 0.8rem);
+  font-size: 0.8rem;
   min-width: 0;
   overflow-wrap: anywhere;
-  padding: 0.9rem 1.1rem;
+  padding: 0.8rem 1rem;
   white-space: normal;
 }
 
 .externalAction button {
   align-items: center;
-  background: var(--panel-raised);
+  background: var(--ob-bg-surface);
   border: 0;
-  border-left: 1px solid var(--line-dark);
-  color: var(--text);
+  border-left: 1px solid var(--ob-border-subtle);
+  color: var(--ob-fg-secondary);
   cursor: pointer;
   display: flex;
   font-family: var(--mono);
-  font-size: 0.5rem;
-  font-weight: 700;
+  font-size: 0.72rem;
+  font-weight: 500;
   gap: 0.4rem;
-  letter-spacing: 0.04em;
-  padding: 0.7rem 1rem;
-  text-transform: uppercase;
+  padding: 0.65rem 1rem;
   white-space: nowrap;
-  min-width: 2.75rem;
+  min-width: 4.5rem;
   min-height: 2.75rem;
+  transition: background var(--motion-fast) var(--ease-authority), color var(--motion-fast) var(--ease-authority);
 }
 
-.externalAction button:hover { background: var(--cyan); color: var(--ink); }
-.externalAction button[data-copy-state="success"] { background: var(--cyan); color: var(--ink); }
-.externalAction button[data-copy-state="failure"] { background: var(--text); color: var(--ink); }
-.externalAction button:focus-visible { outline: 3px solid var(--cyan); outline-offset: -4px; }
+.externalAction button:hover {
+  background: var(--ob-accent-primary);
+  color: var(--ob-accent-primary-ink);
+}
 
-:global(.motion-ready) :is(.intro, .section):not(:global(.is-revealed)) > * {
+.externalAction button[data-copy-state="success"] {
+  background: var(--ob-status-active-bg);
+  color: var(--ob-status-active);
+}
+
+.externalAction button[data-copy-state="failure"] {
+  background: var(--ob-status-conflict-bg);
+  color: var(--ob-status-conflict);
+}
+
+.externalAction button:focus-visible {
+  outline: 2px solid var(--ob-fg-primary);
+  outline-offset: -3px;
+}
+
+:global(.motion-ready) .section:not(:global(.is-revealed)) > * {
   opacity: 0;
-  transform: translateY(1.2rem);
+  transform: translateY(0.85rem);
 }
 
-:global(.motion-ready) :is(.intro, .section):global(.is-revealed) > * {
+:global(.motion-ready) .section:global(.is-revealed) > * {
   opacity: 1;
   transform: none;
   transition: opacity var(--motion-medium) var(--ease-authority), transform var(--motion-medium) var(--ease-authority);

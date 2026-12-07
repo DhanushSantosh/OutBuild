@@ -6,17 +6,17 @@ import { site, utilityNavItems } from "@/lib/site";
 import styles from "@/styles/content-page.module.css";
 
 const pageTitle = "OutBuild security policy";
-const pageDescription = "How to report a vulnerability in OutBuild privately, the trust model that already protects project integrity, and the supported-version policy.";
+const pageDescription = "How to report a vulnerability in OutBuild privately, the trust model that already protects workspace integrity, and the supported-version policy.";
 
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
-  alternates: { canonical: "/security" },
+  alternates: { canonical: "/security/" },
   openGraph: {
     type: "website",
     title: pageTitle,
     description: pageDescription,
-    url: "/security"
+    url: "/security/"
   },
   twitter: { card: "summary_large_image", title: pageTitle, description: pageDescription }
 };
@@ -41,26 +41,28 @@ export default function SecurityPage() {
           <p>Maintainers aim to acknowledge credible reports within three business days. Validation and fix development happen privately, disclosure is coordinated with the reporter, and fixes ship before any detailed publication. CVEs and contributor credit are given when appropriate.</p>
           <p className={styles.externalLabel}>Private advisory</p>
           <div className={styles.externalAction}>
-            <code id="advisory-url">https://github.com/DhanushSantosh/AgentComms/security/advisories/new</code>
+            <a href="https://github.com/DhanushSantosh/AgentComms/security/advisories/new" target="_blank" rel="noopener noreferrer">
+              <code id="advisory-url">https://github.com/DhanushSantosh/AgentComms/security/advisories/new</code>
+            </a>
             <button type="button" data-copy-command data-command-source="advisory-url" aria-live="polite" aria-label="Copy the private advisory link"><span data-copy-label>Copy</span></button>
           </div>
         </section>
 
         <section className={styles.section} data-reveal="security-model">
           <h2>What the trust model already protects</h2>
-          <p>The cooperative trust model protects integrity with actor-bound signatures, an immutable hash chain, scoped authorization, and atomic Git transactions. Hostile processes running as the same operating-system account are outside the isolation boundary. OutBuild contains no telemetry and never stores private actor keys in project history.</p>
+          <p>The cooperative trust model protects integrity with explicit actor-bound signatures, an immutable hash chain, scoped authorization, and atomic authority transactions (local SQLite in Personal mode or self-hosted PostgreSQL in Team mode). Hostile processes running as the same operating-system account are outside the isolation boundary. OutBuild contains no telemetry and never stores private actor keys in project history.</p>
           <ul className={styles.propertyList}>
             <li>Actor-bound signatures</li>
             <li>Immutable hash chain</li>
             <li>Scoped authorization</li>
-            <li>Atomic Git transactions</li>
+            <li>Atomic authority transactions</li>
             <li>No telemetry</li>
           </ul>
         </section>
 
         <section className={styles.section} data-reveal="security-versions">
           <h2>Supported versions</h2>
-          <p>Before v1, the newest preview line receives best-effort fixes. After v1, the current stable minor is supported, and the previous stable minor receives critical security fixes for six months after replacement.</p>
+          <p>The current stable minor line is supported, and the previous stable minor receives critical security fixes for six months after replacement.</p>
         </section>
       </main>
 

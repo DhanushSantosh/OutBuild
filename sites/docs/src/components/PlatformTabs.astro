@@ -88,10 +88,6 @@ if (tabs.length === 0) throw new Error(`PlatformTabs ${id} requires at least one
       const codeElement = selectedPanel?.querySelector("code");
       const code = codeElement?.textContent;
       if (!code || !codeElement) return;
-      // UX-16: a denied/unavailable clipboard used to leave this await
-      // rejecting with no catch -- the button silently never changed at
-      // all, giving no feedback that anything went wrong or what to do
-      // about it.
       const outcome = await copyToClipboard(code);
       if (outcome === "failed") {
         copyButton.textContent = "Copy failed -- code selected, use Ctrl/Cmd+C";
@@ -106,82 +102,104 @@ if (tabs.length === 0) throw new Error(`PlatformTabs ${id} requires at least one
 
 <style>
   .platform-tabs {
-    background: var(--chrome);
-    border: 1px solid var(--chrome-line);
-    border-radius: 0;
-    box-shadow: 0.5rem 0.5rem 0 color-mix(in srgb, var(--receipt) 34%, transparent);
+    background: #060608;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: var(--radius-md);
     overflow: hidden;
   }
 
   .platform-tabs__bar {
     align-items: center;
-    border-bottom: 1px solid var(--chrome-line);
+    background: #111114;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     justify-content: space-between;
+    padding: 0 0.4rem;
   }
 
   .platform-tabs__list {
     display: flex;
+    gap: 0.25rem;
   }
 
   [role="tab"],
   .platform-tabs__copy {
     background: transparent;
     border: 0;
-    color: var(--chrome-muted);
+    border-radius: var(--radius-xs);
+    color: #a1a1aa;
     cursor: pointer;
     font-family: var(--font-mono);
-    font-size: 0.62rem;
-    min-height: 2.4rem;
-    padding: 0 0.85rem;
-    text-transform: uppercase;
+    font-size: 0.72rem;
+    min-height: 2.35rem;
+    padding: 0 0.75rem;
+    transition: color 140ms ease, background 140ms ease;
+  }
+
+  [role="tab"]:hover,
+  .platform-tabs__copy:hover {
+    color: #f4f4f5;
   }
 
   [role="tab"][aria-selected="true"] {
-    /* --signal, not --brand -- see Sidebar.astro's identical fix: --brand
-       flips per theme and a fixed white text color fails contrast against
-       whichever value is brighter (confirmed by a real Lighthouse
-       failure). --signal is the same cyan in both --root blocks. */
-    background: var(--signal);
-    box-shadow: 0 -2px var(--receipt) inset;
-    color: #000000;
+    background: #17171b;
+    color: #f4f4f5;
+    font-weight: 600;
   }
 
   .platform-tabs__copy {
-    margin-right: 0.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    margin: 0.35rem 0.2rem;
+    min-height: 1.85rem;
+    padding: 0 0.65rem;
+  }
+
+  .platform-tabs__copy:hover {
+    background: #f4f4f5;
+    border-color: #f4f4f5;
+    color: #09090b;
   }
 
   [role="tabpanel"] {
-    padding: 0.85rem 1rem 1rem;
+    padding: 1rem 1.15rem 1.1rem;
     position: relative;
   }
 
   .platform-tabs__language {
-    color: var(--chrome-muted);
+    color: #7e7e88;
     font-family: var(--font-mono);
-    font-size: 0.58rem;
+    font-size: 0.68rem;
     position: absolute;
-    right: 0.85rem;
+    right: 1rem;
     text-transform: uppercase;
-    top: 0.7rem;
+    top: 0.85rem;
   }
 
   pre {
-    color: var(--chrome-ink);
+    color: #f4f4f5;
     font-family: var(--font-mono);
-    font-size: clamp(0.68rem, 1.5vw, 0.8rem);
-    line-height: 1.8;
+    font-size: 0.82rem;
+    line-height: 1.75;
     margin: 0;
     overflow-wrap: anywhere;
     overflow-x: auto;
+    padding-right: 4.5rem;
     white-space: pre-wrap;
   }
 
   @media (max-width: 30rem) {
     [role="tab"],
     .platform-tabs__copy {
-      font-size: 0.56rem;
-      padding: 0 0.55rem;
+      font-size: 0.66rem;
+      padding: 0 0.5rem;
+    }
+
+    pre {
+      padding-right: 0;
+    }
+
+    .platform-tabs__language {
+      display: none;
     }
   }
 </style>

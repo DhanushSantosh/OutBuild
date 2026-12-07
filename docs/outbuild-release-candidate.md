@@ -33,10 +33,23 @@ out-of-band notifications, and MCP document section tools are future work.
 | Phase 6 | Live provider acceptance, published artifact verification, support owner, and explicit cutover approval. |
 
 Pick the release tag with the maintainers. The command names and CLI JSON
-identifier are user-facing contract changes, so resolve the version under
-[the release policy](releasing.md) before editing versioned changelogs or
-publishing release notes. Use the timing and provider evidence already
+identifier break public contracts under [the release policy](releasing.md).
+Use a major release for this cutover. The local engineering preview label is
+for testing. Keep the final release number, date and nickname for the
+maintainer-approved promotion. The [unreleased docs changelog](site/releases/changelog.md)
+keeps the candidate changes visible alongside the published archive. Use the timing and provider evidence already
 recorded in the governed project before making comparative claims.
+
+## Package for promotion
+
+- Candidate code is `9c62ddf`. Include this Phase 5 docs branch and the
+  Phase 4 site commit `dbfb99a` in the promotion candidate.
+- Use the draft highlights above and the unreleased docs entry when composing
+  the numbered repository and site changelog sections. Fill in the tag and
+  release title only after they are approved.
+- Verify that the installer, verifier, checksum and provenance links resolve
+  to the chosen signed assets. Rebuild the site against that tag so the
+  download page displays the same version as the release notes.
 
 ## Support the first rollout
 

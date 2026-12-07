@@ -1,304 +1,168 @@
-import Image from "next/image";
-import { ArrowUpRight } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { ArrowUpRight, Check, Inbox, Monitor } from "lucide-react";
+import { InteractiveApprovalCard, InteractiveLaneCard } from "@/components/InteractivePillars";
 import { documentationPage } from "@/lib/site";
 
-// The lower landing page: six numbered sections, one topic each, every one
-// built from the same anatomy -- a label, a heading, a short body, one link,
-// and exactly one visual. The visuals are drawn from three reused
-// primitives (an illustration, a step list, fact rows), so no section
-// introduces a layout of its own.
-//
-// This replaces a seven-block page that mixed five different layouts and
-// two labelling schemes, and told governance and the handoff story three
-// times each. Every topic it covered is still here; the true duplicates
-// were merged (handoff + lifecycle, human control + "inspect the
-// evidence"), at the owner's direction.
-//
-// Product claims are deliberately narrow and checked against the code:
-// overlapping claims are refused rather than reassigned, messages need no
-// runtime, delivery is not acknowledgement, completion is a reported
-// result, and team mode is a deployment rather than a migration.
-
-type Step = { title: string; text: string };
-type Fact = { label: string; text: string };
-
-const handoffSteps: Step[] = [
-  { title: "Requested", text: "The bounded request and its expected result are recorded." },
-  { title: "Delivery attempted", text: "With a runtime online, transport evidence shows the attempt, not acceptance." },
-  { title: "Claimed", text: "The target explicitly claims the work. Delivery alone never counts as a claim." },
-  { title: "Completed", text: "The result is reported for review. It is a claim to inspect, not proof the code is correct." }
-];
-
-const writePath: Step[] = [
-  { title: "Actor signs intent", text: "The person or agent signs exactly what it is asking to do." },
-  { title: "Authority checks", text: "Identity, permissions and transition rules are checked before anything commits." },
-  { title: "Event commits", text: "The accepted event joins an append-only, hash-linked chain." },
-  { title: "Receipt issued", text: "The authority signs a receipt, so the history can be verified independently." }
-];
-
-const controlFacts: Fact[] = [
-  { label: "Attention", text: "Approvals, blocked work, delivery ambiguity and runtime health, together." },
-  { label: "Authority", text: "Roles, scopes, suspensions, revocations and elevated actions stay governed." },
-  { label: "History", text: "Signatures, receipts and the event chain can be checked without trusting the screen." }
-];
-
-const deploymentRows = [
-  { label: "Best for", personal: "One person coordinating local agents", team: "Trusted teams working across machines" },
-  { label: "Authority", personal: "Project-local authoritative writes", team: "Shared service with signed receipts" },
-  { label: "Setup", personal: "Local CLI and managed daemon", team: "Service, PostgreSQL, authentication and backups" },
-  { label: "Reads", personal: "Local cached project state", team: "Local caches with resumable project streams" }
-];
-
-const deploymentModes = [
-  {
-    key: "personal",
-    name: "Personal",
-    where: "On your machine",
-    title: ["Your project.", "Your local agents."],
-    text: "A project-local authority and a per-user daemon. No account or separate database service."
-  },
-  {
-    key: "team",
-    name: "Team",
-    where: "Self-hosted",
-    title: ["Your team.", "One shared authority."],
-    text: "An operator-run service and PostgreSQL govern one shared record for trusted people and agents across hosts."
-  }
+const handoffSteps = [
+  { step: "01", title: "Hand off a task", detail: "Assign a bug fix or code review to another agent — even if it is offline right now." },
+  { step: "02", title: "Clear pickup", detail: "See the exact moment the target agent accepts responsibility and starts running." },
+  { step: "03", title: "Pinned until done", detail: "Open review requests stay visible in the shared inbox until explicitly completed." }
 ] as const;
 
-type SectionProps = {
-  index: number;
-  id: string;
-  label: string;
-  heading: string[];
-  body: string;
-  link: { text: string; path: string };
-  layout: "visual-right" | "visual-left" | "wide";
-  extra?: ReactNode;
-  children: ReactNode;
-};
+const personalFeatures = [
+  "Starts in one command (outbuild init)",
+  "Zero accounts, zero cloud lock-in, works offline",
+  "Runs cleanly inside your local repository"
+] as const;
 
-function Section({ index, id, label, heading, body, link, layout, extra, children }: SectionProps) {
-  const number = String(index).padStart(2, "0");
-  return (
-    <section
-      className={`ps ps--${layout}`}
-      id={id}
-      aria-labelledby={`${id}-heading`}
-      data-product-section={id}
-    >
-      <div className="ps-copy" data-reveal={`${id}-copy`}>
-        <p className="ps-label"><span className="ps-num">{number}</span> <span>{label}</span></p>
-        {/* A real space between the lines, not just a visual break: without
-            it the text content -- what a screen reader announces and what a
-            copy-paste yields -- ran the lines together ("handoffleaves"). */}
-        <h2 id={`${id}-heading`}>
-          {heading.map((line, i) => <span key={line}>{i > 0 ? " " : ""}{line}</span>)}
-        </h2>
-        <p className="ps-body">{body}</p>
-        {extra}
-        <a className="ps-link" href={documentationPage(link.path)}>
-          {link.text} <ArrowUpRight size={16} aria-hidden="true" />
-        </a>
-      </div>
-      <div className="ps-visual" data-reveal={`${id}-visual`}>{children}</div>
-    </section>
-  );
-}
-
-// How much of each illustration file is empty above and below the drawing,
-// measured from the images' own pixels (1448x1086 each) and backed off by a
-// point so faint anti-aliased edges are never clipped. The frames are
-// cropped to the drawing: on phones, where an illustration stacks under its
-// text, those bands were visible gaps of very different heights -- about a
-// third of the image above and below "coordination", a seventh for the
-// others -- so the spacing changed from section to section.
-const illustrationCrop: Record<string, { top: number; bottom: number }> = {
-  ownership: { top: 0.12, bottom: 0.135 },
-  coordination: { top: 0.3, bottom: 0.3 },
-  governance: { top: 0.15, bottom: 0.11 }
-};
-
-function Illustration({ name }: { name: string }) {
-  const crop = illustrationCrop[name] ?? { top: 0, bottom: 0 };
-  return (
-    <div
-      className="ps-art"
-      aria-hidden="true"
-      style={{ "--crop-top": crop.top, "--crop-bottom": crop.bottom } as CSSProperties}
-    >
-      <Image
-        src={`/illustrations/${name}.webp`}
-        alt=""
-        width={1448}
-        height={1086}
-        sizes="(max-width: 48rem) min(100vw, 384px), 576px"
-        loading="lazy"
-      />
-    </div>
-  );
-}
-
-function Steps({ steps, label }: { steps: Step[]; label: string }) {
-  return (
-    <ol className="ps-steps" aria-label={label}>
-      {steps.map((step, i) => (
-        <li key={step.title}>
-          <span className="ps-step-num" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-          <div>
-            <strong>{step.title}</strong>
-            <p>{step.text}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function Facts({ facts }: { facts: Fact[] }) {
-  return (
-    <dl className="ps-facts">
-      {facts.map((fact) => (
-        <div key={fact.label}>
-          <dt>{fact.label}</dt>
-          <dd>{fact.text}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function DeploymentComparison() {
-  // Two renderings of the same data. Wide screens get a real table:
-  // attributes down the side, modes across the top, values aligned between
-  // them. Phones get one block per mode with its own details, because a
-  // two-column comparison cannot fit and reflowing the table row by row made
-  // readers match "Personal"/"Team" labels back to intros far above. CSS
-  // shows exactly one of the two (display:none removes the other from the
-  // accessibility tree too, so nothing is announced twice).
-  return (
-    <>
-      <table className="ps-compare">
-        <caption className="sr-only">Personal and team modes compared</caption>
-        <thead>
-          <tr>
-            <th scope="col"><span className="sr-only">Attribute</span></th>
-            {deploymentModes.map((mode) => (
-              <th scope="col" key={mode.key}>
-                <span className="ps-mode-name">{mode.name} <i>{mode.where}</i></span>
-                <span className="ps-mode-title">{mode.title[0]} <br />{mode.title[1]}</span>
-                <span className="ps-mode-text">{mode.text}</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {deploymentRows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}</th>
-              <td>{row.personal}</td>
-              <td>{row.team}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="ps-modes">
-        {deploymentModes.map((mode) => (
-          <article className="ps-mode" key={mode.key} aria-labelledby={`mode-${mode.key}`}>
-            <p className="ps-mode-name">{mode.name} <i>{mode.where}</i></p>
-            <h3 className="ps-mode-title" id={`mode-${mode.key}`}>{mode.title[0]} <br />{mode.title[1]}</h3>
-            <p className="ps-mode-text">{mode.text}</p>
-            <dl className="ps-facts">
-              {deploymentRows.map((row) => (
-                <div key={row.label}>
-                  <dt>{row.label}</dt>
-                  <dd>{row[mode.key]}</dd>
-                </div>
-              ))}
-            </dl>
-          </article>
-        ))}
-      </div>
-    </>
-  );
-}
+const teamFeatures = [
+  "Self-hosted on your own PostgreSQL database",
+  "Shared ownership and review inbox across machines",
+  "Full verified history for every human and agent"
+] as const;
 
 export function ProductSections() {
   return (
-    <div className="product-sections">
-      <Section
-        index={1}
-        id="ownership"
-        label="Ownership"
-        heading={["Own the work."]}
-        body="See who owns each task and which scopes are claimed. An overlapping claim is refused unless a shared-write approval allows it."
-        link={{ text: "Explore task ownership", path: "/guide/work/" }}
-        layout="visual-right"
-      >
-        <Illustration name="ownership" />
-      </Section>
+    <div className="product-body">
+      {/* Centered Editorial Problem → Promise Pause */}
+      <section className="statement" aria-labelledby="statement-heading" data-reveal="statement">
+        <h2 id="statement-heading">
+          One agent is fast.<br />
+          <span>Five on one repo is chaos.</span>
+        </h2>
+        <p>
+          Coding agents overwrite each other&rsquo;s files, lose follow-ups in terminal scrollback, and make changes nobody signed off on. OutBuild gives them one shared workspace so you ship faster without babysitting every tab.
+        </p>
+      </section>
 
-      <Section
-        index={2}
-        id="coordination"
-        label="Coordination"
-        heading={["Reach the team."]}
-        body="Messages and requests are durable records, so an agent can be reached while its runtime is offline. Automatic delivery and claims wait for an online runtime."
-        link={{ text: "Understand communication", path: "/guide/communication/" }}
-        layout="visual-left"
-      >
-        <Illustration name="coordination" />
-      </Section>
+      {/* Pillar 1: Balanced 12-col Split — Copy Left · Brushed Aluminum Stage Right */}
+      <section className="showcase-band" id="features" aria-labelledby="features-heading" data-product-section="features">
+        <div className="split split--wide" data-reveal="features-split">
+          <div className="split__copy">
+            <p className="kicker">File ownership</p>
+            <h2 id="features-heading">No more overwritten files.</h2>
+            <p>
+              Before an agent writes a line of code, it claims the folder it&rsquo;s working in. Multiple agents build in parallel on the same codebase while OutBuild stops overlapping edits before conflicts happen.
+            </p>
+            <a className="text-link" href={documentationPage("/guide/work/")}>
+              See how ownership works <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+          </div>
 
-      <Section
-        index={3}
-        id="handoff"
-        label="Handoff"
-        heading={["Every handoff", "leaves a trail."]}
-        body="A request names the work and its expected result. Each step after it is recorded separately, so anyone can see where a handoff actually stands. Delivery is not acknowledgement."
-        link={{ text: "Follow the invocation lifecycle", path: "/agents/invocations/" }}
-        layout="visual-right"
-      >
-        <Steps steps={handoffSteps} label="Handoff steps" />
-      </Section>
+          <div className="studio-stage studio-stage--ridge studio-stage--compact">
+            <InteractiveLaneCard />
+          </div>
+        </div>
+      </section>
 
-      <Section
-        index={4}
-        id="control"
-        label="Governance"
-        heading={["Human control", "when it matters."]}
-        body="Approvals reach a person with the action, the requester and the reason in view, and the decision is signed into project history."
-        link={{ text: "Read the governance model", path: "/guide/governance/" }}
-        layout="visual-left"
-        extra={<Facts facts={controlFacts} />}
-      >
-        <Illustration name="governance" />
-      </Section>
+      {/* Pillar 2: Reversed Split — Shared Inbox Left · Copy Right */}
+      <section className="showcase-band" id="handoffs" aria-labelledby="handoffs-heading" data-product-section="handoffs">
+        <div className="split split--reverse" data-reveal="handoffs-split">
+          <div className="split__panel">
+            <div className="stage-card" aria-label="Agent handoff flow">
+              <div className="stage-card__head">
+                <span className="card-tag"><Inbox size={13} aria-hidden="true" /> Shared inbox</span>
+                <span className="ui-pill ui-pill--attention">2 open requests</span>
+              </div>
+              <ol className="stage-list">
+                {handoffSteps.map((item) => (
+                  <li key={item.step}>
+                    <span className="stage-num">{item.step}</span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.detail}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
 
-      <Section
-        index={5}
-        id="trust"
-        label="Trust"
-        heading={["Trust is not a badge.", "It is the shape", "of every write."]}
-        body="Every write takes the same path, so the history can be checked without trusting the screen that shows it."
-        link={{ text: "Understand integrity and its limits", path: "/security/integrity/" }}
-        layout="visual-right"
-      >
-        <Steps steps={writePath} label="The path of every write" />
-      </Section>
+          <div className="split__copy">
+            <p className="kicker">Clean handoffs</p>
+            <h2 id="handoffs-heading">Nothing gets lost in chat.</h2>
+            <p>
+              Ask Claude to build a feature and Codex to review it. Every handoff and follow-up lives in one shared inbox — tracked cleanly from request to sign-off instead of disappearing in terminal history.
+            </p>
+            <a className="text-link" href={documentationPage("/agents/invocations/")}>
+              Explore agent handoffs <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </section>
 
-      <Section
-        index={6}
-        id="deployment"
-        label="Deployment"
-        heading={["One model.", "Two ways to run."]}
-        body="The same CLI, TUI and MCP interfaces either way. Run locally for your own agents, or self-host a shared authority for a trusted team. Team mode is a deliberate deployment, not an automatic migration of a personal project."
-        link={{ text: "Compare setup requirements", path: "/start/modes/" }}
-        layout="wide"
-      >
-        <DeploymentComparison />
-      </Section>
+      {/* Pillar 3: Centered Widescreen Cinematic Stage */}
+      <section className="showcase-band showcase-band--centered" id="control" aria-labelledby="control-heading" data-product-section="control">
+        <div className="showcase-band__copy showcase-band__copy--centered" data-reveal="control-copy">
+          <p className="kicker">Human control</p>
+          <h2 id="control-heading">You approve what matters.</h2>
+          <p>
+            Let agents move fast on day-to-day code while OutBuild guards the decisions that count. Permission changes, deletions, and sensitive updates pause for your direct sign-off — and every action leaves a clear, verified record.
+          </p>
+          <a className="text-link" href={documentationPage("/security/integrity/")}>
+            Learn how approvals work <ArrowUpRight size={15} aria-hidden="true" />
+          </a>
+        </div>
+
+        <div className="studio-stage studio-stage--mist" data-reveal="control-visual">
+          <InteractiveApprovalCard />
+        </div>
+      </section>
+
+      {/* Act 4: Balanced Split Header + Equal Local & Team Cards */}
+      <section className="showcase-band showcase-band--modes" id="start" aria-labelledby="start-heading" data-product-section="start">
+        <div className="modes-header" data-reveal="start-head">
+          <div>
+            <p className="kicker">Local-first</p>
+            <h2 id="start-heading">Start on your laptop. Scale to your team.</h2>
+          </div>
+          <p>
+            No sign-ups, no cloud lock-in. Run OutBuild locally for free in seconds, or host it on your own PostgreSQL when your whole team builds together.
+          </p>
+        </div>
+
+        <div className="modes-grid" data-reveal="start-grid">
+          <article className="mode-card">
+            <div className="mode-card__head">
+              <span className="mode-card__eyebrow">Personal</span>
+              <span className="mode-card__tag">Free · Local</span>
+            </div>
+            <h3>Your laptop. Your agents.</h3>
+            <p>Everything you need to run multiple coding agents safely on one machine.</p>
+            <ul className="check-list">
+              {personalFeatures.map((item) => (
+                <li key={item}><Check size={15} aria-hidden="true" /><span>{item}</span></li>
+              ))}
+            </ul>
+          </article>
+
+          <article className="mode-card">
+            <div className="mode-card__head">
+              <span className="mode-card__eyebrow">Team</span>
+              <span className="mode-card__tag">Self-hosted</span>
+            </div>
+            <h3>Your team. One workspace.</h3>
+            <p>Coordinate teammates and agents across machines on your own infrastructure.</p>
+            <ul className="check-list">
+              {teamFeatures.map((item) => (
+                <li key={item}><Check size={15} aria-hidden="true" /><span>{item}</span></li>
+              ))}
+            </ul>
+          </article>
+        </div>
+
+        <aside className="desktop-band" aria-label="Planned desktop app" data-reveal="desktop-band">
+          <div className="desktop-band__left">
+            <span className="card-tag"><Monitor size={13} aria-hidden="true" /> Coming next · Planned</span>
+            <h3>OutBuild Desktop for macOS, Linux, and Windows</h3>
+            <p>
+              A native desktop app is in discovery — bringing the same local workspace, active lanes, and one-click approvals to a dedicated window.
+            </p>
+          </div>
+          <a className="text-link" href={documentationPage("/start/modes/")}>
+            Compare local &amp; team <ArrowUpRight size={15} aria-hidden="true" />
+          </a>
+        </aside>
+      </section>
     </div>
   );
 }

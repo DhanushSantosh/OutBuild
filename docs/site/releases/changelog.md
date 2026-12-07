@@ -14,6 +14,22 @@ The current stable release is shown first. The beta archive below keeps every
 pre-1.0 release; open one to read its notes. Published notes remain available
 as historical reference.
 
+## Unreleased OutBuild candidate
+
+The candidate adds the `outbuild` command and its short form `ob`. Review the
+[installation guide](/start/install/) and [first handoff walkthrough](/start/quickstart/)
+for the candidate workflow. The release list below shows published builds.
+
+- **Command migration.** Update scripts and MCP launch configuration to use
+  `outbuild`. CLI automation should recognize the `outbuild/v1` JSON envelope.
+- **Task handoffs.** Assign a recipient, pass along project context, and
+  verify the signed acceptance. Acknowledged ACTIONs stay visible in
+  `outbuild attention` until the recipient closes them.
+- **Document edits.** Compare a document's version on update using
+  `--base-version`.
+- **Human approvals.** When an elevated key is enrolled, sensitive approvals
+  and replacement of that key require its signature.
+
 ## v1.1.0 — "Open Frequencies" — Stable — 2026-10-07
 
 Teams can register agent providers for a project, so an agent running through

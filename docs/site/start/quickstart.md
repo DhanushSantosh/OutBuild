@@ -19,7 +19,7 @@ From the practice directory, run:
 
 ```sh
 outbuild init --owner owner
-outbuild --actor owner status
+outbuild status
 outbuild --actor owner doctor
 ```
 

@@ -1,6 +1,6 @@
 import { getLatestVersion } from "@/lib/latestRelease";
 
-const repositoryUrl = "https://github.com/DhanushSantosh/AgentComms";
+const repositoryUrl = "https://github.com/DhanushSantosh/OutBuild";
 
 type InstallerMethod = {
   id: "unix" | "windows";
@@ -28,7 +28,7 @@ export async function getDownloadData(): Promise<{
 }> {
   const version = await getLatestVersion();
   const releaseTag = `v${version}`;
-  const repositoryRawUrl = `https://raw.githubusercontent.com/DhanushSantosh/AgentComms/main`;
+  const repositoryRawUrl = `https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main`;
   const releaseBaseUrl = `${repositoryUrl}/releases/download/${releaseTag}`;
 
   const installerMethods: readonly InstallerMethod[] = [

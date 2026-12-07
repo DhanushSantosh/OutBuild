@@ -124,11 +124,11 @@
 }
 
 .fullText pre {
-  background: var(--ob-bg-well);
+  background: var(--ob-theater-bg);
   border: 1px solid var(--ob-border-default);
   border-radius: var(--ob-radius-md);
   box-sizing: content-box;
-  color: var(--ob-fg-secondary);
+  color: var(--ob-theater-secondary);
   flex: 1 1 auto;
   font-family: var(--mono);
   font-size: 0.78rem;
@@ -144,7 +144,7 @@
 }
 
 .sectionHeading {
-  color: var(--ob-fg-primary);
+  color: var(--ob-theater-ink);
   display: inline-block;
   margin-top: 1.3em;
   scroll-margin-top: calc(var(--header-height) + 1rem);
@@ -155,7 +155,7 @@
 }
 
 .sectionHeading strong {
-  color: var(--ob-fg-primary);
+  color: var(--ob-theater-ink);
   font-weight: 700;
 }
 

@@ -8,7 +8,7 @@ lastVerified: 2026-10-07
 related: [guide/maintenance, security/releases]
 ---
 
-Every tagged release is signed and dated. This page summarizes what changed and why; the repository's [CHANGELOG.md](https://github.com/DhanushSantosh/AgentComms/blob/main/CHANGELOG.md) carries the exhaustive per-change detail this page intentionally leaves out.
+Every tagged release is signed and dated. This page summarizes what changed and why; the repository's [CHANGELOG.md](https://github.com/DhanushSantosh/OutBuild/blob/main/CHANGELOG.md) carries the exhaustive per-change detail this page intentionally leaves out.
 
 The current stable release is shown first. The beta archive below keeps every
 pre-1.0 release; open one to read its notes. Published notes remain available
@@ -367,7 +367,7 @@ First tagged release: terminal-native, signed coordination between humans and ag
 
 ## Running `dev` before a release
 
-There is no prebuilt developer channel. To run what is on `dev`, [build from source](https://github.com/DhanushSantosh/AgentComms/blob/main/CONTRIBUTING.md#build-from-source). Source builds are unsigned and are for development only; regular users install a signed release.
+There is no prebuilt developer channel. To run what is on `dev`, [build from source](https://github.com/DhanushSantosh/OutBuild/blob/main/CONTRIBUTING.md#build-from-source). Source builds are unsigned and are for development only; regular users install a signed release.
 
 ## Verifying a release
 

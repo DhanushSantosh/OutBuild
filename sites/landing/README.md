@@ -16,4 +16,4 @@ Set `SITES_DEV_HOST`, `LANDING_DEV_PORT`, or `DOCS_DEV_PORT` when those defaults
 
 The production canonical defaults to `https://outbuild.dev`, while documentation defaults to `https://docs.outbuild.dev`. Override them with `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_DOCS_URL`. Product version metadata comes from `PUBLIC_PRODUCT_VERSION` or the most recent accessible repository tag.
 
-The landing page has no React client components. Its small progressive interactions live in `public/landing.js`. After static export, a fail-closed post-build step removes the unused Next.js router and Flight runtime from exported HTML, while retaining Next.js routing, metadata, local-font, image, and build behavior. Adding a React client component requires removing that optimization and accepting the corresponding runtime budget.
+The landing page pairs static Server Components with three focused interactive client islands (`SpatialFieldCanvas`, `WorkspaceBlueprint`, and `NarrativeChapters`) plus progressive helpers in `public/landing.js` (mobile menu, copy feedback, and reveal listeners), exported cleanly as a static site.

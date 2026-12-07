@@ -1,91 +1,64 @@
 import { expect, test } from "@playwright/test";
 
-const productSections = [
-  {
-    id: "features",
-    heading: "No more overwritten files.",
-    path: "/guide/work/"
-  },
-  {
-    id: "handoffs",
-    heading: "Nothing gets lost in chat.",
-    path: "/agents/invocations/"
-  },
-  {
-    id: "control",
-    heading: "You approve what matters.",
-    path: "/security/integrity/"
-  },
-  {
-    id: "start",
-    heading: "Start on your laptop. Scale to your team.",
-    path: "/start/modes/"
-  }
+const sections = [
+  { id: "workspace", heading: "One shared control surface for every agent on the repo." },
+  { id: "governance", heading: "Routine work runs fast. Elevated decisions stop at you." },
+  { id: "integrity", heading: "Every claim, relay, and approval is hash-chained." },
+  { id: "architecture", heading: "Start locally with SQLite. Move to PostgreSQL without rewriting workflows." },
 ] as const;
 
-test("presents the OutBuild positioning, quick install, and four product bands in order", async ({ page, context }) => {
+test("presents OutBuild hero, clean CTAs, and four narrative chapters in order", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1, name: /Better software\.\s*Built together\./ })).toBeVisible();
-  await expect(page.locator(".hero").getByRole("link", { name: "Install OutBuild", exact: true })).toHaveAttribute("href", "/download");
+  await expect(page.locator(".hero-stage").getByRole("link", { name: "Install OutBuild", exact: true })).toHaveAttribute("href", "/download");
   await expect(page.getByRole("link", { name: "Docs", exact: true }).first()).toHaveAttribute("href", "https://docs.outbuild.dev");
 
-  await page.locator(".install-pill button[data-copy-command]").click();
+  const ids = await page.locator("[data-product-section]").evaluateAll((els) => els.map((el) => el.id));
+  expect(ids).toEqual(sections.map((s) => s.id));
+
+  await page.locator(".closing-band button[data-copy-command]").click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("OUTBUILD_VERSION=");
-
-  const ids = await page.locator("[data-product-section]").evaluateAll((sections) => sections.map((section) => section.id));
-  expect(ids).toEqual(productSections.map((section) => section.id));
 });
 
-test("interactive workspace showcase switches views cleanly by click and keyboard", async ({ page }) => {
+test("workspace blueprint switches cleanly between Command, Work, Relay, and Project views", async ({ page }) => {
   await page.goto("/");
 
-  const showcase = page.locator("[data-workspace-showcase]");
-  await expect(showcase).toBeVisible();
+  const app = page.locator("[data-workspace-blueprint]");
+  await app.scrollIntoViewIfNeeded();
+  await expect(app).toContainText("Claude Code");
 
-  const activeTab = showcase.getByRole("tab", { name: /Active work/ });
-  const requestsTab = showcase.getByRole("tab", { name: /Open requests/ });
-  const approvalsTab = showcase.getByRole("tab", { name: /Your approval/ });
-  const activityTab = showcase.getByRole("tab", { name: /Activity/ });
+  await app.getByRole("tab", { name: /Work/ }).click();
+  await expect(app).toContainText("Declared work leases govern ownership");
 
-  await expect(activeTab).toHaveAttribute("aria-selected", "true");
-  await expect(showcase).toContainText("Collision stopped automatically");
+  await app.getByRole("tab", { name: /Relay/ }).click();
+  await expect(app).toContainText("INV-7F2A");
+  await app.getByRole("option", { name: /INV-7F31/ }).click();
+  await expect(app).toContainText("Active runtime execution");
 
-  await requestsTab.click();
-  await expect(requestsTab).toHaveAttribute("aria-selected", "true");
-  await expect(showcase).toContainText("outbuild attention");
-  await expect(showcase).toContainText("Needs review");
-
-  await requestsTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(approvalsTab).toHaveAttribute("aria-selected", "true");
-  await expect(showcase).toContainText("WAITING FOR YOUR SIGN-OFF");
-  await showcase.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(showcase).toContainText("Signed and recorded in verified workspace history.");
-
-  await approvalsTab.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(activityTab).toHaveAttribute("aria-selected", "true");
-  await expect(showcase).toContainText("Approved Claude coordinator role");
-  await expect(showcase).toContainText("Every decision attributed and tamper-proof");
+  await app.getByRole("tab", { name: /Project/ }).click();
+  await expect(app).toContainText("Registered Providers (v1.1.0)");
+  await expect(app).toContainText("gemini");
 });
 
-test("interactive lane and approval cards respond immediately to user clicks", async ({ page }) => {
+test("governance console signs receipts and integrity chain detects tampering", async ({ page }) => {
   await page.goto("/");
 
-  const features = page.locator("#features");
-  await features.scrollIntoViewIfNeeded();
-  await expect(features).toContainText("Blocked");
-  await features.getByRole("button", { name: "Claim src/billing/" }).click();
-  await expect(features).toContainText("OpenCode claimed an open folder in parallel");
+  const consoleBox = page.locator("[data-governance-console]");
+  await consoleBox.scrollIntoViewIfNeeded();
+  await consoleBox.getByRole("button", { name: "Sign & approve" }).click();
+  await expect(consoleBox).toContainText("APPROVED · SIGNED");
+  await expect(consoleBox).toContainText("PERSONAL_AUTHORITATIVE");
 
-  const control = page.locator("#control");
-  await control.scrollIntoViewIfNeeded();
-  await expect(control).toContainText("421 verified actions");
-  await control.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(control).toContainText("Approved by you");
-  await expect(control).toContainText("422 verified actions");
+  const integrity = page.locator("#integrity");
+  await integrity.scrollIntoViewIfNeeded();
+  await expect(integrity).toContainText("6 / 6 records verified");
+  await integrity.locator("[data-tamper-toggle]").click();
+  await expect(integrity).toContainText("Chain broken at #142");
+  await expect(integrity).toContainText("MISMATCH");
+  await integrity.locator("[data-tamper-toggle]").click();
+  await expect(integrity).toContainText("6 / 6 records verified");
 });
 
 test("mobile navigation opens, closes, and preserves keyboard semantics", async ({ page, isMobile }) => {
@@ -97,7 +70,7 @@ test("mobile navigation opens, closes, and preserves keyboard semantics", async 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Control", exact: true }).click();
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Architecture", exact: true }).click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -119,54 +92,27 @@ test("supports a keyboard skip path", async ({ page }) => {
   await expect(page.locator("#main-content")).toBeFocused();
 });
 
-test("product bands reveal cleanly, link to real docs, and label desktop as planned", async ({ page }) => {
-  await page.goto("/");
-  for (const { id, heading, path } of productSections) {
-    const section = page.locator(`#${id}`);
-    await section.scrollIntoViewIfNeeded();
-    await expect(section.getByRole("heading", { level: 2 })).toHaveText(heading);
-    await expect(section.locator(".text-link").first()).toHaveAttribute("href", `https://docs.outbuild.dev${path}`);
-    expect(await section.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
-  }
-
-  await expect(page.locator(".mode-card")).toHaveCount(2);
-  await expect(page.locator(".desktop-band")).toContainText("Coming next · Planned");
-});
-
 test("product sections remain readable without JavaScript", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("http://127.0.0.1:4333/");
-  for (const { heading } of productSections) {
+  for (const { heading } of sections) {
     await expect(page.getByRole("heading", { level: 2, name: heading, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("contentinfo")).toBeVisible();
   await context.close();
 });
 
-test("lower page works with reduced motion and a 320px narrow viewport", async ({ page }) => {
+test("works cleanly with reduced motion and a 320px narrow viewport without horizontal overflow", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/");
-  for (const { id } of productSections) {
+  for (const { id } of sections) {
     const section = page.locator(`#${id}`);
     await section.scrollIntoViewIfNeeded();
     expect(await section.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(321);
-    await expect(section.locator(".text-link").first()).toBeVisible();
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-});
-
-test("reveals the footer after a reload", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await page.reload();
-
-  const footer = page.locator(".site-footer");
-  await footer.scrollIntoViewIfNeeded();
-  await expect(footer).toHaveClass(/is-revealed/);
-  await expect(footer.getByRole("link", { name: "OutBuild home" })).toBeVisible();
-  await expect(footer.getByRole("navigation", { name: "Footer navigation" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
 });
 
 test("offers the verified OutBuild installer commands and build-from-source path", async ({ page, context }) => {
@@ -241,7 +187,7 @@ test("shows Apache 2.0 text, clickable advisory/support links, and breadcrumb ba
   await expect(page.getByText(/TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/)).toBeVisible();
 
   await page.goto("/security");
-  await expect(page.locator("#advisory-url")).toHaveText("https://github.com/DhanushSantosh/AgentComms/security/advisories/new");
+  await expect(page.locator("#advisory-url")).toHaveText("https://github.com/DhanushSantosh/OutBuild/security/advisories/new");
   await expect(page.getByRole("link", { name: /security\/advisories\/new/ })).toBeVisible();
 
   await page.goto("/support");

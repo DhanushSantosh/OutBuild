@@ -11,10 +11,11 @@ type SiteHeaderProperties = {
 };
 
 const defaultNavItems: readonly SiteHeaderNavItem[] = [
-  { label: "Features", href: "/#features" },
-  { label: "Handoffs", href: "/#handoffs" },
-  { label: "Control", href: "/#control" },
-  { label: "Local & Team", href: "/#start" }
+  { label: "Workspace", href: "/#workspace" },
+  { label: "Governance", href: "/#governance" },
+  { label: "Integrity", href: "/#integrity" },
+  { label: "Architecture", href: "/#architecture" },
+  { label: "Releases", href: "/releases" }
 ];
 
 export function SiteHeader({ documentationUrl, navItems = defaultNavItems }: SiteHeaderProperties) {

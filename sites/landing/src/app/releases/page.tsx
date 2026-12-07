@@ -47,8 +47,8 @@ export default function ReleasesPage() {
           <p><a href={documentationPage("/releases/changelog/#beta-archive")}>Browse the beta release archive ↗</a></p>
           <p className={contentStyles.externalLabel}>Compare tags</p>
           <div className={contentStyles.externalAction}>
-            <a href="https://github.com/DhanushSantosh/AgentComms/releases" target="_blank" rel="noopener noreferrer">
-              <code id="compare-tags-url">https://github.com/DhanushSantosh/AgentComms/releases</code>
+            <a href="https://github.com/DhanushSantosh/OutBuild/releases" target="_blank" rel="noopener noreferrer">
+              <code id="compare-tags-url">https://github.com/DhanushSantosh/OutBuild/releases</code>
             </a>
             <button type="button" data-copy-command data-command-source="compare-tags-url" aria-live="polite" aria-label="Copy the compare-tags link"><span data-copy-label>Copy</span></button>
           </div>

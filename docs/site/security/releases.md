@@ -34,7 +34,7 @@ tag, not every tag in the repository. For the current release:
 ```sh
 ./outbuild-verify \
   --bundle outbuild-linux-amd64.bundle \
-  --certificate-identity-regexp '^https://github\.com/DhanushSantosh/AgentComms/\.github/workflows/release\.yml@refs/tags/\Q{{LATEST_TAG}}\E$' \
+  --certificate-identity-regexp '^https://github\.com/DhanushSantosh/OutBuild/\.github/workflows/release\.yml@refs/tags/\Q{{LATEST_TAG}}\E$' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   outbuild-linux-amd64
 ```
@@ -44,7 +44,7 @@ A real, separately installed [`cosign`](https://docs.sigstore.dev/cosign/system_
 ```sh
 cosign verify-blob \
   --bundle outbuild-linux-amd64.bundle \
-  --certificate-identity-regexp '^https://github\.com/DhanushSantosh/AgentComms/\.github/workflows/release\.yml@refs/tags/\Q{{LATEST_TAG}}\E$' \
+  --certificate-identity-regexp '^https://github\.com/DhanushSantosh/OutBuild/\.github/workflows/release\.yml@refs/tags/\Q{{LATEST_TAG}}\E$' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   outbuild-linux-amd64
 ```

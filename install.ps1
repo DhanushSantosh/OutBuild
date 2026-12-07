@@ -3,7 +3,7 @@ param(
   [string]$InstallDir = "$env:LOCALAPPDATA\Programs\OutBuild"
 )
 $ErrorActionPreference = 'Stop'
-$repo = 'DhanushSantosh/AgentComms'
+$repo = 'DhanushSantosh/OutBuild'
 $api = "https://api.github.com/repos/$repo/releases/tags/$Version"
 $release = Invoke-RestMethod $api
 if (-not $release -or $release.draft -or $release.tag_name -ne $Version) { throw "No matching published release is available." }

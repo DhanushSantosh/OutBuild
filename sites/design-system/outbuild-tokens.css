@@ -1,99 +1,35 @@
-/*
- * OutBuild Design System — Canonical Surface, Type, Border & Semantic Tokens
- * Shared source of truth across outbuild.dev (Landing), docs.outbuild.dev (Docs),
- * and the Phase 7 Desktop App.
- *
- * Principles:
- * 1. Achromatic architectural foundation: surfaces and typography are pure carbon,
- *    matte obsidian, and warm crisp white — never neon-tinted dark backgrounds.
- * 2. High-contrast monochrome primary actions (white on carbon, carbon on paper).
- * 3. Surgical semantic color: emerald (active/leased/verified), amber (attention/
- *    open ACTION/human gate), rose (conflict/refused), slate-indigo (receipts)
- *    appear ONLY on status dots, badges, diffs, and protocol state — never as
- *    ambient glow blobs or decorative H1 gradients.
- */
+/* OutBuild Unified Design System v3.1 — Machined Graphite · Signal Aurora (Web, Desktop App, CLI/TUI) */
+:root {
+  --ob-void: #09090b;
+  --ob-base: #0d0d10;
+  --ob-surface: #131317;
+  --ob-hover: #1a1a20;
 
-:root,
-[data-ob-theme="dark"] {
-  --ob-bg-canvas: #09090b;
-  --ob-bg-subtle: #0d0d10;
-  --ob-bg-surface: #111114;
-  --ob-bg-elevated: #17171b;
-  --ob-bg-well: #060608;
+  --ob-ink: #f4f4f5;
+  --ob-ink-secondary: #a1a1aa;
+  --ob-ink-muted: #7e7e87;
 
-  --ob-fg-primary: #f4f4f5;
-  --ob-fg-secondary: #a1a1aa;
-  --ob-fg-muted: #8a8a94;
-  --ob-fg-inverse: #09090b;
+  --ob-hairline: rgba(255, 255, 255, 0.08);
+  --ob-hairline-strong: rgba(255, 255, 255, 0.16);
 
-  --ob-border-hairline: rgba(255, 255, 255, 0.07);
-  --ob-border-default: rgba(255, 255, 255, 0.11);
-  --ob-border-strong: rgba(255, 255, 255, 0.19);
+  /* Signal Aurora Accent System */
+  --ob-aurora-cyan: #38bdf8;
+  --ob-aurora-indigo: #6366f1;
+  --ob-aurora-emerald: #34d399;
+  --ob-aurora-ice: #22d3ee;
+  --ob-aurora-gradient: linear-gradient(135deg, #38bdf8 0%, #6366f1 52%, #34d399 100%);
+  --ob-aurora-gradient-light: linear-gradient(135deg, #0284c7 0%, #4f46e5 52%, #059669 100%);
 
-  --ob-action-bg: #f4f4f5;
-  --ob-action-fg: #09090b;
-  --ob-action-hover: #ffffff;
+  --ob-signal: #38bdf8;
+  --ob-signal-soft: rgba(56, 189, 248, 0.14);
+  --ob-caution: #e5941a;
+  --ob-caution-soft: rgba(229, 148, 26, 0.14);
+  --ob-verified: #34d399;
+  --ob-verified-soft: rgba(52, 211, 153, 0.13);
+  --ob-halted: #ef4444;
+  --ob-halted-soft: rgba(239, 68, 68, 0.13);
 
-  --ob-active: #34d399;
-  --ob-active-soft: rgba(52, 211, 153, 0.1);
-  --ob-active-border: rgba(52, 211, 153, 0.24);
-
-  --ob-attention: #f59e0b;
-  --ob-attention-soft: rgba(245, 158, 11, 0.1);
-  --ob-attention-border: rgba(245, 158, 11, 0.24);
-
-  --ob-conflict: #f43f5e;
-  --ob-conflict-soft: rgba(244, 63, 94, 0.1);
-  --ob-conflict-border: rgba(244, 63, 94, 0.24);
-
-  --ob-receipt: #93a3f8;
-  --ob-receipt-soft: rgba(147, 163, 248, 0.1);
-  --ob-receipt-border: rgba(147, 163, 248, 0.24);
-
-  --ob-radius-xs: 4px;
-  --ob-radius-sm: 6px;
-  --ob-radius-md: 10px;
-  --ob-radius-lg: 14px;
-  --ob-radius-xl: 18px;
-
-  --ob-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --ob-fast: 160ms;
-  --ob-normal: 280ms;
-}
-
-[data-ob-theme="light"] {
-  --ob-bg-canvas: #ffffff;
-  --ob-bg-subtle: #fafafa;
-  --ob-bg-surface: #f4f4f5;
-  --ob-bg-elevated: #ffffff;
-  --ob-bg-well: #09090b;
-
-  --ob-fg-primary: #09090b;
-  --ob-fg-secondary: #52525b;
-  --ob-fg-muted: #686873;
-  --ob-fg-inverse: #fafafa;
-
-  --ob-border-hairline: #e4e4e7;
-  --ob-border-default: #d4d4d8;
-  --ob-border-strong: #a1a1aa;
-
-  --ob-action-bg: #09090b;
-  --ob-action-fg: #fafafa;
-  --ob-action-hover: #27272a;
-
-  --ob-active: #047857;
-  --ob-active-soft: #ecfdf5;
-  --ob-active-border: #a7f3d0;
-
-  --ob-attention: #b45309;
-  --ob-attention-soft: #fffbeb;
-  --ob-attention-border: #fde68a;
-
-  --ob-conflict: #be123c;
-  --ob-conflict-soft: #fff1f2;
-  --ob-conflict-border: #fecdd3;
-
-  --ob-receipt: #4338ca;
-  --ob-receipt-soft: #eef2ff;
-  --ob-receipt-border: #c7d2fe;
+  --ob-radius-instrument: 6px;
+  --ob-radius-window: 10px;
+  --ob-radius-pill: 9999px;
 }

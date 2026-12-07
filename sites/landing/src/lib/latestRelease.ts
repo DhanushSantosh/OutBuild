@@ -1,6 +1,6 @@
 import { get } from "node:https";
 
-const latestReleaseApiUrl = "https://api.github.com/repos/DhanushSantosh/AgentComms/releases/latest";
+const latestReleaseApiUrl = "https://api.github.com/repos/DhanushSantosh/OutBuild/releases/latest";
 let latestVersionRequest: Promise<string> | undefined;
 
 type GithubRelease = { tag_name: string };

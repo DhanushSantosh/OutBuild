@@ -9,22 +9,17 @@ test("landing page visual baselines", async ({ page }) => {
   await expect(page).toHaveScreenshot("landing-hero.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
-  await page.goto("/#features");
-  await expect(page).toHaveScreenshot("landing-features.png", {
+  await page.goto("/#workspace");
+  await expect(page).toHaveScreenshot("landing-workspace.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
-  await page.goto("/#control");
-  await expect(page).toHaveScreenshot("landing-control.png", {
+  await page.goto("/#integrity");
+  await expect(page).toHaveScreenshot("landing-integrity.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
   await page.goto("/download");
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("download-page.png", {
-    timeout: visualSnapshotTimeoutMilliseconds
-  });
-  const handoff = page.locator('[data-reveal="download-handoff"]');
-  await handoff.scrollIntoViewIfNeeded();
-  await expect(handoff).toHaveScreenshot("download-handoff.png", {
     timeout: visualSnapshotTimeoutMilliseconds
   });
 });

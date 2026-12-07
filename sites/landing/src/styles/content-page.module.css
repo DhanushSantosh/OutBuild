@@ -108,7 +108,7 @@
 
 .externalAction {
   align-items: stretch;
-  background: var(--ob-bg-well);
+  background: var(--ob-theater-bg);
   border: 1px solid var(--ob-border-default);
   border-radius: var(--ob-radius-md);
   display: grid;
@@ -120,26 +120,26 @@
 
 .externalAction a {
   align-items: center;
-  color: var(--ob-fg-primary);
+  color: var(--ob-theater-ink);
   display: flex;
   min-width: 0;
   text-decoration: none;
 }
 
 .externalAction a:hover code {
-  color: var(--ob-fg-primary);
+  color: var(--ob-theater-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
 .externalAction a:focus-visible {
-  outline: 2px solid var(--ob-fg-primary);
+  outline: 2px solid var(--ob-theater-ink);
   outline-offset: -3px;
 }
 
 .externalAction code {
   align-self: center;
-  color: var(--ob-fg-secondary);
+  color: var(--ob-theater-ink);
   font-family: var(--mono);
   font-size: 0.8rem;
   min-width: 0;
@@ -150,15 +150,15 @@
 
 .externalAction button {
   align-items: center;
-  background: var(--ob-bg-surface);
+  background: var(--ob-theater-subtle);
   border: 0;
-  border-left: 1px solid var(--ob-border-subtle);
-  color: var(--ob-fg-secondary);
+  border-left: 1px solid var(--ob-theater-line);
+  color: var(--ob-theater-secondary);
   cursor: pointer;
   display: flex;
   font-family: var(--mono);
   font-size: 0.72rem;
-  font-weight: 500;
+  font-weight: 600;
   gap: 0.4rem;
   padding: 0.65rem 1rem;
   white-space: nowrap;
@@ -168,18 +168,18 @@
 }
 
 .externalAction button:hover {
-  background: var(--ob-accent-primary);
-  color: var(--ob-accent-primary-ink);
+  background: var(--ob-theater-ink);
+  color: var(--ob-theater-bg);
 }
 
 .externalAction button[data-copy-state="success"] {
-  background: var(--ob-status-active-bg);
-  color: var(--ob-status-active);
+  background: var(--ob-theater-active-soft);
+  color: var(--ob-theater-active);
 }
 
 .externalAction button[data-copy-state="failure"] {
-  background: var(--ob-status-conflict-bg);
-  color: var(--ob-status-conflict);
+  background: var(--ob-theater-conflict-soft);
+  color: var(--ob-theater-conflict);
 }
 
 .externalAction button:focus-visible {

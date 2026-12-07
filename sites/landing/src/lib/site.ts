@@ -6,7 +6,7 @@ export const site = {
   tagline: "Better software. Built together.",
   documentationUrl: process.env.NEXT_PUBLIC_DOCS_URL ?? fallbackDocumentationUrl,
   marketingSiteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? fallbackMarketingSiteUrl,
-  repositoryUrl: "https://github.com/DhanushSantosh/AgentComms"
+  repositoryUrl: "https://github.com/DhanushSantosh/OutBuild"
 } as const;
 
 export function documentationPage(path: string): string {

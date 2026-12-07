@@ -237,7 +237,7 @@ type githubRelease struct {
 }
 
 func fetchRelease(ctx context.Context, channel, version string) (githubRelease, error) {
-	url := "https://api.github.com/repos/DhanushSantosh/AgentComms/releases"
+	url := "https://api.github.com/repos/DhanushSantosh/OutBuild/releases"
 	if version != "" {
 		url += "/tags/" + version
 	}
@@ -338,7 +338,7 @@ func installRelease(ctx context.Context, r githubRelease) (map[string]any, error
 	if e := releaseverify.VerifyBlob(
 		filepath.Join(dir, name), filepath.Join(dir, name+".bundle"),
 		"https://token.actions.githubusercontent.com",
-		`^https://github.com/DhanushSantosh/AgentComms/.github/workflows/release.yml@refs/tags/`,
+		`^https://github.com/DhanushSantosh/OutBuild/.github/workflows/release.yml@refs/tags/`,
 	); e != nil {
 		return nil, fmt.Errorf("release verification failed: %w", e)
 	}

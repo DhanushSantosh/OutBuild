@@ -41,8 +41,8 @@ export default function SecurityPage() {
           <p>Maintainers aim to acknowledge credible reports within three business days. Validation and fix development happen privately, disclosure is coordinated with the reporter, and fixes ship before any detailed publication. CVEs and contributor credit are given when appropriate.</p>
           <p className={styles.externalLabel}>Private advisory</p>
           <div className={styles.externalAction}>
-            <a href="https://github.com/DhanushSantosh/AgentComms/security/advisories/new" target="_blank" rel="noopener noreferrer">
-              <code id="advisory-url">https://github.com/DhanushSantosh/AgentComms/security/advisories/new</code>
+            <a href="https://github.com/DhanushSantosh/OutBuild/security/advisories/new" target="_blank" rel="noopener noreferrer">
+              <code id="advisory-url">https://github.com/DhanushSantosh/OutBuild/security/advisories/new</code>
             </a>
             <button type="button" data-copy-command data-command-source="advisory-url" aria-live="polite" aria-label="Copy the private advisory link"><span data-copy-label>Copy</span></button>
           </div>

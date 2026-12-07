@@ -55,7 +55,7 @@ jobs:
           url=$(npx vercel deploy --prod --yes --token="$VERCEL_TOKEN")
           echo "Deployed coming-soon/${{ matrix.site }} -> $url"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef2d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         if: env.DEPLOY_TARGET != 'coming-soon'
         with: {go-version: '1.26.9'}
 

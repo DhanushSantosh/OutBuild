@@ -31,21 +31,21 @@ jobs:
           mkdir dist
           for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             GOOS=${target%/*}; GOARCH=${target#*/}; ext=""; [ "$GOOS" = windows ] && ext=.exe
-            for command in agent-comms agent-comms-daemon agent-comms-server; do
+            for command in outbuild outbuild-daemon outbuild-server; do
               name="${command}-${GOOS}-${GOARCH}${ext}"
               CGO_ENABLED=0 GOOS=$GOOS GOARCH=$GOARCH go build -trimpath -ldflags="-s -w -X github.com/DhanushSantosh/AgentComms/internal/app.Version=${GITHUB_REF_NAME#v} -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=${GITHUB_REF_NAME#v} -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.BuildID=${GITHUB_SHA}" -o "dist/$name" "./cmd/$command"
             done
-            verifier="agent-comms-verify-${GOOS}-${GOARCH}${ext}"
-            CGO_ENABLED=0 GOOS=$GOOS GOARCH=$GOARCH GOTOOLCHAIN=go1.26.9 go build -buildvcs=false -trimpath -ldflags="-s -w -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=${GITHUB_REF_NAME#v}" -o "dist/$verifier" ./cmd/agent-comms-verify
+            verifier="outbuild-verify-${GOOS}-${GOARCH}${ext}"
+            CGO_ENABLED=0 GOOS=$GOOS GOARCH=$GOARCH GOTOOLCHAIN=go1.26.9 go build -buildvcs=false -trimpath -ldflags="-s -w -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=${GITHUB_REF_NAME#v}" -o "dist/$verifier" ./cmd/outbuild-verify
           done
           ./scripts/verify-verifier-checksums.sh "$GITHUB_REF_NAME" dist
           cd dist
-          sha256sum agent-comms-* > checksums.txt
-          for asset in agent-comms-*; do cosign sign-blob --yes --bundle "${asset}.bundle" "$asset"; done
+          sha256sum outbuild-* > checksums.txt
+          for asset in outbuild-*; do cosign sign-blob --yes --bundle "${asset}.bundle" "$asset"; done
       - uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
         with: {path: dist, format: spdx-json, output-file: dist/sbom.spdx.json}
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with: {subject-path: 'dist/agent-comms-*'}
+        with: {subject-path: 'dist/outbuild-*'}
       - name: Build release title and notes from CHANGELOG.md
         id: notes
         shell: bash
@@ -84,13 +84,13 @@ jobs:
           body_path: dist/release-notes.md
           prerelease: ${{ contains(github.ref_name, 'preview') || contains(github.ref_name, 'rc') }}
           files: |
-            dist/agent-comms-windows-amd64.exe*
-            dist/agent-comms-windows-arm64.exe*
-            dist/agent-comms-linux-amd64*
-            dist/agent-comms-linux-arm64*
-            dist/agent-comms-darwin-amd64*
-            dist/agent-comms-darwin-arm64*
-            dist/agent-comms-daemon-*
-            dist/agent-comms-server-*
-            dist/agent-comms-verify-*
+            dist/outbuild-windows-amd64.exe*
+            dist/outbuild-windows-arm64.exe*
+            dist/outbuild-linux-amd64*
+            dist/outbuild-linux-arm64*
+            dist/outbuild-darwin-amd64*
+            dist/outbuild-darwin-arm64*
+            dist/outbuild-daemon-*
+            dist/outbuild-server-*
+            dist/outbuild-verify-*
             dist/checksums.txt

@@ -1,6 +1,6 @@
 # Architecture
 
-> For the product guide, begin with [What Agent Comms does](site/start/overview.md) and [Personal and team modes](site/start/modes.md). This file remains the implementation-level architecture note.
+> For the product guide, begin with [What OutBuild does](site/start/overview.md) and [Personal and team modes](site/start/modes.md). This file remains the implementation-level architecture note.
 
 CLI, TUI, and stdio MCP are adapters around one transport-neutral application
 service. A project runs in personal mode or authoritative service mode; the
@@ -28,10 +28,10 @@ delivery, target claim, and completion remain separate facts.
 Personal mode coordinates concurrent processes on one machine. It does not
 claim multi-host availability or PostgreSQL service-mode load targets.
 
-`agent-comms init` refuses to overwrite an existing `.agentcomms` bootstrap
+`outbuild init` refuses to overwrite an existing `.agentcomms` bootstrap
 file rather than risk splitting an already-initialized project's history.
 Remove or rename that file yourself only after confirming it is not an
-active Agent Comms bootstrap; initialization never does this automatically.
+active OutBuild bootstrap; initialization never does this automatically.
 An `.agents` directory or file left by unrelated tooling is untouched --
 that name is common enough among agent-tooling projects that this product
 deliberately does not use it (RFC 0031).
@@ -81,7 +81,7 @@ repository receives a compact `.agentcomms` bootstrap; credentials are never
 stored in project history.
 
 A HUMAN principal may additionally hold a second, distinct "elevated" key
-(`agent-comms agent elevate-key`), stored under its own keyring entry
+(`outbuild agent elevate-key`), stored under its own keyring entry
 (`internal/identity.ElevatedActor`) and encrypted at rest with a passphrase
 (Argon2id + AES-256-GCM) — unlike the everyday key above, this one isn't
 usable without the passphrase, never written anywhere. It's required, in

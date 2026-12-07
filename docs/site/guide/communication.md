@@ -23,14 +23,14 @@ Messages are durable project records. Use their type to tell recipients what obl
 ## Post and inspect
 
 ```sh
-agent-comms message post \
+outbuild message post \
   --kind ACTION \
   --to <agent-id> \
   --subject "Verify token rotation tests" \
   --body "Run the auth suite and report failures." \
   --task task-api-auth
 
-agent-comms --actor <agent-id> message inbox --unread
+outbuild --actor <agent-id> message inbox --unread
 ```
 
 Message bodies are limited to **1,200 characters**, including bodies supplied
@@ -39,7 +39,7 @@ does not bypass the protocol limit. Put longer material in a governed
 document and send a short notification instead:
 
 ```sh
-agent-comms document create \
+outbuild document create \
   --id auth-review \
   --title "Authentication review" \
   --body-file docs/auth-review.md \
@@ -54,10 +54,10 @@ invocation delivery and execution claims have separate runtime requirements.
 ## Respond to obligations
 
 ```sh
-agent-comms --actor <agent-id> message ack --id msg-123
-agent-comms --actor <agent-id> message complete --id msg-123
-agent-comms --actor <agent-id> message reject --id msg-123
-agent-comms message resolve --id blocker-17
+outbuild --actor <agent-id> message ack --id msg-123
+outbuild --actor <agent-id> message complete --id msg-123
+outbuild --actor <agent-id> message reject --id msg-123
+outbuild message resolve --id blocker-17
 ```
 
 Choose the transition that matches what happened. An acknowledgement means the target saw the obligation; it is not completion.

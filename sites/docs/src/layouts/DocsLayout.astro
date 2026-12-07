@@ -29,7 +29,7 @@ const editURL = `${product.editBase}/${slug}.md`;
 const issueURL = `${product.issueBase}?title=${encodeURIComponent(`Docs: ${current?.title ?? title}`)}&body=${encodeURIComponent(`Documentation page: ${Astro.url.href}\n\nWhat needs to change?\n`)}`;
 ---
 
-<BaseLayout title={`${title} · Agent Comms Docs`} description={description}>
+<BaseLayout title={`${title} · OutBuild Docs`} description={description}>
   <div class="docs-grid">
     <Sidebar currentPath={currentPath} />
     <main class="article-grid" id="main-content" data-pagefind-body>

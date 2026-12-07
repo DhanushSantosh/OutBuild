@@ -7,7 +7,7 @@ import acpsdk "github.com/coder/acp-go-sdk"
 // low-risk tool kinds are approved automatically; edit-shaped kinds respect
 // whatever edit-acceptance mode the invocation was configured with; anything
 // that deletes, executes, or reaches outside the sandbox is routed through
-// Agent Comms' own governance/approval flow rather than decided locally.
+// OutBuild' own governance/approval flow rather than decided locally.
 type Decision int
 
 const (

@@ -21,7 +21,7 @@ import (
 // projects". Root cause: several unrelated code paths (sessionbind's
 // runtime-session cache, the claude/codex/opencode live-serve caches,
 // worker adapter state) write into <root>/.agent-comms/cache eagerly,
-// independent of whether `agent-comms init` ever ran there -- and
+// independent of whether `outbuild init` ever ran there -- and
 // initializedProject only checked that the .agent-comms directory existed,
 // not that it actually held a config.json. A stray cache-only directory
 // (reproduced live: the user's own $HOME had exactly this, presumably left

@@ -1,4 +1,4 @@
-// Builds cmd/agent-comms-tui-wasm to sites/landing/public/tui/agent-comms-tui.wasm
+// Builds cmd/outbuild-tui-wasm to sites/landing/public/tui/outbuild-tui.wasm
 // and copies the matching wasm_exec.js glue from the active Go toolchain
 // alongside it. Runs as the first step of `npm run build` so the WASM
 // binary and its loader are always fresh, real build artifacts -- never
@@ -20,8 +20,8 @@ const repoRoot = resolve(import.meta.dirname, "..", "..", "..");
 const outDir = resolve(import.meta.dirname, "..", "public", "tui");
 mkdirSync(outDir, { recursive: true });
 
-const wasmOut = resolve(outDir, "agent-comms-tui.wasm");
-execFileSync("go", ["build", "-o", wasmOut, "./cmd/agent-comms-tui-wasm"], {
+const wasmOut = resolve(outDir, "outbuild-tui.wasm");
+execFileSync("go", ["build", "-o", wasmOut, "./cmd/outbuild-tui-wasm"], {
   cwd: repoRoot,
   env: { ...process.env, GOOS: "js", GOARCH: "wasm" },
   stdio: "inherit"
@@ -44,7 +44,7 @@ if (!wasmExecSrc) {
 // on the source and write permission on the destination, sidestepping
 // whatever the accelerated copy path is tripping on.
 writeFileSync(resolve(outDir, "wasm_exec.js"), readFileSync(wasmExecSrc));
-console.log(`Built agent-comms-tui.wasm -> ${wasmOut}`);
+console.log(`Built outbuild-tui.wasm -> ${wasmOut}`);
 
 const vendorOutDir = resolve(outDir, "vendor");
 mkdirSync(vendorOutDir, { recursive: true });

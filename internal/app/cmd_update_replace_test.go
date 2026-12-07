@@ -8,7 +8,7 @@ import (
 
 // TestReplaceExecutableFollowsSymlink covers RFC 0030 §3: when the CLI is
 // run through a command alias, the updater must replace the real
-// `agent-comms` binary, and both aliases must still resolve to the
+// `outbuild` binary, and both aliases must still resolve to the
 // new one afterward.
 func TestReplaceExecutableFollowsSymlink(t *testing.T) {
 	// macOS's own /tmp is itself a symlink (/var -> /private/var), so
@@ -21,14 +21,14 @@ func TestReplaceExecutableFollowsSymlink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	real := filepath.Join(dir, "agent-comms")
+	real := filepath.Join(dir, "outbuild")
 	if err := os.WriteFile(real, []byte("OLD BINARY"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	alias := filepath.Join(dir, "outbuild")
-	legacyAlias := filepath.Join(dir, "agc")
-	for _, path := range []string{alias, legacyAlias} {
-		if err := os.Symlink("agent-comms", path); err != nil {
+	alias := filepath.Join(dir, "linked-outbuild")
+	shortAlias := filepath.Join(dir, "ob")
+	for _, path := range []string{alias, shortAlias} {
+		if err := os.Symlink("outbuild", path); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +55,7 @@ func TestReplaceExecutableFollowsSymlink(t *testing.T) {
 	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("alias should still be a symlink: %v %v", fi, err)
 	}
-	for _, path := range []string{alias, legacyAlias} {
+	for _, path := range []string{alias, shortAlias} {
 		if got, err := os.ReadFile(path); err != nil || string(got) != "NEW BINARY" {
 			t.Fatalf("reading through %s = %q, want NEW BINARY: %v", path, got, err)
 		}

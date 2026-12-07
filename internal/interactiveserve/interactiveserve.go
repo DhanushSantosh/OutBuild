@@ -5,7 +5,7 @@
 // terminal UIs, in any terminal emulator, not just a specific multiplexer.
 //
 // AgentComms owns the pty directly rather than relying on an external
-// multiplexer: `agent-comms runtime interactive-serve --id <runtimeID> --
+// multiplexer: `outbuild runtime interactive-serve --id <runtimeID> --
 // <command>` allocates its own pty, execs the real provider CLI attached to
 // it, and transparently forwards the wrapper's own stdin/stdout so the
 // terminal emulator shows the child's native UI unmediated (see serve.go).
@@ -189,7 +189,7 @@ func TryDeliverWithEvidence(ctx context.Context, projectRoot, runtimeID, message
 // instruction content to reach the runtime.
 func NotifyInvocationWithEvidence(ctx context.Context, projectRoot, targetRuntimeID, targetAgentID, invocationID, requestedBy string) (DeliveryReceipt, error) {
 	message := fmt.Sprintf(
-		"Agent Comms: new invocation %q is pending for you (requested by %s). Run agent-comms invocation list --status PENDING --to %s --json to see it, then handle it per your existing protocol.",
+		"OutBuild: new invocation %q is pending for you (requested by %s). Run outbuild invocation list --status PENDING --to %s --json to see it, then handle it per your existing protocol.",
 		invocationID, requestedBy, targetAgentID,
 	)
 	return TryDeliverWithEvidence(ctx, projectRoot, targetRuntimeID, message)

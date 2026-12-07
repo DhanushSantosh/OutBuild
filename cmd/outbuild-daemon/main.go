@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/DhanushSantosh/AgentComms/internal/branding"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -16,6 +17,7 @@ import (
 )
 
 func main() {
+	branding.ApplyEnvironment()
 	if err := run(); err != nil {
 		slog.Error("daemon stopped", "error", err)
 		os.Exit(1)
@@ -26,7 +28,7 @@ func run() error {
 	authorityURL := strings.TrimSpace(os.Getenv("AGENT_COMMS_AUTHORITY_URL"))
 	serverPublicKey := strings.TrimSpace(os.Getenv("AGENT_COMMS_SERVICE_PUBLIC_KEY"))
 	if authorityURL == "" || serverPublicKey == "" {
-		return errors.New("AGENT_COMMS_AUTHORITY_URL and AGENT_COMMS_SERVICE_PUBLIC_KEY are required")
+		return errors.New("OUTBUILD_AUTHORITY_URL and OUTBUILD_SERVICE_PUBLIC_KEY are required")
 	}
 	configDir, err := identity.ConfigDir()
 	if err != nil {

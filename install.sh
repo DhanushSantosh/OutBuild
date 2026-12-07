@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
-VERSION="${AGENT_COMMS_VERSION:-v1.1.0}"
-INSTALL_DIR="${AGENT_COMMS_INSTALL_DIR:-$HOME/.local/bin}"
+VERSION="${OUTBUILD_VERSION:-${AGENT_COMMS_VERSION:-v1.1.0}}"
+INSTALL_DIR="${OUTBUILD_INSTALL_DIR:-${AGENT_COMMS_INSTALL_DIR:-$HOME/.local/bin}}"
 REPO="DhanushSantosh/AgentComms"
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
-echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$' || { echo "AGENT_COMMS_VERSION must name an exact release (for example v0.6.0)" >&2; exit 1; }
+echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$' || { echo "OUTBUILD_VERSION must name an exact release (for example v0.6.0)" >&2; exit 1; }
 OS=$(uname -s | tr '[:upper:]' '[:lower:]'); [ "$OS" = "darwin" ] || OS=linux
 case "$(uname -m)" in arm64|aarch64) ARCH=arm64;; x86_64|amd64) ARCH=amd64;; *) echo "unsupported architecture" >&2; exit 1;; esac
 RELEASE_URL="https://api.github.com/repos/$REPO/releases/tags/$VERSION"
@@ -18,9 +18,14 @@ if not d or d.get('draft') or d.get('tag_name') != version: raise SystemExit('no
 print(d['tag_name'])
 for a in d['assets']: print(a['name']+' '+a['browser_download_url'])
 PY
-TAG=$(head -1 "$TMP/urls"); NAME="agent-comms-$OS-$ARCH"
-VERIFIER="agent-comms-verify-$OS-$ARCH"
+TAG=$(head -1 "$TMP/urls")
 asset_url(){ awk -v n="$1" '$1==n{print $2}' "$TMP/urls"; }
+PREFIX=outbuild
+if [ -z "$(asset_url "outbuild-$OS-$ARCH")" ] && [ -n "$(asset_url "agent-comms-$OS-$ARCH")" ]; then
+  PREFIX=agent-comms
+fi
+NAME="$PREFIX-$OS-$ARCH"
+VERIFIER="$PREFIX-verify-$OS-$ARCH"
 for F in "$NAME" "$VERIFIER" checksums.txt "$NAME.bundle"; do U=$(asset_url "$F"); [ -n "$U" ] || { echo "release missing $F" >&2; exit 1; }; curl -fsSL "$U" -o "$TMP/$F"; done
 curl -fsSL "https://raw.githubusercontent.com/$REPO/$VERSION/release-verifier-checksums.txt" -o "$TMP/verifier-pins.txt"
 checksum_of(){
@@ -54,48 +59,51 @@ done
 chmod +x "$TMP/$VERIFIER"
 IDENTITY=$(printf '%s' "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$VERSION" | sed 's/[.[\*^$()+?{|]/\\&/g')
 "$TMP/$VERIFIER" --bundle "$TMP/$NAME.bundle" --certificate-identity-regexp "^${IDENTITY}$" --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$TMP/$NAME"
-mkdir -p "$INSTALL_DIR"; [ ! -f "$INSTALL_DIR/agent-comms" ] || cp "$INSTALL_DIR/agent-comms" "$INSTALL_DIR/agent-comms.previous"
-install -m 0755 "$TMP/$NAME" "$INSTALL_DIR/agent-comms"
-# The verified release and its rollback path keep the same binary name.
-# Relative links follow it when the updater replaces it in place.
-ln -sf agent-comms "$INSTALL_DIR/agc"
-OUTBUILD="$INSTALL_DIR/outbuild"
-if [ -L "$OUTBUILD" ] && [ "$(readlink "$OUTBUILD")" = agent-comms ]; then
-  echo "Outbuild is available as $OUTBUILD"
-elif [ -e "$OUTBUILD" ] || [ -L "$OUTBUILD" ]; then
-  echo "An existing command occupies $OUTBUILD. Use agc or agent-comms for this installation." >&2
-elif ln -s agent-comms "$OUTBUILD"; then
-  echo "Outbuild is available as $OUTBUILD"
-else
-  echo "Could not create $OUTBUILD. Use agc or agent-comms for this installation." >&2
+mkdir -p "$INSTALL_DIR"
+TARGET="$INSTALL_DIR/outbuild"
+[ ! -d "$TARGET" ] || { echo "$TARGET is a directory" >&2; exit 1; }
+[ ! -f "$TARGET" ] || cp "$TARGET" "$TARGET.previous"
+# Stage beside the target so the rename is atomic and does not follow an old alias.
+STAGED=$(mktemp "$INSTALL_DIR/.outbuild.XXXXXX")
+if ! install -m 0755 "$TMP/$NAME" "$STAGED" || ! mv -f "$STAGED" "$TARGET"; then
+  rm -f "$STAGED"
+  exit 1
 fi
-echo "Installed Agent Comms $TAG to $INSTALL_DIR/agent-comms (also as $INSTALL_DIR/agc)"
+ALIAS="$INSTALL_DIR/ob"
+if [ -L "$ALIAS" ] && [ "$(readlink "$ALIAS")" = outbuild ]; then
+  :
+elif [ -e "$ALIAS" ] || [ -L "$ALIAS" ]; then
+  echo "An existing command occupies $ALIAS. Use outbuild for this installation." >&2
+elif ! ln -s outbuild "$ALIAS"; then
+  echo "Could not create $ALIAS. Use outbuild for this installation." >&2
+fi
+echo "Installed OutBuild $TAG to $TARGET"
 
 case "$OS:${SHELL:-/bin/zsh}:${INSTALL_DIR%/}" in
   darwin:*/zsh:"$HOME/.local/bin"|darwin:zsh:"$HOME/.local/bin")
     # Terminal's default login shell and other interactive zsh sessions both read .zshrc.
     ZSHRC="${ZDOTDIR:-$HOME}/.zshrc"
-    if [ -f "$ZSHRC" ] && grep -Fqx '# Agent Comms PATH' "$ZSHRC"; then
-      echo "Open a new terminal or reload $ZSHRC to use agc."
+    if [ -f "$ZSHRC" ] && grep -Fqx -e '# OutBuild PATH' -e '# Agent Comms PATH' "$ZSHRC"; then
+      echo "Open a new terminal or reload $ZSHRC to use outbuild."
     elif { [ -f "$ZSHRC" ] || { [ ! -e "$ZSHRC" ] && [ ! -L "$ZSHRC" ]; }; } &&
       cat >> "$ZSHRC" <<'ZSH'
 
-# Agent Comms PATH
+# OutBuild PATH
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
 ZSH
     then
-      echo "Added ~/.local/bin to $ZSHRC. Open a new terminal or reload that file to use agc."
+      echo "Added ~/.local/bin to $ZSHRC. Open a new terminal or reload that file to use outbuild."
     else
-      echo "Could not update $ZSHRC. Add ~/.local/bin to your shell's PATH to use agc." >&2
+      echo "Could not update $ZSHRC. Add ~/.local/bin to your shell's PATH to use outbuild." >&2
     fi
     ;;
   darwin:*)
     case ":$PATH:" in
       *":"${INSTALL_DIR%/}":"*) ;;
-      *) echo "Add $INSTALL_DIR to your shell's PATH to use agc." ;;
+      *) echo "Add $INSTALL_DIR to your shell's PATH to use outbuild." ;;
     esac
     ;;
 esac

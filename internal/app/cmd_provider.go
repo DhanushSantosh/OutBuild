@@ -34,7 +34,7 @@ func (c *cli) providerCmd() *cobra.Command {
 					{Label: "Registered by", Value: c.actor},
 					{Label: "Sequence", Value: fmt.Sprint(event.Sequence)},
 				},
-				Hint: fmt.Sprintf("Register an agent with `agent-comms agent register --provider %s`.", name),
+				Hint: fmt.Sprintf("Register an agent with `outbuild agent register --provider %s`.", name),
 			})
 		},
 	}
@@ -146,7 +146,7 @@ func (c *cli) offerProviderRegistration(st model.State, name string) error {
 	if err := model.ValidateProviderName(name); err != nil {
 		return fmt.Errorf("agent register: unknown provider %q (%v); known providers: %s", name, err, accepted)
 	}
-	verb, command := "register", "agent-comms provider add "+name
+	verb, command := "register", "outbuild provider add "+name
 	if existing, ok := st.Providers[name]; ok && existing.Status == model.ProviderStatusRetired {
 		verb = "reactivate"
 	}

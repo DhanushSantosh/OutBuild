@@ -22,9 +22,9 @@ const defaultNavItems: readonly SiteHeaderNavItem[] = [
 export function SiteHeader({ documentationUrl, navItems = defaultNavItems }: SiteHeaderProperties) {
   return (
     <header className="site-header" data-site-header>
-      <a className="brand" href="/" aria-label="Agent Comms home">
+      <a className="brand" href="/" aria-label="OutBuild home">
         <BrandMark />
-        <span>Agent Comms</span>
+        <span>OutBuild</span>
       </a>
       <button
         className="menu-toggle"

@@ -73,7 +73,7 @@ func TestWorkerCreatesStructuredFollowUpInvocation(t *testing.T) {
 	worker := newTestWorker(t, instance, root)
 	worker.run = func(context.Context, model.Invocation) (string, error) {
 		return `Handing verification to DAMON.
-AGENT_COMMS_INVOKE: {"target":"claude-damon","instruction":"Verify the result","expected_result":"Return an acknowledgement","priority":"NORMAL","expires_in_seconds":600}`, nil
+OUTBUILD_INVOKE: {"target":"claude-damon","instruction":"Verify the result","expected_result":"Return an acknowledgement","priority":"NORMAL","expires_in_seconds":600}`, nil
 	}
 	if err := worker.Run(context.Background()); err != nil {
 		t.Fatal(err)
@@ -296,7 +296,7 @@ func TestWorkerCodexOmitsAppendSystemPrompt(t *testing.T) {
 func TestClaudeUserPromptOmitsRuntimeFraming(t *testing.T) {
 	invocation := model.Invocation{ID: "inv-1", RequestedBy: "owner", Priority: "NORMAL", Instruction: "Do the thing"}
 	prompt := claudeUserPrompt(invocation)
-	if strings.Contains(prompt, "autonomous Agent Comms runtime") || strings.Contains(prompt, actionLinePrefix) {
+	if strings.Contains(prompt, "autonomous OutBuild runtime") || strings.Contains(prompt, actionLinePrefix) {
 		t.Fatalf("claude user prompt leaked runtime framing: %q", prompt)
 	}
 	if !strings.Contains(prompt, "inv-1") || !strings.Contains(prompt, "Do the thing") {

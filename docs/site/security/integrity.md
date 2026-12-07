@@ -8,7 +8,7 @@ lastVerified: 2026-08-01
 related: [security/identity, reference/glossary]
 ---
 
-Agent Comms uses dual attestation: actors sign intent before sequencing; the authority signs the committed event head after validation and persistence.
+OutBuild uses dual attestation: actors sign intent before sequencing; the authority signs the committed event head after validation and persistence.
 
 ## Mutation boundary
 
@@ -19,9 +19,9 @@ The receipt binds project, sequence, event hash, actor-intent hash, and commit t
 ## Verification levels
 
 ```sh
-agent-comms verify
-agent-comms history --limit 100
-agent-comms export jsonl
+outbuild verify
+outbuild history --limit 100
+outbuild export jsonl
 ```
 
 Verification can check actor intent, authority receipts, a sequence range, or the complete chain. JSONL export preserves event evidence for independent processing.

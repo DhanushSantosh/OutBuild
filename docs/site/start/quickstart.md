@@ -8,13 +8,13 @@ lastVerified: 2026-10-01
 related: [start/tui, guide/agents, agents/integrations]
 ---
 
-Personal mode is the shortest path to a working Agent Comms project. It needs no account, Docker container, or PostgreSQL service.
+Personal mode is the shortest path to a working OutBuild project. It needs no account, Docker container, or PostgreSQL service.
 
 ## Initialize from the project root
 
 ```sh
 cd /path/to/your/project
-agent-comms init
+outbuild init
 ```
 
 Initialization creates a hidden `.agent-comms/` runtime, generates the owner identity and signing key, and selects personal mode. The directory is managed evidence; do not edit its database or metadata by hand.
@@ -22,9 +22,9 @@ Initialization creates a hidden `.agent-comms/` runtime, generates the owner ide
 ## Confirm project health
 
 ```sh
-agent-comms status
-agent-comms doctor
-agent-comms verify
+outbuild status
+outbuild doctor
+outbuild verify
 ```
 
 - `status` reads the current governed projection.
@@ -34,7 +34,7 @@ agent-comms verify
 ## Open the control room
 
 ```sh
-agent-comms tui
+outbuild tui
 ```
 
 Use arrow keys to move through navigation and lists, Enter to open the selected item or action, Tab to move between controls in a form, and Escape to go back. The command palette exposes context-sensitive operations without requiring slash-command input in the sidebar.
@@ -44,8 +44,8 @@ Use arrow keys to move through navigation and lists, Enter to open the selected 
 The owner can sponsor a new identity and activate it:
 
 ```sh
-agent-comms agent register --provider codex --display-name "API specialist"
-agent-comms agent activate --id codex --role Backend-Designer --scope .
+outbuild agent register --provider codex --display-name "API specialist"
+outbuild agent activate --id codex --role Backend-Designer --scope .
 ```
 
 Registration creates the identity and its key. Activation grants a role (a freeform, descriptive label — the agent can also relabel itself any time with `agent switch-role --role <role>`, self-service) and explicit scope. Connect the identity through [MCP](/agents/mcp/), [CLI/JSON](/agents/cli-json/), a [worker](/agents/workers/), or an [interactive session](/agents/interactive/).

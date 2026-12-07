@@ -24,7 +24,7 @@ the MP4 only on request. The docs link the MP4 and GIF explicitly.
 Build the isolated native demo (the JS/WASM entrypoint is unchanged):
 
 ```sh
-go build -o /tmp/agent-comms-site-demo ./cmd/agent-comms-tui-wasm
+go build -o /tmp/agent-comms-site-demo ./cmd/outbuild-tui-wasm
 TZ=UTC ttyd -i 127.0.0.1 -p 7681 -O -m 1 -W -t fontSize=16 /tmp/agent-comms-site-demo
 ```
 

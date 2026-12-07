@@ -1,6 +1,6 @@
 ---
 title: Protocol glossary
-description: Use Agent Comms terms consistently across the CLI, TUI, MCP, service, and project documentation.
+description: Use OutBuild terms consistently across the CLI, TUI, MCP, service, and project documentation.
 section: Reference
 order: 4
 audience: Everyone

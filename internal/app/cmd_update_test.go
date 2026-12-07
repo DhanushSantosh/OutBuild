@@ -184,7 +184,7 @@ func TestUpdateDoesNotReconcileProjectsWithTheOutgoingBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(project, ".agentcomms"),
-		[]byte("# Agent Comms managed bootstrap\nruntime = .agent-comms\nmode = personal\n"), 0o644); err != nil {
+		[]byte("# OutBuild managed bootstrap\nruntime = .agent-comms\nmode = personal\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	config := `{"schema_version":"2.2.0","toolkit_version":"9.9.9","minimum_toolkit_version":"9.9.9",` +

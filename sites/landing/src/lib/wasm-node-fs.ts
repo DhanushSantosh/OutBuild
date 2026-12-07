@@ -1,7 +1,7 @@
 // A minimal in-memory filesystem for the Go WASM runtime (wasm_exec.js),
 // installed onto `globalThis.fs` before wasm_exec.js runs.
 //
-// Why this exists: cmd/agent-comms-tui-wasm/bootstrap.go seeds its demo
+// Why this exists: cmd/outbuild-tui-wasm/bootstrap.go seeds its demo
 // project with real os.MkdirTemp/os.MkdirAll/os.WriteFile/os.ReadFile calls
 // (see internal/identity's credential store and internal/store's
 // config.json, both plain-Go code paths shared with the real CLI -- not

@@ -40,7 +40,7 @@ type MemoryCache struct {
 // internal/localcache.Cache.Open, it does not require a server public key
 // up front: in the WASM demo, MemoryCache and MemoryAuthority are wired
 // together in the same process by the same caller (see
-// cmd/agent-comms-tui-wasm), so there is no untrusted network boundary
+// cmd/outbuild-tui-wasm), so there is no untrusted network boundary
 // between "receipt was issued" and "receipt is being cached" the way there
 // is for the real product's daemon talking to a remote authority server.
 // Call SetServerPublicKey to opt into the real cryptographic receipt-
@@ -324,7 +324,7 @@ func (c *MemoryCache) Drafts(_ context.Context, projectID string, limit int) ([]
 // internal/localcache.Cache.DeleteDraft's contract: keyed on
 // (projectID, draftID), and an absent draft is a CodeValidation error
 // rather than a silent success. MemoryCache doubles as the WASM demo's
-// draftStore (see cmd/agent-comms-tui-wasm/bootstrap.go), so it has to
+// draftStore (see cmd/outbuild-tui-wasm/bootstrap.go), so it has to
 // satisfy the same interface the on-disk stores do.
 func (c *MemoryCache) DeleteDraft(_ context.Context, projectID, draftID string) error {
 	if strings.TrimSpace(projectID) == "" || strings.TrimSpace(draftID) == "" {

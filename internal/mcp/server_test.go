@@ -116,7 +116,7 @@ func TestInitializeAndToolCatalog(t *testing.T) {
 		t.Fatalf("initialize did not report the supplied binary version: %s", out.String())
 	}
 	for _, want := range []string{
-		"agent-comms", `"identity"`, `"get_started"`, "task_create", "message_post", "invocation_request",
+		"outbuild", `"identity"`, `"get_started"`, "task_create", "message_post", "invocation_request",
 		"invocation_get", "invocation_redeliver", "invocation_policy_set",
 		"invocation_next", "invocation_listen", "invocation_claim",
 		"runtime_register", "runtime_configure", "runtime_heartbeat", "verify", `"agent_revoke"`,

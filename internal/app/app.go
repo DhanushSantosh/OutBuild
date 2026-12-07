@@ -28,7 +28,7 @@ import (
 
 var Version = buildinfo.Version
 
-const APIVersion = "agent-comms/v1"
+const APIVersion = "outbuild/v1"
 
 const (
 	interactiveHeartbeatInterval = 15 * time.Second
@@ -124,7 +124,7 @@ func (e *ExitError) Error() string { return e.Err.Error() }
 // ContainsJSONFlag reports whether --json is literally present in args.
 // Used both here (to still emit a JSON-formatted error when a cobra-level
 // parse failure happens before c.json's normal flag binding runs) and by
-// cmd/agent-comms/main.go (to avoid double-printing a plain-text error
+// cmd/outbuild/main.go (to avoid double-printing a plain-text error
 // alongside one Run already emitted as JSON) -- kept as one canonical
 // implementation shared by both, rather than two copies that could drift
 // out of sync with each other about what counts as "the --json flag was
@@ -280,7 +280,7 @@ func errorHint(code string) string {
 	case "OFFLINE", "UNAVAILABLE":
 		return "Check runtime connectivity and retry."
 	case "NOT_A_PROJECT":
-		return "Run `agent-comms init` here to start a new project, or run this command from an existing one."
+		return "Run `outbuild init` here to start a new project, or run this command from an existing one."
 	default:
 		return "Run the command with --help or use --verbose for more operational context."
 	}
@@ -302,16 +302,16 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 	path := cmd.CommandPath()
 	switch {
 	case name == "version", name == "init", name == "completion",
-		strings.HasPrefix(path, "agent-comms project upgrade"),
-		path == "agent-comms daemon serve",
-		path == "agent-comms live serve", path == "agent-comms live attach",
-		path == "agent-comms runtime verify-adapter":
+		strings.HasPrefix(path, "outbuild project upgrade"),
+		path == "outbuild daemon serve",
+		path == "outbuild live serve", path == "outbuild live attach",
+		path == "outbuild runtime verify-adapter":
 		return projectExempt
-	case path == "agent-comms update",
-		path == "agent-comms profile list", path == "agent-comms profile use":
+	case path == "outbuild update",
+		path == "outbuild profile list", path == "outbuild profile use":
 		return projectUserOnly
 	case name == "config", name == "doctor", name == "agent-instructions",
-		path == "agent-comms profile current":
+		path == "outbuild profile current":
 		return projectOptional
 	default:
 		return projectRequired
@@ -320,11 +320,11 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 
 func (c *cli) root() *cobra.Command {
 	r := &cobra.Command{
-		Use:   "agent-comms",
+		Use:   "outbuild",
 		Short: "Governed coordination for concurrent agents",
-		Long: "Agent Comms coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\n" +
+		Long: "OutBuild coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\n" +
 			"Output contracts: --output human|plain|json|jsonl. Human is TTY-aware; plain is stable text; JSON preserves the versioned envelope; JSONL is available only for natural streams.\n\n" +
-			"The installer makes this CLI available as `outbuild`, `agent-comms`, and `agc`.",
+			"Run `outbuild` or its short alias `ob`.",
 		Example: "  outbuild status\n" +
 			"  outbuild task list --output plain\n" +
 			"  outbuild watch --output jsonl\n" +
@@ -339,7 +339,7 @@ func (c *cli) root() *cobra.Command {
 			case string(cliui.ModeJSON):
 				c.json = true
 			case string(cliui.ModeJSONL):
-				if cmd.CommandPath() != "agent-comms watch" && cmd.CommandPath() != "agent-comms invocation listen" {
+				if cmd.CommandPath() != "outbuild watch" && cmd.CommandPath() != "outbuild invocation listen" {
 					return errors.New("--output jsonl is not supported by this command")
 				}
 				c.jsonl = true
@@ -367,7 +367,7 @@ func (c *cli) root() *cobra.Command {
 				// `<installed> project upgrade --all-known`). Skipping here
 				// leaves exactly one reconcile pass, performed by the
 				// version that will actually be running afterwards.
-				if cmd.CommandPath() == "agent-comms update" {
+				if cmd.CommandPath() == "outbuild update" {
 					return nil
 				}
 				warnings, e := c.reconcileUserInstallation(cmd.Context(), "")
@@ -389,7 +389,7 @@ func (c *cli) root() *cobra.Command {
 				if !initializedProject(root) {
 					return &projectlifecycle.Error{
 						Code:    projectlifecycle.CodeNotAProject,
-						Message: fmt.Sprintf("%s is not an Agent Comms project", root),
+						Message: fmt.Sprintf("%s is not an OutBuild project", root),
 					}
 				}
 			}
@@ -565,7 +565,7 @@ func configureRootHelp(root *cobra.Command) {
 		"profile": "Inspect and select local signing profiles",
 		"status":  "Show a concise project operational summary",
 		"task":    "Coordinate ownership, leases, handoffs, and task lifecycle", "tui": "Open the full-screen control room",
-		"update": "Check for and install verified Agent Comms releases", "verify": "Verify the signed project event chain",
+		"update": "Check for and install verified OutBuild releases", "verify": "Verify the signed project event chain",
 		"version": "Show binary, schema, and project format versions", "watch": "Stream changes that require operator attention",
 	}
 	for _, command := range root.Commands() {

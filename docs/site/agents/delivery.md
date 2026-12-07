@@ -21,7 +21,7 @@ An explicit preferred runtime narrows both delivery and claim eligibility. Multi
 ## Set target policy
 
 ```sh
-agent-comms invocation policy set \
+outbuild invocation policy set \
   --agent <agent-id> \
   --mode TRUSTED \
   --trusted-actor PRICE \
@@ -49,7 +49,7 @@ These records prove transport actions only. `CLAIMED` proves that an eligible ta
 ## Explicit redelivery
 
 ```sh
-agent-comms invocation redeliver --id <invocation> --runtime <agent-id>
+outbuild invocation redeliver --id <invocation> --runtime <agent-id>
 ```
 
 Redelivery is allowed for open, unclaimed `PENDING` or `NOTIFIED` invocations. A failed later attempt does not erase an earlier successful delivery. Automatic attempt leases prevent duplicate active deliveries and allow abandoned attempts to recover after expiry.

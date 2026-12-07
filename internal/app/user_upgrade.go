@@ -83,10 +83,10 @@ func (c *cli) reconcileUserInstallation(ctx context.Context, currentRoot string)
 			if root == cleanedCurrentRoot {
 				return warnings, &projectlifecycle.Error{
 					Code:    projectlifecycle.CodeUpgradeRequired,
-					Message: "this project has confirmation-required migrations; run `agent-comms project upgrade`",
+					Message: "this project has confirmation-required migrations; run `outbuild project upgrade`",
 				}
 			}
-			warnings = append(warnings, fmt.Sprintf("project %s has confirmation-required upgrades pending; run `agent-comms project upgrade` for that project", root))
+			warnings = append(warnings, fmt.Sprintf("project %s has confirmation-required upgrades pending; run `outbuild project upgrade` for that project", root))
 			allClean = false
 			continue
 		}
@@ -164,7 +164,7 @@ func (c *cli) knownProjectRoots(currentRoot string) ([]string, error) {
 // subdirectory. Several unrelated code paths (sessionbind's runtime-session
 // cache, the claude/codex/opencode live-serve caches, worker adapter state)
 // write into <root>/.agent-comms/cache eagerly, independent of whether
-// `agent-comms init` was ever run there; a stray directory left behind that
+// `outbuild init` was ever run there; a stray directory left behind that
 // way must never be mistaken for a real project by knownProjectRoots/
 // upgradeRoots, or `update apply`/`project upgrade --all-known` crashes
 // trying to read a config.json that was never created (confirmed live: a

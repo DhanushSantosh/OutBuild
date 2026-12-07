@@ -1,5 +1,5 @@
 // Thin JS glue between xterm.js and the agent-comms-tui-wasm Go program's
-// syscall/js exports (see cmd/agent-comms-tui-wasm/jsbridge.go).
+// syscall/js exports (see cmd/outbuild-tui-wasm/jsbridge.go).
 //
 // launchAgentCommsTUI(container) mounts a themed xterm.js Terminal into
 // `container`, wires its keystrokes/resizes to the WASM program's exported
@@ -133,7 +133,7 @@ export async function launchAgentCommsTUI(container) {
 
   const go = new Go(); // eslint-disable-line no-undef -- wasm_exec.js global
   const wasm = await WebAssembly.instantiateStreaming(
-    fetch("/tui/agent-comms-tui.wasm"),
+    fetch("/tui/outbuild-tui.wasm"),
     go.importObject,
   );
   // go.run() does not resolve until the Go program exits, and this program

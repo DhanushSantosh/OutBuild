@@ -13,7 +13,7 @@ Tasks turn planned work into explicit ownership. A claim carries a lease and dec
 ## Create and offer work
 
 ```sh
-agent-comms task create \
+outbuild task create \
   --id task-api-auth \
   --title "Add token rotation" \
   --repository local \
@@ -22,7 +22,7 @@ agent-comms task create \
   --resource tests/auth \
   --risk ROUTINE
 
-agent-comms task offer --id task-api-auth --to <agent-a> --expires-in 1h
+outbuild task offer --id task-api-auth --to <agent-a> --expires-in 1h
 ```
 
 Resources are coordination scopes, not filesystem permissions. Choose the narrowest stable paths or logical resources that describe where writes may happen.
@@ -30,11 +30,11 @@ Resources are coordination scopes, not filesystem permissions. Choose the narrow
 ## Claim and execute
 
 ```sh
-agent-comms --actor <agent-a> task claim --id task-api-auth --duration 4h
-agent-comms --actor <agent-a> task start --id task-api-auth
-agent-comms --actor <agent-a> task renew --id task-api-auth --progress "rotation path implemented; adding failure tests"
-agent-comms --actor <agent-a> task review --id task-api-auth --summary "ready for review"
-agent-comms --actor <agent-a> task complete --id task-api-auth --summary "token rotation and tests complete"
+outbuild --actor <agent-a> task claim --id task-api-auth --duration 4h
+outbuild --actor <agent-a> task start --id task-api-auth
+outbuild --actor <agent-a> task renew --id task-api-auth --progress "rotation path implemented; adding failure tests"
+outbuild --actor <agent-a> task review --id task-api-auth --summary "ready for review"
+outbuild --actor <agent-a> task complete --id task-api-auth --summary "token rotation and tests complete"
 ```
 
 A heartbeat only proves process presence. Lease renewal requires a progress-bearing summary. This prevents a silent process from retaining work indefinitely.
@@ -42,9 +42,9 @@ A heartbeat only proves process presence. Lease renewal requires a progress-bear
 ## Block, hand off, or take over
 
 ```sh
-agent-comms --actor <agent-a> task block --id task-api-auth --summary "waiting for security decision"
-agent-comms --actor <agent-a> task handoff --id task-api-auth --to <agent-b> --summary "implementation complete; verify threat cases"
-agent-comms --actor <agent-b> task handoff --id task-api-auth --accept --summary "accepted verification"
+outbuild --actor <agent-a> task block --id task-api-auth --summary "waiting for security decision"
+outbuild --actor <agent-a> task handoff --id task-api-auth --to <agent-b> --summary "implementation complete; verify threat cases"
+outbuild --actor <agent-b> task handoff --id task-api-auth --accept --summary "accepted verification"
 ```
 
 Takeovers and shared-write exceptions are governed transitions. The authority rechecks role, lease, resource overlap, and required approval against the same locked state used to append the event. If the approval has an expiry, a new takeover or overlapping claim must occur before it expires; an already-granted lease is not revoked by expiry. Each takeover consumes exactly one eligible approval, so a later takeover needs a fresh authorization. Within a trusted self-hosted team, an orchestrator may approve its own takeover and any trusted active principal may redeem that approval.

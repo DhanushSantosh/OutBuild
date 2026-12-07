@@ -357,9 +357,9 @@ func TestNormalizeForMatchIsCaseInsensitiveAndStripsPunctuation(t *testing.T) {
 // forwards the same real, wrapping rendering verbatim, so this risk is
 // exactly as real here as it was there.
 func TestEchoedSurvivesBoxDrawingWrapPrefix(t *testing.T) {
-	original := `Agent Comms: new invocation "verify-fix-3" is pending for you (requested by owner). Run agent-comms invocation list --status PENDING --to opencode-runner --json to see it, then handle it per your existing protocol.`
-	wrapped := []byte("        ┃  Agent Comms: new invocation \"verify-fix-3\" is pending for you (\n" +
-		"        ┃  requested by owner). Run agent-comms invocation list --status PENDING\n" +
+	original := `OutBuild: new invocation "verify-fix-3" is pending for you (requested by owner). Run outbuild invocation list --status PENDING --to opencode-runner --json to see it, then handle it per your existing protocol.`
+	wrapped := []byte("        ┃  OutBuild: new invocation \"verify-fix-3\" is pending for you (\n" +
+		"        ┃  requested by owner). Run outbuild invocation list --status PENDING\n" +
 		"        ┃  --to opencode-runner --json to see it, then handle it per your\n" +
 		"        ┃  existing protocol.")
 	if !echoed(wrapped, original) {
@@ -403,7 +403,7 @@ func TestEchoedSurvivesInterleavedCursorMovement(t *testing.T) {
 // as never-delivered and the caller would keep retrying (or time out and
 // refuse to send Enter) even though the target genuinely has the message.
 func TestEchoedFallsBackToInvocationIDWhenFullTextIsShredded(t *testing.T) {
-	original := "You are the autonomous Agent Comms runtime for agent HULK.\n" +
+	original := "You are the autonomous OutBuild runtime for agent HULK.\n" +
 		"Invocation ID: inv-047\nRequester: owner\nPriority: NORMAL\n\n" +
 		"Instruction:\nCheck system health"
 	// The rest of the message is unrecognizable after a redraw, but the
@@ -442,9 +442,9 @@ func TestIsBusyIgnoresColorCodesAroundMarker(t *testing.T) {
 }
 
 func TestEchoedMatchesTokenNGramsAcrossInterleavedTUIStatusHeaders(t *testing.T) {
-	deliveredText := "Agent Comms: new invocation is pending for you. Run agent-comms invocation list to see it."
+	deliveredText := "OutBuild: new invocation is pending for you. Run outbuild invocation list to see it."
 	interleavedTUIBuffer := []byte(
-		"Agent Comms: new invocation\n" +
+		"OutBuild: new invocation\n" +
 			"─── [Gemini 2.5 Pro] ─── [status: active] ───\n" +
 			"is pending for you. Run agent-comms\n" +
 			"─── [tokens: 1420] ───\n" +
@@ -456,8 +456,8 @@ func TestEchoedMatchesTokenNGramsAcrossInterleavedTUIStatusHeaders(t *testing.T)
 }
 
 func TestTokenizeStripsPunctuationAndBorderChars(t *testing.T) {
-	tokens := tokenize("┃  Agent Comms: --status PENDING (v2.1)  ┃")
-	expected := []string{"agent", "comms", "status", "pending", "v2", "1"}
+	tokens := tokenize("┃  OutBuild: --status PENDING (v2.1)  ┃")
+	expected := []string{"outbuild", "status", "pending", "v2", "1"}
 	if len(tokens) != len(expected) {
 		t.Fatalf("tokenize returned %v, want %v", tokens, expected)
 	}

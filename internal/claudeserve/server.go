@@ -287,7 +287,7 @@ func saveServerInfo(path string, info ServerInfo) error {
 func spawnServer(ctx context.Context, workDir string) (string, error) {
 	executable, err := os.Executable()
 	if err != nil {
-		return "", fmt.Errorf("claudeserve: locate Agent Comms executable: %w", err)
+		return "", fmt.Errorf("claudeserve: locate OutBuild executable: %w", err)
 	}
 	if resolved, resolveErr := filepath.EvalSymlinks(executable); resolveErr == nil {
 		executable = resolved

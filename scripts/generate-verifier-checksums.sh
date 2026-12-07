@@ -14,10 +14,10 @@ for TARGET in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 d
   GOARCH=${TARGET#*/}
   EXT=
   [ "$GOOS" = windows ] && EXT=.exe
-  NAME="agent-comms-verify-$GOOS-$GOARCH$EXT"
+  NAME="outbuild-verify-$GOOS-$GOARCH$EXT"
   CGO_ENABLED=0 GOOS=$GOOS GOARCH=$GOARCH GOTOOLCHAIN=$RELEASE_GO_VERSION go build -buildvcs=false -trimpath \
     -ldflags="-s -w -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=${VERSION#v}" \
-    -o "$TMP/$NAME" ./cmd/agent-comms-verify
+    -o "$TMP/$NAME" ./cmd/outbuild-verify
   DIGEST=$(sha256sum "$TMP/$NAME" 2>/dev/null | awk '{print $1}' || shasum -a 256 "$TMP/$NAME" | awk '{print $1}')
   echo "$VERSION $NAME $DIGEST"
 done

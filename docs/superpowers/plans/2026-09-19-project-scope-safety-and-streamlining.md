@@ -15,8 +15,8 @@
 - Breaking changes are acceptable and expected (pre-1.0, no deprecation aliases) — matches every prior CLI RFC in this repo.
 - Every new/changed exported behavior needs a `CHANGELOG.md` entry under `[Unreleased]` (Added/Changed/Fixed/Breaking, per this repo's own convention — see any existing entry for the bullet style).
 - Any test that now transitively depends on `identity.ConfigDir()` (because it calls something that now calls `sessioncache.Path`) MUST set `t.Setenv("AGENT_COMMS_CONFIG_DIR", t.TempDir())` first, or it will read/write the real machine's `~/.config/agent-comms/` during `go test`.
-- After every task: `go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination)`, `go vet ./...`, and the specific package's tests must pass before moving to the next task.
-- `agent-comms-docgen --check` only needs to pass once, after Task 8 and Task 9 (the two tasks that change the CLI's help/flags surface) — regenerate with `go run ./cmd/agent-comms-docgen` and commit the diff as part of Task 9.
+- After every task: `go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination)`, `go vet ./...`, and the specific package's tests must pass before moving to the next task.
+- `agent-comms-docgen --check` only needs to pass once, after Task 8 and Task 9 (the two tasks that change the CLI's help/flags surface) — regenerate with `go run ./cmd/outbuild-docgen` and commit the diff as part of Task 9.
 - Commit after every task, following this repo's existing commit-message style (a summary line, a body explaining root cause/rationale, ending with `Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>`).
 
 ---
@@ -221,7 +221,7 @@ Since `store.Runtime` was the only use of the `store` package in this file, remo
 - [ ] **Step 9: Run the full app package tests**
 
 ```bash
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./... && go test ./internal/app/... -count=1
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./... && go test ./internal/app/... -count=1
 ```
 
 Expected: all pass. (This also exercises every existing caller of `currentInitializedProject` and `initializedProject`, confirming the dedupe didn't change behavior for any already-passing test.)
@@ -562,7 +562,7 @@ Expected: PASS
 - [ ] **Step 6: Build and vet the whole repo**
 
 ```bash
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./...
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./...
 ```
 
 Expected: clean (`sessionbind.Path`/`Save`/`Load` have no external callers whose call sites need updating beyond what's already in this task — `internal/app/*.go` calls `Save`/`Load`, not `Path`, and neither of those two public signatures changed).
@@ -683,7 +683,7 @@ Add `"strings"` to the test file's imports if not already present.
 
 ```bash
 go test ./internal/claudeserve/... -run TestServerInfoPathNeverPointsInsideProjectRoot -v
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./...
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./...
 ```
 
 Expected: both clean.
@@ -766,7 +766,7 @@ func TestServerInfoPathNeverPointsInsideProjectRoot(t *testing.T) {
 
 ```bash
 go test ./internal/codexserve/... -v
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./...
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./...
 ```
 
 Expected: both clean.
@@ -848,7 +848,7 @@ func TestServerInfoPathNeverPointsInsideProjectRoot(t *testing.T) {
 
 ```bash
 go test ./internal/opencodeclient/... -v
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./...
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./...
 ```
 
 Expected: both clean.
@@ -1224,7 +1224,7 @@ Expected: PASS
 - [ ] **Step 7: Run the full app package test suite**
 
 ```bash
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./... && go test ./internal/app/... -count=1
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./... && go test ./internal/app/... -count=1
 ```
 
 Expected: all pass. Pay particular attention to any pre-existing test that referenced `update check`/`update apply` by name (search `grep -rn '"check"\|"apply"' internal/app/*_test.go` before this step to know what to expect) — fix any that broke by updating them to invoke `update` instead, preserving their original assertions about the underlying behavior.
@@ -1344,7 +1344,7 @@ Expected: PASS
 - [ ] **Step 5: Run the full app package test suite**
 
 ```bash
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./... && go test ./internal/app/... -count=1
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./... && go test ./internal/app/... -count=1
 ```
 
 Expected: all pass.
@@ -1362,8 +1362,8 @@ Append to the same `**Fixed**` section (under the `update` bullet added in Task 
 - [ ] **Step 7: Regenerate the CLI reference and verify docgen**
 
 ```bash
-go run ./cmd/agent-comms-docgen
-go run ./cmd/agent-comms-docgen --check
+go run ./cmd/outbuild-docgen
+go run ./cmd/outbuild-docgen --check
 ```
 
 Expected: the second command exits 0. Review the diff to `sites/docs/src/generated/reference.json` — it should show `update check`/`update apply`/`project upgrade status` removed and the new single `update` command's flags/summary added, nothing else.
@@ -1401,8 +1401,8 @@ Expected: all packages `ok` (41+ packages, matching the count from before this p
 - [ ] **Step 2: Full build and vet**
 
 ```bash
-go build $(go list ./... | grep -v cmd/agent-comms-tui-wasm | grep -v internal/contamination) && go vet ./...
-GOOS=js GOARCH=wasm go build ./cmd/agent-comms-tui-wasm/...
+go build $(go list ./... | grep -v cmd/outbuild-tui-wasm | grep -v internal/contamination) && go vet ./...
+GOOS=js GOARCH=wasm go build ./cmd/outbuild-tui-wasm/...
 ```
 
 Expected: both clean.
@@ -1410,7 +1410,7 @@ Expected: both clean.
 - [ ] **Step 3: docgen check**
 
 ```bash
-go run ./cmd/agent-comms-docgen --check
+go run ./cmd/outbuild-docgen --check
 ```
 
 Expected: clean (already regenerated in Task 8, this just re-confirms nothing since drifted).
@@ -1418,7 +1418,7 @@ Expected: clean (already regenerated in Task 8, this just re-confirms nothing si
 - [ ] **Step 4: Real-binary smoke test**
 
 ```bash
-go build -o /tmp/agc-rfc0035-smoke ./cmd/agent-comms
+go build -o /tmp/agc-rfc0035-smoke ./cmd/outbuild
 mkdir -p /tmp/agc-rfc0035-smoke-nonproj && cd /tmp/agc-rfc0035-smoke-nonproj
 /tmp/agc-rfc0035-smoke task list 2>&1; echo "exit: $?"
 ```

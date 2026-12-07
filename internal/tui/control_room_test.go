@@ -200,7 +200,7 @@ func TestOverviewInboxShortcutOpensActionableDetail(t *testing.T) {
 }
 
 // TestAuditHealthSurfacesDoctorFindings confirms Audit & health shows
-// exactly what `agent-comms doctor` would report -- previously this panel
+// exactly what `outbuild doctor` would report -- previously this panel
 // only rendered chain integrity and lifecycle, never doctor's findings, so
 // diagnosing a project required leaving the TUI entirely.
 func TestAuditHealthSurfacesDoctorFindings(t *testing.T) {

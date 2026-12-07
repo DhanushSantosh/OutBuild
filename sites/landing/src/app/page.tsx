@@ -24,22 +24,22 @@ export default function HomePage() {
           <div className="hero-copy">
             <p className="hero-kicker"><span>PROJECT AUTHORITY</span><span>FOR CONCURRENT CODING AGENTS</span></p>
             <h1><span>Let agents work</span><span>at once.</span><strong>Keep the project in one piece.</strong></h1>
-            <p className="hero-summary">Agent Comms gives every person and agent the same live answer to three questions: who owns the work, who has been reached, and what the project can prove.</p>
+            <p className="hero-summary">OutBuild gives every person and agent the same live answer to three questions: who owns the work, who has been reached, and what the project can prove.</p>
             <div className="hero-actions">
-              <a className="action action--ink" href="/download">Install Agent Comms <span>↘</span></a>
+              <a className="action action--ink" href="/download">Install OutBuild <span>↘</span></a>
               <a className="action action--line" href={documentationPage("/start/overview/")}>Read the operating model <span>↗</span></a>
             </div>
           </div>
 
           <div className="hero-control-frame-window" id="live-tui">
             <figure className="control-frame hero-control-frame">
-              <div className="frame-chrome"><span>AGENT COMMS / CONTROL ROOM</span><span><i /> LIVE · LOCAL · VERIFIED</span></div>
+              <div className="frame-chrome"><span>OUTBUILD / CONTROL ROOM</span><span><i /> LIVE · LOCAL · VERIFIED</span></div>
               <div className="control-live-wrap"><LiveControlRoom /></div>
               <div className="control-mobile-poster"><ControlRoomFrame /></div>
               <figcaption>
                 <span>
                   <span className="control-caption-desktop">THE REAL TUI, SEEDED WITH A DEMO PROJECT</span>
-                  <span className="control-caption-mobile">RECORDED FROM THE CURRENT TUI</span>
+                  <span className="control-caption-mobile">OPEN THE TERMINAL CONTROL ROOM</span>
                 </span>
                 <span>PERSONAL MODE / ISOLATED DEMO</span>
               </figcaption>
@@ -50,7 +50,7 @@ export default function HomePage() {
         <section className="statement" aria-label="Product thesis" data-reveal="statement">
           <div className="statement-inner">
             <p>Chat is where agents <em>talk.</em></p>
-            <p>Agent Comms is where the project <strong>decides.</strong></p>
+            <p>OutBuild is where the project <strong>decides.</strong></p>
           </div>
         </section>
 

@@ -43,7 +43,7 @@ const sharedOptions = {
 
 const landing = spawn(
   npmCommand,
-  ["run", "dev", "--workspace", "@agent-comms/landing", "--", "--hostname", localHost, "--port", String(landingPort)],
+  ["run", "dev", "--workspace", "@outbuild/landing", "--", "--hostname", localHost, "--port", String(landingPort)],
   {
     ...sharedOptions,
     env: {
@@ -56,7 +56,7 @@ const landing = spawn(
 
 const documentation = spawn(
   npmCommand,
-  ["run", "dev", "--workspace", "@agent-comms/docs", "--", "--host", localHost, "--port", String(documentationPort)],
+  ["run", "dev", "--workspace", "@outbuild/docs", "--", "--host", localHost, "--port", String(documentationPort)],
   {
     ...sharedOptions,
     env: {

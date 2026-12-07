@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for improving Agent Comms. All development, including urgent fixes, targets the `dev` branch; `main` only ever receives release promotions from `dev` -- never a branch cut directly from `main`. See [release process](docs/releasing.md#urgent-fixes).
+Thank you for improving OutBuild. All development, including urgent fixes, targets the `dev` branch; `main` only ever receives release promotions from `dev` -- never a branch cut directly from `main`. See [release process](docs/releasing.md#urgent-fixes).
 
 Just want to run what's on `dev` right now, not submit a change? Skip ahead to [Build from source](#build-from-source) -- everything above it is about opening a pull request.
 
@@ -24,44 +24,44 @@ Just want to run what's on `dev` right now, not submit a change? Skip ahead to [
 
 ## Build from source
 
-Source builds are for trying what's on `dev` before it's released, or for running a binary you built yourself instead of a download. They're unsigned and aren't a substitute for [release verification](docs/site/security/releases.md) -- install a [signed release](https://agentcomms-docs.vercel.app/start/install/) for regular use.
+Source builds are for trying what's on `dev` before it's released, or for running a binary you built yourself instead of a download. They're unsigned and aren't a substitute for [release verification](docs/site/security/releases.md) -- install a [signed release](docs/site/start/install.md) for regular use.
 
 Build the current development branch:
 
 ```sh
-git clone https://github.com/DhanushSantosh/AgentComms.git
-cd AgentComms
+git clone https://github.com/DhanushSantosh/AgentComms.git OutBuild
+cd OutBuild
 git switch dev
 version="$(git describe --tags --abbrev=0 | sed 's/^v//')-dev"
-go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$version -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$version" -o ./bin/agent-comms ./cmd/agent-comms
-./bin/agent-comms version
+go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$version -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$version" -o ./bin/outbuild ./cmd/outbuild
+./bin/outbuild version
 ```
 
-That's a working `agent-comms` built from `dev`'s current tip. It has no verifiable release signature. `agent-comms update` is available and can replace it with a verified release. Check the Build field in `agent-comms version` to identify the source revision. Builds target the Go version declared in `go.mod`.
+That's a working `outbuild` built from `dev`'s current tip. It has no verifiable release signature. `outbuild update` is available and can replace it with a verified release. Check the Build field in `outbuild version` to identify the source revision. Builds target the Go version declared in `go.mod`.
 
 On Windows PowerShell, use these commands after `git switch dev` to give the source build a version compatible with projects created by the latest release:
 
 ```powershell
 $devVersion = (git describe --tags --abbrev=0).TrimStart('v') + '-dev'
-go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$devVersion -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$devVersion" -o .\bin\agent-comms.exe .\cmd\agent-comms
-.\bin\agent-comms.exe version
+go build -ldflags "-X github.com/DhanushSantosh/AgentComms/internal/app.Version=$devVersion -X github.com/DhanushSantosh/AgentComms/internal/buildinfo.Version=$devVersion" -o .\bin\outbuild.exe .\cmd\outbuild
+.\bin\outbuild.exe version
 ```
 
-A source build does not install the `agc` shim automatically.
+A source build does not install the `ob` shim automatically.
 
 The other three shipped binaries build the same way, one `go build` each:
 
 ```sh
-for cmd in agent-comms-daemon agent-comms-server agent-comms-verify; do
+for cmd in outbuild-daemon outbuild-server outbuild-verify; do
   go build -o "./bin/$cmd" "./cmd/$cmd"
 done
 ```
 
-To put your build on `PATH` instead of running it from `./bin`, either copy it into a directory already on `PATH` (e.g. `~/.local/bin` on Linux/macOS), or run `go install ./cmd/agent-comms`, which places it in `$(go env GOBIN)` or `$(go env GOPATH)/bin`. The signed-release installers also put a short `agc` alias beside `agent-comms`. For a source build, add your own: `ln -s agent-comms <dir>/agc` on Linux/macOS, or place an `agc.cmd` file next to `agent-comms.exe` on Windows containing `@"%~dp0agent-comms.exe" %*`. If you replace a dev binary manually, keep that shim in the same directory; `agent-comms update` does not create it.
+To put your build on `PATH` instead of running it from `./bin`, either copy it into a directory already on `PATH` (e.g. `~/.local/bin` on Linux/macOS), or run `go install ./cmd/outbuild`, which places it in `$(go env GOBIN)` or `$(go env GOPATH)/bin`. The signed-release installers also put a short `ob` alias beside `outbuild`. For a source build, add your own: `ln -s outbuild <dir>/ob` on Linux/macOS, or place an `ob.cmd` file next to `outbuild.exe` on Windows containing `@"%~dp0outbuild.exe" %*`. If you replace a dev binary manually, keep that shim in the same directory; `outbuild update` does not create it.
 
 ## Rules for any change
 
-Postgres-backed tests opt in through `AGENT_COMMS_TEST_POSTGRES_URL`. Use a
+Postgres-backed tests opt in through `OUTBUILD_TEST_POSTGRES_URL`. Use a
 disposable PostgreSQL 17 database and a test role with `CREATEDB`, never a
 production database. Schema-mutating authority tests create isolated
 databases and remove only their own generated fixtures; daemon and ordinary

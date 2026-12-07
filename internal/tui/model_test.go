@@ -94,7 +94,7 @@ func TestProjectControlResponsiveViews(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		for _, want := range []string{"AGENT COMMS", "PROJECT CONTROL", "TEAM", "NEEDS ATTENTION"} {
+		for _, want := range []string{"OUTBUILD", "PROJECT CONTROL", "TEAM", "NEEDS ATTENTION"} {
 			if !strings.Contains(v, want) {
 				t.Errorf("%dx%d missing %q", size[0], size[1], want)
 			}
@@ -111,7 +111,7 @@ func TestProjectControlResponsiveViews(t *testing.T) {
 // the sidebar's title AFTER it had already been styled -- truncate() slices
 // runes with no notion of ANSI escape codes, so it chopped straight through
 // the middle of a 24-bit color escape sequence as readily as through the
-// visible "● AGENT COMMS" text, leaking a raw, unterminated code like
+// visible "● OUTBUILD" text, leaking a raw, unterminated code like
 // "[1;38;2;0;25…" onto the screen in place of the title. Confirmed live at
 // 60x22 in the real project before the fix; every size here is well below
 // the ~23-25 row threshold where the fallback kicks in.
@@ -122,7 +122,7 @@ func TestSidebarTitleSurvivesCompactFallback(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if !strings.Contains(v, "AGENT COM") {
+		if !strings.Contains(v, "OUTBUILD") {
 			t.Errorf("%dx%d: sidebar title missing or corrupted, got:\n%s", size[0], size[1], v)
 		}
 		if stripped := wellFormedANSISequence.ReplaceAllString(v, ""); strings.ContainsRune(stripped, '\x1b') {

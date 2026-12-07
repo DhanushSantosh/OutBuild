@@ -108,7 +108,7 @@ func bootstrapDemoService() (*service.Service, error) {
 	// store: *wasmdemo.MemoryCache implements draftStore itself (SaveDraft/
 	// Drafts) precisely so it can double as one. This call is therefore a
 	// no-op relative to New's default -- confirmed empirically, not just by
-	// reading the struct literal: cmd/agent-comms-tui-wasm/bootstrap_test.go's
+	// reading the struct literal: cmd/outbuild-tui-wasm/bootstrap_test.go's
 	// TestBootstrapDemoServiceDraftsDoesNotPanic exercises the exact real
 	// call chain tui.New takes (Service.Drafts -> daemonclient -> the
 	// in-process HTTP handler -> d.draftStorage.Drafts) with and without this

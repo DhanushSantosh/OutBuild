@@ -89,7 +89,7 @@ func (c *cli) agentCmd() *cobra.Command {
 				{Label: "Project", Value: result.ProjectRoot},
 				{Label: "Sequence", Value: fmt.Sprint(v.Sequence)},
 			},
-			Hint: fmt.Sprintf("An active orchestrator or human principal must run `agent-comms agent activate --id %s --role <role> --scope <scope>` before %s can act.", id, id),
+			Hint: fmt.Sprintf("An active orchestrator or human principal must run `outbuild agent activate --id %s --role <role> --scope <scope>` before %s can act.", id, id),
 		})
 	}}
 	reg.Flags().String("id", "", "principal ID (optional for AGENT: defaults to the provider name)")

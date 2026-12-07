@@ -16,7 +16,7 @@ A decision is a governed document tagged `decision`. `--notify` posts a
 `DECISION` message to each principal expected to acknowledge it.
 
 ```sh
-agent-comms document create \
+outbuild document create \
   --id decision-auth-format \
   --decision \
   --title "Use rotating refresh tokens" \
@@ -29,12 +29,12 @@ When a decision changes, publish a new one and supersede the old
 document rather than editing history:
 
 ```sh
-agent-comms document create \
+outbuild document create \
   --id decision-auth-format-v2 \
   --decision \
   --title "Bind refresh tokens to device keys" \
   --body "Refresh rotation also verifies the registered device key."
-agent-comms document supersede \
+outbuild document supersede \
   --id decision-auth-format \
   --replacement decision-auth-format-v2
 ```
@@ -42,7 +42,7 @@ agent-comms document supersede \
 ## Request approval
 
 ```sh
-agent-comms approval request \
+outbuild approval request \
   --id approval-shared-auth \
   --tier ORCHESTRATOR \
   --action "shared-write:task-api-auth:task-auth-tests" \
@@ -60,8 +60,8 @@ Tiers are:
 Approve or reject explicitly:
 
 ```sh
-agent-comms approval approve --id approval-shared-auth
-agent-comms approval reject --id approval-shared-auth
+outbuild approval approve --id approval-shared-auth
+outbuild approval reject --id approval-shared-auth
 ```
 
 Shared-write approval authorizes overlap between the two named tasks, not

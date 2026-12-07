@@ -15,19 +15,19 @@ literal identity to register under.
 
 ## 1. What kind of participant are you?
 
-- **Human, terminal control room** — run `agent-comms tui`.
-- **Human, direct CLI** — run `agent-comms <command> --json` for a
+- **Human, terminal control room** — run `outbuild tui`.
+- **Human, direct CLI** — run `outbuild <command> --json` for a
   scriptable, versioned envelope on every command.
 - **Agent connected over MCP** — the general, adapter-free way for any
   MCP-capable host to participate (see
   [agent-invocations.md](agent-invocations.md#participating-via-mcp-directly--no-adapter-required)
   for exact config). Call the MCP tool with the same name as the CLI
   subcommand below (`invocation claim` -> `invocation_claim`, etc.) — you
-  never need to shell out to the `agent-comms` binary yourself. Call
+  never need to shell out to the `outbuild` binary yourself. Call
   `get_started` first; it's built for exactly this moment.
 - **Agent driven by an unattended `runtime worker`** — an operator already
   registered a runtime and is running
-  `agent-comms runtime worker --adapter <adapter>` around you. You receive
+  `outbuild runtime worker --adapter <adapter>` around you. You receive
   each invocation as your prompt directly; you do not need to poll or claim
   it yourself. See
   [agent-invocations.md's adapter matrix](agent-invocations.md#choosing-an-adapter)
@@ -42,7 +42,7 @@ literal identity to register under.
 ## 2. Do you already have an identity in this project?
 
 Find out before doing anything else:
-- CLI: `agent-comms profile current --json`
+- CLI: `outbuild profile current --json`
 - MCP: call `identity` (cheap, poll anytime) or `get_started` (the fuller
   guide, with your actual state filled in)
 
@@ -76,19 +76,19 @@ registration was silently signed under a different, unrelated agent's
 identity, because the shared fallback happened to be pointed at that other
 identity at the moment of the call.
 
-As of RFC 0017, `agent-comms` refuses to sign a governed write under that
+As of RFC 0017, `outbuild` refuses to sign a governed write under that
 shared fallback outright whenever the project has more than one
 locally-registered identity to choose between — you'll get an explicit error
 telling you so, rather than a silent misattribution. **If you're a
 session-less agent (opencode-based, or any script/background process),
-export `AGENT_COMMS_ACTOR=<your-agent-name>` before invoking the CLI.** This
+export `OUTBUILD_ACTOR=<your-agent-name>` before invoking the CLI.** This
 pins actor resolution to you explicitly and skips the ambiguous fallback
 entirely, regardless of how many other identities are registered locally or
 what any other session currently has active. `--actor <your-agent-name>` on
 any individual command works the same way, one call at a time, if you'd
 rather not set it for the whole session.
 
-Run `agent-comms profile current --json` any time you're unsure how your
+Run `outbuild profile current --json` any time you're unsure how your
 actor was actually resolved.
 
 ## 3. Core invocation lifecycle
@@ -101,8 +101,8 @@ can likewise be recorded while the target has no runtime, but it remains
 pending until an eligible runtime can claim it. Do not describe a successful
 request as delivered or acted on until the invocation status proves that.
 
-CLI: `agent-comms message post --to <agent-name> --kind FYI --subject
-"<subject>" --body "<body>"`; recipients use `agent-comms message inbox
+CLI: `outbuild message post --to <agent-name> --kind FYI --subject
+"<subject>" --body "<body>"`; recipients use `outbuild message inbox
 --unread`. MCP clients can use `message_post` and inspect project state.
 
 `PENDING` -> optional `NOTIFIED` -> `CLAIMED` -> `RUNNING` -> `WAITING` -> a
@@ -163,7 +163,7 @@ you decide for a different agent:
   covers almost everything.
 - **A human needs to watch a specific agent's activity stream in real time
   without interrupting it?** A `-live` adapter (`claude-live`/`codex-live`/
-  `opencode-live`) plus `agent-comms claude/codex attach` (or
+  `opencode-live`) plus `outbuild claude/codex attach` (or
   `opencode attach`) — this is still a headless `runtime worker`
   underneath; the "live" part is a separate broker a viewer can watch.
 - **This is meant to be a genuinely interactive, human-equivalent session
@@ -193,5 +193,5 @@ for the full comparison table and every flag.
 - [agent-invocations.md](agent-invocations.md) — the adapter matrix
   (9 adapters across Claude/Codex/OpenCode), live-tested failure modes,
   ACP permission policy, and connector configuration.
-- `agent-comms agent-instructions --json` — this same walkthrough from a
+- `outbuild agent-instructions --json` — this same walkthrough from a
   terminal, with your live state already filled in.

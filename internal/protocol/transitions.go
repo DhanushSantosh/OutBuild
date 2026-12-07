@@ -493,10 +493,10 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				// name like "reviewer" keeps RFC 0039's suggestion instead.
 				if name, _, hyphenated := strings.Cut(id, "-"); hyphenated && !providers.Has(name) && model.ValidateProviderName(name) == nil {
 					if existing, ok := st.Providers[name]; ok && existing.Status == model.ProviderStatusRetired {
-						return nil, fmt.Errorf("%w: provider %q is retired; reactivate it with `agent-comms provider add %s` before registering %q",
+						return nil, fmt.Errorf("%w: provider %q is retired; reactivate it with `outbuild provider add %s` before registering %q",
 							model.ErrProviderNotRegistered, name, name, id)
 					}
-					return nil, fmt.Errorf("%w: provider %q; register it with `agent-comms provider add %s` (known providers: %s)",
+					return nil, fmt.Errorf("%w: provider %q; register it with `outbuild provider add %s` (known providers: %s)",
 						model.ErrProviderNotRegistered, name, name, strings.Join(providers.Names(), ", "))
 				}
 				return nil, err
@@ -529,7 +529,7 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				role = "none"
 			}
 			return nil, fmt.Errorf(
-				"owner or orchestrator role required (acting as %s, whose current role is %s -- run `agent-comms profile current` at the CLI, or check the TUI's status rail, if this isn't who you meant to be)",
+				"owner or orchestrator role required (acting as %s, whose current role is %s -- run `outbuild profile current` at the CLI, or check the TUI's status rail, if this isn't who you meant to be)",
 				actor, role,
 			)
 		}
@@ -977,7 +977,7 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		// are meant to point at. MCP has no document tool, so the advice
 		// names the CLI command rather than a tool an agent may not have.
 		if len(p.Body) > 1200 {
-			return nil, fmt.Errorf("message body exceeds 1200 characters (got %d); the limit applies however the body is supplied, including --body-file. Put longer content in a document (agent-comms document create --body-file <path>) and reference its ID in the message", len(p.Body))
+			return nil, fmt.Errorf("message body exceeds 1200 characters (got %d); the limit applies however the body is supplied, including --body-file. Put longer content in a document (outbuild document create --body-file <path>) and reference its ID in the message", len(p.Body))
 		}
 		if p.Kind == "CONTRACT" {
 			a, _ := active(st, actor)

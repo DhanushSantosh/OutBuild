@@ -53,7 +53,7 @@ func main() {
 	// Setting the profile explicitly sidesteps that detection entirely:
 	// xterm.js always supports truecolor, so this is simply always correct
 	// for this entrypoint (verified in
-	// cmd/agent-comms-tui-wasm/colorprofile_test.go, which also proves the
+	// cmd/outbuild-tui-wasm/colorprofile_test.go, which also proves the
 	// alternative -- setting TERM/COLORTERM alone via a JS-side environment
 	// override -- is NOT sufficient, since isatty is never true no matter
 	// what environment variables are set).

@@ -41,7 +41,7 @@ export function renderOgImage(title: string, kicker: string): ImageResponse {
             <circle cx="3" cy="25" r="2.6" fill={cyan} />
           </svg>
           <span style={{ color: text, fontSize: "30px", fontWeight: 700, letterSpacing: "-0.01em" }}>
-            Agent Comms
+            OutBuild
           </span>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "22px" }}>

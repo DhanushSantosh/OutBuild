@@ -88,9 +88,9 @@ var (
 		},
 		OnError: func(err error, id string) error {
 			if strings.Contains(err.Error(), "takeover approval has expired") {
-				return fmt.Errorf("%w — request a fresh approval with a new ID via `agent-comms approval request --action task.takeover:%s`", err, id)
+				return fmt.Errorf("%w — request a fresh approval with a new ID via `outbuild approval request --action task.takeover:%s`", err, id)
 			}
-			return fmt.Errorf("%w — request one via `agent-comms approval request --action task.takeover:%s`", err, id)
+			return fmt.Errorf("%w — request one via `outbuild approval request --action task.takeover:%s`", err, id)
 		},
 	}
 )

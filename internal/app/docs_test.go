@@ -7,9 +7,9 @@ func TestCommandDocumentationIncludesVisibleSurfaceAndExcludesDaemon(t *testing.
 	foundInvocation := false
 	for _, document := range documents {
 		switch document.Path {
-		case "agent-comms invocation request":
+		case "outbuild invocation request":
 			foundInvocation = true
-		case "agent-comms daemon", "agent-comms daemon serve":
+		case "outbuild daemon", "outbuild daemon serve":
 			t.Fatalf("hidden daemon command leaked into documentation: %s", document.Path)
 		}
 	}

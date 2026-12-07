@@ -146,7 +146,7 @@ func (p *Process) start(ctx context.Context) (startErr error) {
 	go p.readLoop(command, stdout, done)
 
 	if _, err := p.call(ctx, "initialize", map[string]any{
-		"clientInfo": map[string]any{"name": "agent-comms-codex-live", "title": "Agent Comms", "version": "0.0.1"},
+		"clientInfo": map[string]any{"name": "outbuild-codex-live", "title": "OutBuild", "version": "0.0.1"},
 	}); err != nil {
 		return fmt.Errorf("codexserve: initialize: %w", err)
 	}

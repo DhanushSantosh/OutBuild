@@ -19,7 +19,7 @@ literal identity to register under.
   registered a runtime and is running `{{.Binary}} runtime worker --adapter
   <adapter>` around you. You receive each invocation as your prompt
   directly; you do not need to poll or claim it yourself. If you decide
-  another agent must act, return one bounded `AGENT_COMMS_INVOKE: {json}`
+  another agent must act, return one bounded `OUTBUILD_INVOKE: {json}`
   line in your final output, in the format your prompt described.
 - **Agent inside a live `interactive-serve`-wrapped terminal** — you'll get
   a short, unprompted "check your pending invocations" line typed into your

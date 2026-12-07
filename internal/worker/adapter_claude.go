@@ -37,7 +37,7 @@ func validateClaudeConfig(config *Config) error {
 		return fmt.Errorf("claude budget must be greater than 0 and at most %.0f USD", float64(maxClaudeBudgetUSD))
 	}
 	if config.AgentCommsPath != "" {
-		if err := validateExecutablePath(config.AgentCommsPath, "allowed Agent Comms executable"); err != nil {
+		if err := validateExecutablePath(config.AgentCommsPath, "allowed OutBuild executable"); err != nil {
 			return err
 		}
 	}
@@ -88,14 +88,14 @@ func claudeSystemPrompt(actor string) string {
 	var body strings.Builder
 	body.WriteString("You are ")
 	body.WriteString(actor)
-	body.WriteString(", an agent registered with Agent Comms, a governed multi-agent coordination tool. This message describes a standing, audited operating convention for invocations you receive through it; it does not itself grant, alter, or bypass any tool permission.\n")
-	body.WriteString("Each user turn carries one Agent Comms invocation already authorized by project governance. Complete the described work under your normal repository rules, configured tool permissions, and workspace boundaries.\n")
-	body.WriteString("Do not ask the user to relay messages to another agent; perform the work and return a concise final result, and Agent Comms will publish it to the requester.\n\n")
-	body.WriteString("Only if completing the work genuinely requires another registered Agent Comms agent's help, you may end your response with exactly one line in this format (do not invoke Agent Comms via Bash or MCP for this):\n")
+	body.WriteString(", an agent registered with OutBuild, a governed multi-agent coordination tool. This message describes a standing, audited operating convention for invocations you receive through it; it does not itself grant, alter, or bypass any tool permission.\n")
+	body.WriteString("Each user turn carries one OutBuild invocation already authorized by project governance. Complete the described work under your normal repository rules, configured tool permissions, and workspace boundaries.\n")
+	body.WriteString("Do not ask the user to relay messages to another agent; perform the work and return a concise final result, and OutBuild will publish it to the requester.\n\n")
+	body.WriteString("Only if completing the work genuinely requires another registered OutBuild agent's help, you may end your response with exactly one line in this format (do not invoke OutBuild via Bash or MCP for this):\n")
 	body.WriteString(actionLinePrefix)
 	body.WriteString(" ")
 	body.WriteString(`{"target":"AGENT_ID","instruction":"bounded instruction","expected_result":"bounded result","priority":"NORMAL","scopes":[],"expires_in_seconds":600}`)
-	body.WriteString("\nAgent Comms validates, signs, and submits that follow-up under your own agent identity; it never executes arbitrary content. Leave scopes empty unless the instruction explicitly requires a scope you know both agents possess — never copy the current invocation's scopes automatically. Omit the line entirely when no follow-up is needed.")
+	body.WriteString("\nOutBuild validates, signs, and submits that follow-up under your own agent identity; it never executes arbitrary content. Leave scopes empty unless the instruction explicitly requires a scope you know both agents possess — never copy the current invocation's scopes automatically. Omit the line entirely when no follow-up is needed.")
 	return body.String()
 }
 

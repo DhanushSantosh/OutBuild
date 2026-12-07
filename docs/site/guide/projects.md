@@ -13,9 +13,9 @@ An initialized project has one project ID, owner, runtime mode, signed history, 
 ## Inspect the control plane
 
 ```sh
-agent-comms status --details
-agent-comms attention
-agent-comms config --details
+outbuild status --details
+outbuild attention
+outbuild config --details
 ```
 
 `status` combines workforce, active work, and recent activity, with the per-status breakdown behind `--details`. `attention` is the shortest path to blocks, approvals, stale work, and failed delivery. `config --details` reports local runtime configuration and the control-plane limits rather than governed project policy.
@@ -38,8 +38,8 @@ Current settings include default lease length, stale grace, active retention, su
 ## Read state from another directory
 
 ```sh
-agent-comms --project /work/project status
-agent-comms --project /work/project --json task list
+outbuild --project /work/project status
+outbuild --project /work/project --json task list
 ```
 
 `--actor` chooses an identity only when the local credential matches. It is not an impersonation flag.

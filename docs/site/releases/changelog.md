@@ -94,7 +94,7 @@ longer hide behind how its ID sorts. The landing site and docs are refreshed.
   newest posted message first and applies `--limit` after ordering; scripts
   should read the new JSON `order` array instead of assuming ID order.
 - Existing projects need a one-time `project upgrade` (personal mode, after
-  its usual backup), and shared servers need `agent-comms-server migrate
+  its usual backup), and shared servers need `outbuild-server migrate
   apply --yes --allow-disruptive`. Both replay verified signed history to
   backfill timestamps; unverifiable history fails rather than guessing, and
   a shared server will not start until the migration has run.
@@ -143,7 +143,7 @@ are hardened.
   sidebar key hints, the complete project ID, and separate messaging and
   runtime-presence surfaces.
 - Source-build instructions now set development version metadata and explain
-  PowerShell builds and the optional `agc` shim.
+  PowerShell builds and the optional `ob` shim.
 
 **Fixed**
 
@@ -203,7 +203,7 @@ A follow-up patch to a real bug found the day after 0.7.0 shipped: a stray, non-
 
 **Fixed**
 
-- A command run outside any Agent Comms project (e.g. `task list` in an empty directory) now fails immediately with a clear `NOT_A_PROJECT` error and a next step, instead of a raw filesystem error with a misleading hint.
+- A command run outside any OutBuild project (e.g. `task list` in an empty directory) now fails immediately with a clear `NOT_A_PROJECT` error and a next step, instead of a raw filesystem error with a misleading hint.
 
 ## v0.7.0 — "Read Receipt" — Beta — 2026-09-17
 
@@ -212,11 +212,11 @@ A coherence pass across the whole CLI: `live tail`'s ad-hoc file-watching is gon
 **Added**
 
 - `document notify` retries a stuck document acknowledgement without duplicating one already sent; `message show` reads a message's subject and body directly.
-- `agc`, a short alias for `agent-comms`, installed alongside the main binary.
+- `ob`, a short alias for `outbuild`, installed alongside the main binary.
 
 **Breaking**
 
-- Removed `agent-comms live tail`; `live attach --provider claude|codex` is the one supported way to watch a live agent session now.
+- Removed `outbuild live tail`; `live attach --provider claude|codex` is the one supported way to watch a live agent session now.
 - The managed bootstrap marker file renamed `.agents` -> `.agentcomms`; existing projects migrate automatically.
 - Removed the `session` and `decision` command groups; CLI surface consolidated per RFC 0027.
 
@@ -233,7 +233,7 @@ A governance and transport-security pass: approvals now bind to the exact operat
 **Security**
 
 - **Breaking:** approvals for contract publication and approval-gated invocations now carry a SHA-256 subject digest and an expiry; existing action-only approvals no longer authorize these operations and must be renewed. See RFC 0025.
-- **Breaking:** production `agent-comms-server` startup now requires `AGENT_COMMS_AUTHORITY_TOKEN`, alongside existing TLS and signing-key requirements. See RFC 0026.
+- **Breaking:** production `outbuild-server` startup now requires `OUTBUILD_AUTHORITY_TOKEN`, alongside existing TLS and signing-key requirements. See RFC 0026.
 - **Breaking:** standalone installers now require an exact release version, authenticate the downloaded verifier against six platform digests committed in that protected tag, and bind Sigstore verification to the exact requested tag. A separately installed Cosign binary is still not required. See RFC 0025.
 - Orchestrator-grant and task-takeover approvals are now ID-scoped and single-use: a matching approval is consumed once used and can no longer be replayed to re-authorize the same grant or takeover indefinitely. See RFC 0023 and RFC 0024.
 - Authority SSE streams now use a dedicated bounded connection pool so long-lived stream holders can no longer exhaust health-check or mutation capacity. See RFC 0025.
@@ -246,7 +246,7 @@ Every command's default human output changes from a raw JSON dump to a readable 
 **Added**
 
 - **Breaking:** a new `--output human|plain|json|jsonl` contract replaces printing raw backend JSON to a human terminal by default. `human` (the interactive default) renders concise summaries, status, and responsive tables; `plain` is the stable uncolored fallback for redirected/non-interactive output; `json` keeps the existing versioned `Envelope` unchanged (`--json` remains a supported alias); `jsonl` is a new, versioned one-record-per-line contract for naturally streaming commands (`watch`, `invocation listen`), rejected for bounded commands. Human output is intentionally not byte-compatible across versions; scripts that parse text should use `plain` or `--json`. See RFC 0022.
-- **Breaking:** `agent-comms project delete` / the TUI's Danger Zone form permanently deletes a project — its local runtime always, and its entire remote row set on the shared authority in service mode too. OWNER-only, requires a registered elevated key with no fallback, and is verified independently both locally and server-side. No `--yes`, no piped-passphrase flag, and refuses outright under `--non-interactive` or from MCP. No automatic backup; this is unrecoverable by design. See RFC 0020.
+- **Breaking:** `outbuild project delete` / the TUI's Danger Zone form permanently deletes a project — its local runtime always, and its entire remote row set on the shared authority in service mode too. OWNER-only, requires a registered elevated key with no fallback, and is verified independently both locally and server-side. No `--yes`, no piped-passphrase flag, and refuses outright under `--non-interactive` or from MCP. No automatic backup; this is unrecoverable by design. See RFC 0020.
 
 ## v0.4.0 — "Proof of Presence" — Beta — 2026-08-14
 
@@ -263,7 +263,7 @@ Identity resolution can no longer silently misattribute a signed action to the w
 
 - **Breaking:** self-service role switching (`agent switch-role` / `agent_switch_role`) — any active principal can relabel its own role at any time, to `ORCHESTRATOR` or any freeform custom label, with no owner/orchestrator elevation required. Switching to `ORCHESTRATOR` keeps the full existing human-approval-plus-elevated-key gate. The `AGENT`/`OBSERVER` roles are removed. See RFC 0018.
 - `interactive-serve` and `--takeover-pid` now work on Windows, built on ConPTY in place of `creack/pty`, a named pipe in place of a unix domain socket, and `TerminateProcess` in place of POSIX signals. See RFC 0014.
-- `install.sh`/`install.ps1` and `agent-comms update` no longer require a separately installed `cosign` CLI to verify a release — a new companion binary, `agent-comms-verify`, performs the identical check with no external process. See RFC 0015.
+- `install.sh`/`install.ps1` and `outbuild update` no longer require a separately installed `cosign` CLI to verify a release — a new companion binary, `outbuild-verify`, performs the identical check with no external process. See RFC 0015.
 - The TUI's command palette now has real mouse support, matching every other surface in the app.
 - A new "change role" action in the TUI lets an owner/orchestrator change an already-active agent's role.
 
@@ -311,9 +311,9 @@ A managed-lifecycle and security-hardening release: safer credential handling, a
 
 **Added**
 
-- One-command project upgrades (`agent-comms project upgrade`) reconcile schema, binary, and daemon state automatically, with automatic backups and full post-upgrade verification.
+- One-command project upgrades (`outbuild project upgrade`) reconcile schema, binary, and daemon state automatically, with automatic backups and full post-upgrade verification.
 - **Breaking:** granting the ORCHESTRATOR role now requires a separate, explicitly human-approved decision — closes a self-escalation gap where an unregistered agent operating over the ambient owner-fallback identity could grant itself the role unattended.
-- A passphrase-protected elevated signing key (`agent-comms agent elevate-key`) now gates the most sensitive actions: granting ORCHESTRATOR, approving a HUMAN-tier approval, revoking another orchestrator or human principal, and deleting a revoked principal.
+- A passphrase-protected elevated signing key (`outbuild agent elevate-key`) now gates the most sensitive actions: granting ORCHESTRATOR, approving a HUMAN-tier approval, revoking another orchestrator or human principal, and deleting a revoked principal.
 - Agent identities can be deleted and safely reused; every signed event now carries its signer's key fingerprint, so a reused ID's occupants stay distinguishable.
 - Interactive delivery is a real, auditable state machine — no connector can falsely report a message as delivered.
 - The TUI is a full control center: write actions on every panel, new Artifacts/Drafts/Environment panels, a typo-proof picker for enum fields, and a redesigned Runtimes and delivery-pipeline view.

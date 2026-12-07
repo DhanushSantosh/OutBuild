@@ -39,7 +39,7 @@ func TestProjectIndependentCommandsRunWithoutAProject(t *testing.T) {
 }
 
 // TestEveryCommandHasShortHelp guards RFC 0027 section 1: no non-hidden
-// command may ship with an empty one-line description. `agent-comms <cmd>
+// command may ship with an empty one-line description. `outbuild <cmd>
 // --help` is the documented way an agent learns a command; a blank line
 // there is a dead end.
 func TestEveryCommandHasShortHelp(t *testing.T) {

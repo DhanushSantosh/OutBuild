@@ -63,13 +63,13 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}
 	runtimePath := filepath.Join(config.ProjectRoot, store.Runtime)
 	if _, err := os.Stat(runtimePath); err == nil {
-		return Result{}, errors.New("runtime is already initialized for Agent Comms")
+		return Result{}, errors.New("runtime is already initialized for OutBuild")
 	} else if !os.IsNotExist(err) {
 		return Result{}, fmt.Errorf("inspect runtime: %w", err)
 	}
 	bootstrapPath := filepath.Join(config.ProjectRoot, store.Bootstrap)
 	if _, err := os.Lstat(bootstrapPath); err == nil {
-		return Result{}, fmt.Errorf("%s already exists; remove or rename it before initializing Agent Comms", store.Bootstrap)
+		return Result{}, fmt.Errorf("%s already exists; remove or rename it before initializing OutBuild", store.Bootstrap)
 	} else if !os.IsNotExist(err) {
 		return Result{}, fmt.Errorf("inspect %s: %w", store.Bootstrap, err)
 	}

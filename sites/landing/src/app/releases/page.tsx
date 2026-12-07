@@ -8,8 +8,8 @@ import { documentationPage, site, utilityNavItems } from "@/lib/site";
 import contentStyles from "@/styles/content-page.module.css";
 import styles from "./releases.module.css";
 
-const pageTitle = "Agent Comms releases";
-const pageDescription = "Published stable Agent Comms releases, with a written record of what changed. Beta history is archived in the documentation.";
+const pageTitle = "OutBuild releases";
+const pageDescription = "Published stable OutBuild releases, with a written record of what changed. Beta history is archived in the documentation.";
 
 export const metadata: Metadata = {
   title: pageTitle,

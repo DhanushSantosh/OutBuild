@@ -8,7 +8,7 @@
 //
 // using github.com/sigstore/sigstore-go, the official pure-Go Sigstore SDK.
 // See docs/rfcs/0015-cosign-free-release-verification.md for the design
-// this closes: install.sh/install.ps1 and agent-comms update previously
+// this closes: install.sh/install.ps1 and outbuild update previously
 // hard-required a separately installed cosign CLI on PATH, or refused to
 // run at all.
 package releaseverify

@@ -21,9 +21,9 @@ import (
 )
 
 // GovernanceApprover resolves a permission request that Classify has routed
-// to real Agent Comms governance rather than deciding locally (ToolKind
+// to real OutBuild governance rather than deciding locally (ToolKind
 // delete, execute, fetch, or other). Implementations should apply the same
-// approval semantics as any other governed Agent Comms action.
+// approval semantics as any other governed OutBuild action.
 type GovernanceApprover interface {
 	Approve(ctx context.Context, sessionID string, toolCall acpsdk.ToolCallUpdate) (bool, error)
 }
@@ -86,7 +86,7 @@ func (c Config) validate() error {
 
 // Session is a live, per-invocation connection to an ACP agent: spawn,
 // initialize, open (or resume) one session, run exactly one prompt turn,
-// then Close. Agent Comms opens a fresh Session per invocation — the same
+// then Close. OutBuild opens a fresh Session per invocation — the same
 // lifecycle its exec-based Claude/Codex adapters already use — so ACP
 // adapters introduce no new failure mode around stale or leaked connections.
 type Session struct {
@@ -370,8 +370,8 @@ func selectOption(options []acpsdk.PermissionOption, approve bool) (acpsdk.Permi
 }
 
 // errNotSupported is returned by the filesystem and terminal Client methods.
-// ACP adapters run inside the same sandboxed workspace Agent Comms already
-// controls, so Agent Comms does not additionally expose its filesystem or a
+// ACP adapters run inside the same sandboxed workspace OutBuild already
+// controls, so OutBuild does not additionally expose its filesystem or a
 // terminal to the provider process through the protocol; Initialize does not
 // advertise those capabilities, so a well-behaved agent never calls these.
 var errNotSupported = errors.New("acpclient: capability not offered to this session")

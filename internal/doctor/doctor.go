@@ -1,4 +1,4 @@
-// Package doctor computes the health findings shown by `agent-comms doctor`
+// Package doctor computes the health findings shown by `outbuild doctor`
 // so the CLI command and the TUI's Audit & health panel share exactly one
 // implementation rather than risking the two silently drifting apart.
 package doctor
@@ -18,7 +18,7 @@ import (
 	"github.com/DhanushSantosh/AgentComms/internal/store"
 )
 
-// Finding mirrors the shape `agent-comms doctor --json` has always emitted,
+// Finding mirrors the shape `outbuild doctor --json` has always emitted,
 // plus Fix: what `doctor --fix` would do about it, empty when nothing can be
 // done automatically.
 type Finding struct {
@@ -43,7 +43,7 @@ func (f Finding) Fixable() bool { return f.Fix != "" }
 // only the owner has, an invalid connector config needs a human to say what
 // it should have said. Guessing at those would turn a diagnostic into a
 // second incident.
-const reconcileFix = "run the project lifecycle (same as `agent-comms project upgrade`)"
+const reconcileFix = "run the project lifecycle (same as `outbuild project upgrade`)"
 
 // FixableCodes are the findings reconcileFix resolves. Kept as a set so the
 // CLI, the TUI and the tests agree on one answer rather than each deciding
@@ -77,10 +77,10 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 		})
 	}
 	if cfg.SchemaVersion != model.SchemaVersion {
-		add("ERROR", "RUNTIME_SCHEMA_MISMATCH", fmt.Sprintf("binary expects schema %s but runtime is %s", model.SchemaVersion, cfg.SchemaVersion), "Use the Agent Comms version that created this project or initialize a new project.")
+		add("ERROR", "RUNTIME_SCHEMA_MISMATCH", fmt.Sprintf("binary expects schema %s but runtime is %s", model.SchemaVersion, cfg.SchemaVersion), "Use the OutBuild version that created this project or initialize a new project.")
 	}
 	if cfg.ToolkitVersion == "" {
-		add("WARNING", "RUNTIME_VERSION_UNKNOWN", "runtime does not record the toolkit version that created it", "Use the Agent Comms version that initialized this project.")
+		add("WARNING", "RUNTIME_VERSION_UNKNOWN", "runtime does not record the toolkit version that created it", "Use the OutBuild version that initialized this project.")
 	} else if cfg.ToolkitVersion != buildinfo.Version {
 		add("WARNING", "BINARY_RUNTIME_VERSION_MISMATCH", fmt.Sprintf("installed binary is %s but runtime was prepared by %s", buildinfo.Version, cfg.ToolkitVersion), "Install the intended release before normal work.")
 	}
@@ -88,7 +88,7 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 		add("ERROR", "MANAGED_BOOTSTRAP_MISSING", fmt.Sprintf("project root %s does not match the configured authority mode", store.Bootstrap), "Restore the bootstrap for this project before normal work.")
 	}
 	if !svc.Store.InstructionsPresent() {
-		add("ERROR", "AGENT_INSTRUCTIONS_MISSING", ".agent-comms/AGENT_INSTRUCTIONS.md is missing or empty", "Restore the generated instructions with the matching Agent Comms release.")
+		add("ERROR", "AGENT_INSTRUCTIONS_MISSING", ".agent-comms/AGENT_INSTRUCTIONS.md is missing or empty", "Restore the generated instructions with the matching OutBuild release.")
 	}
 	if cfg.SchemaVersion != model.SchemaVersion {
 		return findings, nil
@@ -146,7 +146,7 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 				!configured || config.Type != runtimeState.Connector {
 				add("ERROR", "RUNTIME_CONFIG_INVALID",
 					fmt.Sprintf("runtime %s has no usable %s connector configuration", id, runtimeState.Connector),
-					fmt.Sprintf("Drain it and run `agent-comms runtime configure --id %s` with a valid config reference.", id))
+					fmt.Sprintf("Drain it and run `outbuild runtime configure --id %s` with a valid config reference.", id))
 			}
 		}
 		if kind != model.RuntimeKindInteractive {
@@ -162,7 +162,7 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 		if runtimeState.Connector != "INTERACTIVE" || runtimeState.HostID == "" {
 			add("ERROR", "INTERACTIVE_RUNTIME_MISMATCH",
 				fmt.Sprintf("runtime %s is interactive but its connector or host binding is invalid", id),
-				fmt.Sprintf("Drain it and run `agent-comms runtime configure --id %s --kind INTERACTIVE --connector INTERACTIVE --max-concurrent 1`.", id))
+				fmt.Sprintf("Drain it and run `outbuild runtime configure --id %s --kind INTERACTIVE --connector INTERACTIVE --max-concurrent 1`.", id))
 			continue
 		}
 		if localHostID != "" && runtimeState.HostID != localHostID {
@@ -232,7 +232,7 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 	if owner, ok := st.Agents[cfg.Owner]; ok && owner.PrincipalType == model.PrincipalHuman && owner.ElevatedPublicKey == "" {
 		add("WARNING", "NO_ELEVATED_KEY",
 			"owner "+cfg.Owner+" has no elevated key registered",
-			"Run `agent-comms agent elevate-key` -- without it, granting ORCHESTRATOR, approving a HUMAN-tier approval, revoking an orchestrator or human principal, and deleting a revoked principal are all protected only by ordinary credential possession, not a passphrase only you can supply.")
+			"Run `outbuild agent elevate-key` -- without it, granting ORCHESTRATOR, approving a HUMAN-tier approval, revoking an orchestrator or human principal, and deleting a revoked principal are all protected only by ordinary credential possession, not a passphrase only you can supply.")
 	}
 	return findings, nil
 }

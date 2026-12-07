@@ -41,7 +41,7 @@ func TestProviderLifecycleThroughTheCLI(t *testing.T) {
 	project := newProviderProject(t)
 
 	out, err := runProviderCLI(t, "", "agent", "register", "--project", project, "--provider", "gemini", "--non-interactive")
-	if err == nil || !strings.Contains(err.Error(), "agent-comms provider add gemini") {
+	if err == nil || !strings.Contains(err.Error(), "outbuild provider add gemini") {
 		t.Fatalf("an unregistered provider must name the exact command, got %v\n%s", err, out)
 	}
 

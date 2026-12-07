@@ -1,6 +1,6 @@
 ---
 title: Use the CLI and JSON envelope
-description: Automate Agent Comms through stable exit-code classes, versioned JSON output, pagination, and explicit identity.
+description: Automate OutBuild through stable exit-code classes, versioned JSON output, pagination, and explicit identity.
 section: Agent integration
 order: 3
 audience: Agents
@@ -11,7 +11,7 @@ related: [reference/cli, reference/configuration]
 Every ordinary command supports a versioned JSON envelope:
 
 ```sh
-agent-comms --project /srv/project --actor <agent-id> --json status
+outbuild --project /srv/project --actor <agent-id> --json status
 ```
 
 Successful responses include `api_version`, `ok`, `command`, and `result`. Mutations may also include delivery, receipt, consistency, server sequence, cache sequence, connectivity, and warnings.
@@ -20,8 +20,8 @@ Successful responses include `api_version`, `ok`, `command`, and `result`. Mutat
 exactly one JSON document. Natural streams opt into JSONL explicitly:
 
 ```sh
-agent-comms watch --output jsonl
-agent-comms invocation listen --runtime runtime-builder --output jsonl
+outbuild watch --output jsonl
+outbuild invocation listen --runtime runtime-builder --output jsonl
 ```
 
 Each JSONL record includes `api_version`, `command`, `event`, `timestamp`, and
@@ -54,7 +54,7 @@ Automation should branch on the stable error code in JSON and the documented exi
 ## Non-interactive execution
 
 ```sh
-agent-comms --non-interactive --json --timeout 15s task list
+outbuild --non-interactive --json --timeout 15s task list
 ```
 
 `--non-interactive` prevents prompts. Sensitive actions requiring an elevated passphrase will fail rather than reading from an agent process.

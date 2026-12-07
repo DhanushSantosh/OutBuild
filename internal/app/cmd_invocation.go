@@ -28,16 +28,16 @@ func invocationRequestOutcomeHint(outcome, runtimeID, invocationID, target strin
 		// to one invocation, it blocks on a --runtime for whatever arrives
 		// next.
 		return "none observed yet", "No runtime has claimed this invocation yet -- a normal queued state, not necessarily a blocker. " +
-			"The target agent should run `agent-comms invocation next --runtime <id>` to poll for it, or " +
-			"`agent-comms invocation listen --runtime <id>` on its own runtime to wait for the next delivery."
+			"The target agent should run `outbuild invocation next --runtime <id>` to poll for it, or " +
+			"`outbuild invocation listen --runtime <id>` on its own runtime to wait for the next delivery."
 	case "UNAVAILABLE":
 		return "none eligible", "No compatible local interactive runtime completed delivery. " +
-			"Run `agent-comms invocation inspect --id " + invocationID + "` for evidence, or " +
-			"`agent-comms invocation redeliver --id " + invocationID + " --runtime <id>` once one is online."
+			"Run `outbuild invocation inspect --id " + invocationID + "` for evidence, or " +
+			"`outbuild invocation redeliver --id " + invocationID + " --runtime <id>` once one is online."
 	case "AMBIGUOUS":
 		// `invocation policy set` takes --agent, not --to.
 		return "multiple eligible", "Multiple local interactive runtimes are eligible; rerun with --runtime to select one, or set a policy default via " +
-			"`agent-comms invocation policy set --agent " + target + " --interactive-runtime <id>`."
+			"`outbuild invocation policy set --agent " + target + " --interactive-runtime <id>`."
 	default:
 		if runtimeID == "" {
 			runtimeID = "not yet claimed"
@@ -222,7 +222,7 @@ func (c *cli) invocationCmd() *cobra.Command {
 		// UX-15: distinguish no invocations at all from a --status/--to
 		// filter matching nothing real, and name the fix for the filtered
 		// case.
-		empty := "No invocations yet. Use `agent-comms invocation request` to create one."
+		empty := "No invocations yet. Use `outbuild invocation request` to create one."
 		if (status != "" || targetFilter != "") && len(state.Invocations) > 0 {
 			empty = "No invocations match this filter. Remove --status/--to to see everything."
 		}

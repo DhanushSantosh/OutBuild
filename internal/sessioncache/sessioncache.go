@@ -4,7 +4,7 @@
 // is useful across process restarts, but several callers of it (live
 // serve/attach, runtime session binding) may legitimately run against a
 // directory that is not, and was never meant to be, a real initialized
-// Agent Comms project -- so it must never be written inside that
+// OutBuild project -- so it must never be written inside that
 // directory. See RFC 0035: writing directly into
 // <root>/.agent-comms/cache/*.json (the exact directory name a real
 // project uses for its own managed state) is what left a stray directory

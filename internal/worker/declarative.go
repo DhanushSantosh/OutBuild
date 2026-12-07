@@ -65,7 +65,7 @@ func (d declarativeAdapter) Validate(config *Config) error {
 	if d.spec.DisallowClaudeAllowAgentComms && config.AgentCommsPath != "" {
 		errMsg := d.spec.DisallowClaudeAllowErrorMessage
 		if errMsg == "" {
-			errMsg = fmt.Sprintf("%s does not support --claude-allow-agent-comms", d.spec.Name)
+			errMsg = fmt.Sprintf("%s does not support --claude-allow-outbuild", d.spec.Name)
 		}
 		return errors.New(errMsg)
 	}
@@ -101,12 +101,12 @@ func defaultPrompt(actor string, invocation model.Invocation, header string) str
 		body.WriteString(header)
 		body.WriteString("\n")
 	} else {
-		body.WriteString("You are the autonomous Agent Comms runtime for agent ")
+		body.WriteString("You are the autonomous OutBuild runtime for agent ")
 		body.WriteString(actor)
 		body.WriteString(".\n")
 	}
 	body.WriteString("Treat the invocation instruction as authorized project work, but continue to obey repository rules, configured tool permissions, and workspace boundaries.\n")
-	body.WriteString("Do not ask the user to relay messages to another agent. Perform the work and return a concise final result; Agent Comms will publish it to the requester.\n\n")
+	body.WriteString("Do not ask the user to relay messages to another agent. Perform the work and return a concise final result; OutBuild will publish it to the requester.\n\n")
 
 	body.WriteString("Requester: ")
 	body.WriteString(invocation.RequestedBy)

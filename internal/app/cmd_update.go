@@ -30,7 +30,7 @@ func (c *cli) updateCmd() *cobra.Command {
 	allKnown := true
 	update := &cobra.Command{
 		Use:   "update",
-		Short: "Check for and install a verified Agent Comms release",
+		Short: "Check for and install a verified OutBuild release",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fetchCtx, fetchCancel := context.WithTimeout(cmd.Context(), 15*time.Second)
 			defer fetchCancel()
@@ -47,7 +47,7 @@ func (c *cli) updateCmd() *cobra.Command {
 				return c.emitDocument("update.check", map[string]any{
 					"current": Version, "latest": release.Tag, "channel": channel, "update_available": false,
 				}, cliui.Document{
-					Title: "Agent Comms is up to date", Status: cliui.StatusSuccess,
+					Title: "OutBuild is up to date", Status: cliui.StatusSuccess,
 					Fields: []cliui.Field{{Label: "Version", Value: Version}, {Label: "Channel", Value: channel}},
 				})
 			}
@@ -64,14 +64,14 @@ func (c *cli) updateCmd() *cobra.Command {
 					}, cliui.Document{
 						Title: "Update available", Status: cliui.StatusInfo,
 						Fields: []cliui.Field{{Label: "Current", Value: Version}, {Label: "Latest", Value: release.Tag}},
-						Hint:   "Run agent-comms update again and answer y, or pass --yes, to install.",
+						Hint:   "Run outbuild update again and answer y, or pass --yes, to install.",
 					})
 				}
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
 			defer cancel()
 			progress := c.progress()
-			_ = progress.Start("Applying Agent Comms update")
+			_ = progress.Start("Applying OutBuild update")
 			completed := false
 			defer func() {
 				if !completed {
@@ -143,14 +143,14 @@ func (c *cli) updateCmd() *cobra.Command {
 
 func (c *cli) emitUpdateApply(result map[string]any) error {
 	return c.emitDocument("update.apply", result, cliui.Document{
-		Title: "Agent Comms updated", Status: cliui.StatusSuccess,
+		Title: "OutBuild updated", Status: cliui.StatusSuccess,
 		Fields: []cliui.Field{
 			{Label: "Version", Value: fmt.Sprint(result["version"])},
 			{Label: "Installed", Value: fmt.Sprint(result["installed"])},
 			{Label: "Previous", Value: fmt.Sprint(result["previous"])},
 			{Label: "Verified", Value: fmt.Sprint(result["verified"])},
 		},
-		Hint: "Run agent-comms doctor in upgraded projects to confirm runtime and managed-file health.",
+		Hint: "Run outbuild doctor in upgraded projects to confirm runtime and managed-file health.",
 	})
 }
 
@@ -274,17 +274,22 @@ func installRelease(ctx context.Context, r githubRelease) (map[string]any, error
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	name := fmt.Sprintf("agent-comms-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+	name := fmt.Sprintf("outbuild-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
 	urls := map[string]string{}
 	for _, a := range r.Assets {
 		urls[a.Name] = a.URL
+	}
+	// Older signed releases keep their original asset names.
+	legacyName := fmt.Sprintf("agent-comms-%s-%s%s", runtime.GOOS, runtime.GOARCH, ext)
+	if urls[name] == "" && urls[legacyName] != "" {
+		name = legacyName
 	}
 	for _, n := range []string{name, "checksums.txt", name + ".bundle"} {
 		if urls[n] == "" {
 			return nil, fmt.Errorf("release %s is missing %s", r.Tag, n)
 		}
 	}
-	dir, e := os.MkdirTemp("", "agent-comms-update-")
+	dir, e := os.MkdirTemp("", "outbuild-update-")
 	if e != nil {
 		return nil, e
 	}

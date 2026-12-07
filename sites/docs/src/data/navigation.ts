@@ -14,7 +14,7 @@ export const navigation: NavigationSection[] = [
     title: "Start here",
     shortTitle: "Start",
     items: [
-      { title: "What Agent Comms does", href: "/start/overview/" },
+      { title: "What OutBuild does", href: "/start/overview/" },
       { title: "Install", href: "/start/install/" },
       { title: "Quickstart", href: "/start/quickstart/" },
       { title: "Personal and team modes", href: "/start/modes/" },

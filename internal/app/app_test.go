@@ -209,7 +209,7 @@ func TestAgentRegisterExplainsPendingActivation(t *testing.T) {
 	for _, want := range []string{
 		"PENDING", "awaiting activation",
 		"owner (unchanged -- registering never switches it)",
-		"agent-comms agent activate --id claude-builder",
+		"outbuild agent activate --id claude-builder",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("registration receipt is missing %q:\n%s", want, plain)
@@ -288,7 +288,7 @@ func TestVerboseAndDetailsExpandHumanOutputWithoutChangingJSONMode(t *testing.T)
 	if err := Run([]string{"version", "--output", "plain", "--verbose", "--details"}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Command", "agent-comms version", "Output", "plain", "Details", "Build id"} {
+	for _, want := range []string{"Command", "outbuild version", "Output", "plain", "Details", "Build id"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("expanded version output is missing %q:\n%s", want, stdout.String())
 		}
@@ -372,7 +372,7 @@ func TestRootHelpIsGroupedAndExplainsOutputContracts(t *testing.T) {
 	for _, want := range []string{
 		"Getting started", "Coordination", "Identity and runtimes", "Knowledge and state", "Operations and integrations",
 		"--output human|plain|json|jsonl", "outbuild status", "outbuild watch --output jsonl",
-		"`outbuild`, `agent-comms`, and `agc`",
+		"`outbuild` or its short alias `ob`",
 	} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("root help is missing %q:\n%s", want, help)
@@ -574,7 +574,7 @@ func TestClaudeAttachDoesNotRequireInitializedProject(t *testing.T) {
 // PersistentPreRunE's project-init exemption list initially only for
 // claude, so `codex attach` failed with "open project runtime: ... no
 // such file or directory" from any directory that wasn't itself an
-// initialized agent-comms project, even though attach has nothing to do
+// initialized outbuild project, even though attach has nothing to do
 // with this project's own store.
 func TestCodexAttachDoesNotRequireInitializedProject(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -638,7 +638,7 @@ func TestVersionPlainOutputIsHumanReadableAndJSONStaysCompatible(t *testing.T) {
 	if strings.HasPrefix(strings.TrimSpace(plain), "{") {
 		t.Fatalf("plain version output exposed JSON: %s", plain)
 	}
-	for _, want := range []string{"Agent Comms", "Version", "Schema", "Project format", "Platform"} {
+	for _, want := range []string{"OutBuild", "Version", "Schema", "Project format", "Platform"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("plain version output is missing %q: %s", want, plain)
 		}
@@ -1029,7 +1029,7 @@ func TestHandoffProjectUpgradePropagatesChildErrorCode(t *testing.T) {
 			_ io.Writer,
 			stderr io.Writer,
 		) error {
-			_, writeErr := io.WriteString(stderr, `{"api_version":"agent-comms/v1","ok":false,"command":"project upgrade","error":{"code":"UPGRADE_REQUIRED","message":"project upgrade requires explicit confirmation"}}`)
+			_, writeErr := io.WriteString(stderr, `{"api_version":"outbuild/v1","ok":false,"command":"project upgrade","error":{"code":"UPGRADE_REQUIRED","message":"project upgrade requires explicit confirmation"}}`)
 			if writeErr != nil {
 				return writeErr
 			}
@@ -2225,7 +2225,7 @@ func TestWithClaudeAllowAgentCommsRejectsNonClaudeCommand(t *testing.T) {
 
 func TestWithClaudeAllowAgentCommsAppendsScopedAllowedTools(t *testing.T) {
 	dir := t.TempDir()
-	fakeExe := filepath.Join(dir, "agent-comms")
+	fakeExe := filepath.Join(dir, "outbuild")
 	if err := os.WriteFile(fakeExe, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -2241,7 +2241,7 @@ func TestWithClaudeAllowAgentCommsAppendsScopedAllowedTools(t *testing.T) {
 	}
 	want := []string{"claude", "--resume", "abc",
 		"--allowedTools", "Bash(" + resolvedFakeExecutable + " *)",
-		"--allowedTools", "Bash(agent-comms *)"}
+		"--allowedTools", "Bash(outbuild *)"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -2296,10 +2296,10 @@ func TestInteractiveServeRejectsClaudeAllowAgentCommsForOtherCommands(t *testing
 	}
 	out.Reset()
 	stderr.Reset()
-	err := Run([]string{"runtime", "interactive-serve", "--id", "not-claude", "--claude-allow-agent-comms",
+	err := Run([]string{"runtime", "interactive-serve", "--id", "not-claude", "--claude-allow-outbuild",
 		"--project", project, "--json", "--", "bash", "-c", "true"}, &out, &stderr)
 	if err == nil {
-		t.Fatal("expected --claude-allow-agent-comms to reject a non-claude wrapped command")
+		t.Fatal("expected --claude-allow-outbuild to reject a non-claude wrapped command")
 	}
 }
 
@@ -2446,7 +2446,7 @@ func TestDraftDeleteRemovesADraftThroughTheRealCLI(t *testing.T) {
 // `daemon serve` built its RunConfig inline and simply omitted the field, so
 // every daemon ensureDaemon spawned was unauthenticated and the authority
 // answered 401 "authority token is required" for every command in a
-// service-mode project -- while cmd/agent-comms-daemon, reading the same
+// service-mode project -- while cmd/outbuild-daemon, reading the same
 // variable, worked. Nothing failed at compile time because the zero value of
 // a string field is a valid string.
 func TestServeRunConfigCarriesTheAuthorityToken(t *testing.T) {

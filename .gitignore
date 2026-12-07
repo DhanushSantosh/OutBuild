@@ -3,20 +3,20 @@ dist/
 /.agents
 /.agentcomms
 /.agent-comms/
-/agent-comms
-/agent-comms.exe
-/agent-comms-*.exe
+/outbuild
+/outbuild.exe
+/outbuild-*.exe
 # `go build ./cmd/<name>` with no -o drops the binary in the repo root under
 # the command's own name. Three accumulated there before this rule:
-# agent-comms-fresh (42MB, Sep 19), agent-comms-server and
-# agent-comms-tui-wasm (both mine, this session). The extension-less forms
+# outbuild-fresh (42MB, Sep 19), outbuild-server and
+# outbuild-tui-wasm (both mine, this session). The extension-less forms
 # are what the Linux/macOS builds produce.
-/agent-comms-daemon
-/agent-comms-server
-/agent-comms-verify
-/agent-comms-docgen
-/agent-comms-tui-wasm
-/agent-comms-fresh
+/outbuild-daemon
+/outbuild-server
+/outbuild-verify
+/outbuild-docgen
+/outbuild-tui-wasm
+/outbuild-fresh
 node_modules/
 .env
 .env.local
@@ -27,6 +27,6 @@ sites/*/.astro/
 sites/*/.next/
 sites/*/dist/
 sites/*/output/
-/sites/landing/public/tui/agent-comms-tui.wasm
+/sites/landing/public/tui/outbuild-tui.wasm
 /sites/landing/public/tui/wasm_exec.js
 /sites/landing/public/tui/vendor/

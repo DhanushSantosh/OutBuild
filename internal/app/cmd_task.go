@@ -163,7 +163,7 @@ func (c *cli) taskCmd() *cobra.Command {
 		// inbox), so an empty result always means the same thing -- name
 		// the next step instead of a bare "(no rows)".
 		return c.emitTableFullOrdered("task.list", st.Tasks, ids, []string{"ID", "TITLE", "STATUS", "OWNER", "BRANCH", "UPDATED"}, []int{4, 0, 1, 2, 3, 5},
-			"No tasks yet. Use `agent-comms task create` to add one.", rows)
+			"No tasks yet. Use `outbuild task create` to add one.", rows)
 	}}
 	var lockWorktree, lockNote string
 	var lockDuration time.Duration

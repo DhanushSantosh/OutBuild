@@ -33,9 +33,9 @@ import (
 
 func (c *cli) completionCmd(root *cobra.Command) *cobra.Command {
 	return &cobra.Command{Use: "completion <bash|zsh|fish|powershell>", Args: cobra.ExactArgs(1),
-		Long: "Generate a shell completion script for agent-comms.\n\n" +
-			"In bash, add `complete -F __start_agent-comms outbuild agc` to register the aliases. " +
-			"In zsh, use `compdef _agent-comms outbuild agc`.",
+		Long: "Generate a shell completion script for outbuild.\n\n" +
+			"In bash, add `complete -F __start_outbuild ob` to register the aliases. " +
+			"In zsh, use `compdef _outbuild ob`.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch args[0] {
 			case "bash":
@@ -207,7 +207,7 @@ func (c *cli) liveCmd() *cobra.Command {
 		return nil
 	}}
 	attach.Flags().StringVar(&attachProvider, "provider", "claude", "claude or codex")
-	attach.Flags().StringVar(&runtimeID, "runtime", "", "registered Agent Comms runtime ID")
+	attach.Flags().StringVar(&runtimeID, "runtime", "", "registered OutBuild runtime ID")
 	_ = attach.MarkFlagRequired("runtime")
 	attach.Flags().StringVar(&serverURL, "server", "", "live broker base URL (provider default when omitted)")
 	attach.Flags().StringVar(&projectID, "project-id", "", "stored project ID for a scoped runtime outside its checkout")
@@ -357,7 +357,7 @@ func (c *cli) daemonCmd() *cobra.Command {
 // Extracted from the command closure so it can be tested directly: it was
 // previously built inline, and the AuthorityToken field was simply missing,
 // which left every daemon ensureDaemon spawned unable to authenticate to a
-// service-mode authority. cmd/agent-comms-daemon reads the same variable, so
+// service-mode authority. cmd/outbuild-daemon reads the same variable, so
 // the two entry points now agree.
 func serveRunConfig(projectRoot string, cfg store.Config, cachePath, servicePrivateKey string) daemon.RunConfig {
 	return daemon.RunConfig{

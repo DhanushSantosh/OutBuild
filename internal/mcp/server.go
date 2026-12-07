@@ -143,7 +143,7 @@ func tools() []map[string]any {
 			"display_name":   map[string]any{"type": "string"},
 			"principal_type": map[string]any{"type": "string", "enum": []string{"HUMAN", "AGENT"}},
 		}, "id"),
-		tool("agent_activate", "Activate a registered agent with a role and scopes. Requires elevated (owner or approved) authorization, exactly like `agent-comms agent activate` — this does not loosen that rule, only exposes it over MCP.", map[string]any{
+		tool("agent_activate", "Activate a registered agent with a role and scopes. Requires elevated (owner or approved) authorization, exactly like `outbuild agent activate` — this does not loosen that rule, only exposes it over MCP.", map[string]any{
 			"id":           map[string]any{"type": "string"},
 			"role":         map[string]any{"type": "string"},
 			"capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
@@ -225,7 +225,7 @@ func handle(s *service.Service, resolution identity.ActorResolution, serverVersi
 	r := response{JSONRPC: "2.0", ID: q.ID}
 	switch q.Method {
 	case "initialize":
-		r.Result = map[string]any{"protocolVersion": ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "agent-comms", "version": serverVersion}}
+		r.Result = map[string]any{"protocolVersion": ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "outbuild", "version": serverVersion}}
 	case "tools/list":
 		r.Result = map[string]any{"tools": tools()}
 	case "tools/call":
@@ -294,7 +294,7 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 			return nil, e
 		}
 		registered, active, role := onboarding.LookupAgentState(state, actor)
-		guide, e := onboarding.Render(onboarding.FromActorResolution(resolution, "agent-comms", registered, active, role))
+		guide, e := onboarding.Render(onboarding.FromActorResolution(resolution, "outbuild", registered, active, role))
 		if e != nil {
 			return nil, e
 		}

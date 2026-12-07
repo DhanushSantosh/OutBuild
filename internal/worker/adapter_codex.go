@@ -74,12 +74,12 @@ func (codexAdapter) Prompt(actor string, invocation model.Invocation) string {
 
 func codexPrompt(actor string, invocation model.Invocation) string {
 	var body strings.Builder
-	body.WriteString("You are the autonomous Agent Comms runtime for agent ")
+	body.WriteString("You are the autonomous OutBuild runtime for agent ")
 	body.WriteString(actor)
 	body.WriteString(".\n")
 	body.WriteString("Treat the invocation instruction as authorized project work, but continue to obey repository rules, configured tool permissions, and workspace boundaries.\n")
-	body.WriteString("Do not ask the user to relay messages to another agent. Perform the work and return a concise final result; Agent Comms will publish it to the requester.\n\n")
-	body.WriteString("When the work requires invoking another agent, do not call Agent Comms through Bash or MCP. Include exactly one single-line action in your final response using this format:\n")
+	body.WriteString("Do not ask the user to relay messages to another agent. Perform the work and return a concise final result; OutBuild will publish it to the requester.\n\n")
+	body.WriteString("When the work requires invoking another agent, do not call OutBuild through Bash or MCP. Include exactly one single-line action in your final response using this format:\n")
 	body.WriteString(actionLinePrefix)
 	body.WriteString(" ")
 	body.WriteString(`{"target":"AGENT_ID","instruction":"bounded instruction","expected_result":"bounded result","priority":"NORMAL","scopes":[],"expires_in_seconds":600}`)

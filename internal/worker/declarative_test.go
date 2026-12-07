@@ -27,7 +27,7 @@ func TestDeclarativeAdapterAgyEquivalence(t *testing.T) {
 		DefaultPermissionMode:           "acceptEdits",
 		ValidPermissionModes:            []string{"acceptEdits", "accept-edits", "auto", "dontAsk", "manual", "plan"},
 		DisallowClaudeAllowAgentComms:   true,
-		DisallowClaudeAllowErrorMessage: "agy has no per-tool permission scoping to apply --claude-allow-agent-comms to; omit that flag for this adapter",
+		DisallowClaudeAllowErrorMessage: "agy has no per-tool permission scoping to apply --claude-allow-outbuild to; omit that flag for this adapter",
 		BaseArgs:                        []string{"--print", "--output-format", "text"},
 		PermissionModeArgs: map[string][]string{
 			"dontAsk":      {"--dangerously-skip-permissions"},

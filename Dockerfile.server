@@ -10,9 +10,9 @@ COPY go.mod go.sum ./
 COPY third_party/ ./third_party/
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -o /out/agent-comms-server ./cmd/agent-comms-server
+RUN CGO_ENABLED=0 go build -trimpath -o /out/outbuild-server ./cmd/outbuild-server
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/agent-comms-server /usr/local/bin/agent-comms-server
+COPY --from=build /out/outbuild-server /usr/local/bin/outbuild-server
 EXPOSE 8787
-ENTRYPOINT ["/usr/local/bin/agent-comms-server"]
+ENTRYPOINT ["/usr/local/bin/outbuild-server"]

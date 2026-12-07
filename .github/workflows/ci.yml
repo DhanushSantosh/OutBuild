@@ -132,7 +132,7 @@ jobs:
       - run: |
           for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             GOOS=${target%/*}; GOARCH=${target#*/}
-            for command in agent-comms agent-comms-daemon agent-comms-server agent-comms-verify; do
+            for command in outbuild outbuild-daemon outbuild-server outbuild-verify; do
               CGO_ENABLED=0 GOOS=$GOOS GOARCH=$GOARCH go build "./cmd/$command"
             done
           done
@@ -155,7 +155,7 @@ jobs:
       - run: npm run docs:lighthouse
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: agent-comms-docs
+          name: outbuild-docs
           path: sites/docs/dist
           if-no-files-found: error
   landing:
@@ -176,6 +176,6 @@ jobs:
       - run: npm run landing:lighthouse
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: agent-comms-landing
+          name: outbuild-landing
           path: sites/landing/dist
           if-no-files-found: error

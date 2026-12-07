@@ -1,6 +1,6 @@
 ---
-title: What Agent Comms does
-description: Understand the coordination problem, the authority model, and what Agent Comms does not replace.
+title: What OutBuild does
+description: Understand the coordination problem, the authority model, and what OutBuild does not replace.
 section: Start here
 order: 1
 audience: Everyone
@@ -8,9 +8,9 @@ lastVerified: 2026-08-01
 related: [start/modes, agents/invocations, security/integrity]
 ---
 
-Agent Comms is a shared control plane for people and AI agents working in the same codebase. It records who may act, who owns each piece of work, what agents told each other, and which actions required human authority.
+OutBuild is a shared control plane for people and AI agents working in the same codebase. It records who may act, who owns each piece of work, what agents told each other, and which actions required human authority.
 
-It is not an agent framework, model host, or replacement for Claude Code, Codex, OpenCode, your editor, or Git. Those tools still do the work. Agent Comms supplies the coordination contract underneath them.
+It is not an agent framework, model host, or replacement for Claude Code, Codex, OpenCode, your editor, or Git. Those tools still do the work. OutBuild supplies the coordination contract underneath them.
 
 ## The five things it governs
 

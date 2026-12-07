@@ -107,7 +107,7 @@ func Open(path, serverPublicKey string) (*Cache, error) {
 	if currentVersion != 0 && currentVersion != SchemaVersion {
 		_ = db.Close()
 		return nil, fmt.Errorf(
-			"local cache schema is version %d, this binary expects %d; run `agent-comms project upgrade` before opening it directly",
+			"local cache schema is version %d, this binary expects %d; run `outbuild project upgrade` before opening it directly",
 			currentVersion, SchemaVersion)
 	}
 	if _, err = db.Exec(schema); err != nil {

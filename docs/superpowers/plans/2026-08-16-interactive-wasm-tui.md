@@ -4,7 +4,7 @@
 
 **Goal:** Replace section 6 ("Control Room") of `sites/landing`'s homepage, currently a static hand-built recreation (`ControlRoomFrame.tsx`), with a genuinely live, interactive instance of the real product TUI (`internal/tui`) compiled to WebAssembly and driven from the browser via xterm.js, seeded with a real demo project built through the actual `Service.Execute` transition API.
 
-**Architecture:** A new Go WASM entrypoint (`cmd/agent-comms-tui-wasm`) runs the real `internal/tui` + `internal/daemon` + `internal/protocol` code, backed by new pure-Go, SQLite-free, in-memory implementations of the daemon's two storage seams (both already interfaces, or made into one), connected to the daemon over an in-process `net.Pipe()`. A `syscall/js` bridge ships terminal I/O to/from xterm.js in the browser. The existing static `ControlRoomFrame` becomes the pre-launch poster; a "Launch" interaction lazy-loads the WASM module and swaps it for the live terminal in the same frame.
+**Architecture:** A new Go WASM entrypoint (`cmd/outbuild-tui-wasm`) runs the real `internal/tui` + `internal/daemon` + `internal/protocol` code, backed by new pure-Go, SQLite-free, in-memory implementations of the daemon's two storage seams (both already interfaces, or made into one), connected to the daemon over an in-process `net.Pipe()`. A `syscall/js` bridge ships terminal I/O to/from xterm.js in the browser. The existing static `ControlRoomFrame` becomes the pre-launch poster; a "Launch" interaction lazy-loads the WASM module and swaps it for the live terminal in the same frame.
 
 **Tech Stack:** Go 1.26 (`GOOS=js GOARCH=wasm`), `charm.land/bubbletea/v2` (already a dependency, unmodified), `@xterm/xterm` + `@xterm/addon-fit` (new sites/landing dependencies), Next.js 16 static export (`output: "export"`, unchanged).
 
@@ -26,7 +26,7 @@
 - Build step must not require new backend infrastructure — output is static assets consistent with `sites/landing/next.config.ts`'s `output: "export"`.
 - `sites/landing`'s deploy pipeline (`.github/workflows/deploy-sites.yml`) already runs `actions/setup-go` before `npm ci && npm run build` — the new WASM build step rides that existing Go toolchain, no CI changes needed there.
 - Ship as a PR against `dev` (branch protection requires a PR + passing CI; do not push directly). Call out the `internal/daemon.New` signature change as a distinct, easy-to-review real-product-code change, separate from the new WASM/frontend-only code — consider splitting it into its own commit (or even its own PR merged first) rather than bundling it invisibly into a large diff.
-- Full verification before considering this done: `go build ./...` + `go test ./...` (repo root, before and after Task 1), `GOOS=js GOARCH=wasm go build ./cmd/agent-comms-tui-wasm` (after Task 3), `npm run check` in `sites/landing`, `npm run lighthouse` (accessibility ≥ 0.96, no new findings), the Docker Playwright suite (`docker run --rm -v "$(pwd):/work" -w /work -e PUBLIC_PRODUCT_VERSION=0.4.0 mcr.microsoft.com/playwright:v1.62.1-noble bash -c "git config --global --add safe.directory /work && cd sites/landing && npm run test:e2e:update"` from repo root), and new Playwright coverage that actually drives the live terminal (Task 6) with screenshot evidence, not just "it compiled."
+- Full verification before considering this done: `go build ./...` + `go test ./...` (repo root, before and after Task 1), `GOOS=js GOARCH=wasm go build ./cmd/outbuild-tui-wasm` (after Task 3), `npm run check` in `sites/landing`, `npm run lighthouse` (accessibility ≥ 0.96, no new findings), the Docker Playwright suite (`docker run --rm -v "$(pwd):/work" -w /work -e PUBLIC_PRODUCT_VERSION=0.4.0 mcr.microsoft.com/playwright:v1.62.1-noble bash -c "git config --global --add safe.directory /work && cd sites/landing && npm run test:e2e:update"` from repo root), and new Playwright coverage that actually drives the live terminal (Task 6) with screenshot evidence, not just "it compiled."
 
 ---
 
@@ -204,7 +204,7 @@ git commit -m "feat(wasmdemo): in-memory authorityClient + cacheStore implementa
 Pure Go, no CGO, no SQLite -- satisfies internal/daemon's
 authorityClient and (post-Task-1) cacheStore interfaces entirely with
 in-memory maps/slices. Only consumer is the WASM demo entrypoint
-(cmd/agent-comms-tui-wasm); real product code and its real daemon are
+(cmd/outbuild-tui-wasm); real product code and its real daemon are
 completely unaffected."
 ```
 
@@ -213,9 +213,9 @@ completely unaffected."
 ## Task 3: WASM entrypoint — in-process daemon + seeded demo project
 
 **Files:**
-- Create: `cmd/agent-comms-tui-wasm/main.go`
-- Create: `cmd/agent-comms-tui-wasm/seed.go`
-- Create: `cmd/agent-comms-tui-wasm/seed_test.go` (build-tag-free — the seed logic itself doesn't need `GOOS=js` to unit test, only `main.go`'s `syscall/js` glue does)
+- Create: `cmd/outbuild-tui-wasm/main.go`
+- Create: `cmd/outbuild-tui-wasm/seed.go`
+- Create: `cmd/outbuild-tui-wasm/seed_test.go` (build-tag-free — the seed logic itself doesn't need `GOOS=js` to unit test, only `main.go`'s `syscall/js` glue does)
 
 **Interfaces:**
 - Consumes: `wasmdemo.NewMemoryAuthority`, `wasmdemo.NewMemoryCache` (Task 2), `daemon.New(cache, client) (*Daemon, error)` and `(*Daemon).Handler() http.Handler` (existing, `internal/daemon/daemon.go`), `service.New(root string) *Service` (existing — note this still calls `store.Open(root).Config()` and expects `daemonclient.New(cfg.DaemonEndpoint, ...)` to be dialable; see Step 2 for how the in-process pipe stands in for that), `tui.Run(s *service.Service, actor string, in io.Reader, out io.Writer) error` (existing, `internal/tui/model.go:1779`).
@@ -230,7 +230,7 @@ Expected: succeeds now that `internal/daemon` no longer requires `internal/local
 
 - [ ] **Step 2: Establish how `service.Service` reaches the in-process daemon**
 
-Read `internal/service/service.go`'s `configure` function and `executeRemote`/`s.remote *daemonclient.Client` fields, and `internal/daemonclient`'s `New(endpoint string, timeout time.Duration) (*Client, error)` — determine whether `daemonclient.Client` is built on `net/http` (dialing a real address string) or accepts an injectable `http.RoundTripper`/`http.Client`. If it's a plain `http.Client` under the hood (likely, given the daemon exposes `Handler() http.Handler`), the cleanest in-process bridge is **not** `net.Pipe()` directly but an `http.Client` whose `Transport` is a custom `http.RoundTripper` that calls `daemon.Handler().ServeHTTP` in-process against an `httptest.ResponseRecorder`-style adapter, avoiding any real network/socket entirely (works identically under `GOOS=js`, since it's pure Go with no networking syscalls). Confirm this against the actual `daemonclient` source before writing `main.go` — if it turns out `daemonclient.New` truly requires a dialable `net.Listener` address, then fall back to `net.Pipe()` plus `http.Serve` on one end and a custom `net.Conn`-backed `http.Transport.DialContext` on the other (both pure in-memory, still `GOOS=js`-safe). Document which of the two this codebase actually needs, in a comment at the top of `cmd/agent-comms-tui-wasm/main.go`, so the choice isn't silently rediscovered later.
+Read `internal/service/service.go`'s `configure` function and `executeRemote`/`s.remote *daemonclient.Client` fields, and `internal/daemonclient`'s `New(endpoint string, timeout time.Duration) (*Client, error)` — determine whether `daemonclient.Client` is built on `net/http` (dialing a real address string) or accepts an injectable `http.RoundTripper`/`http.Client`. If it's a plain `http.Client` under the hood (likely, given the daemon exposes `Handler() http.Handler`), the cleanest in-process bridge is **not** `net.Pipe()` directly but an `http.Client` whose `Transport` is a custom `http.RoundTripper` that calls `daemon.Handler().ServeHTTP` in-process against an `httptest.ResponseRecorder`-style adapter, avoiding any real network/socket entirely (works identically under `GOOS=js`, since it's pure Go with no networking syscalls). Confirm this against the actual `daemonclient` source before writing `main.go` — if it turns out `daemonclient.New` truly requires a dialable `net.Listener` address, then fall back to `net.Pipe()` plus `http.Serve` on one end and a custom `net.Conn`-backed `http.Transport.DialContext` on the other (both pure in-memory, still `GOOS=js`-safe). Document which of the two this codebase actually needs, in a comment at the top of `cmd/outbuild-tui-wasm/main.go`, so the choice isn't silently rediscovered later.
 
 - [ ] **Step 3: Write `main.go`'s non-js-specific bootstrap as a plain, host-testable function**
 
@@ -315,17 +315,17 @@ func TestSeedDemoProjectLeavesAPendingApprovalAndInvocation(t *testing.T) {
 
 - [ ] **Step 6: Run test to verify it fails, then implement, then verify it passes**
 
-Run: `go test ./cmd/agent-comms-tui-wasm/... -run TestSeedDemoProjectLeavesAPendingApprovalAndInvocation -v`
+Run: `go test ./cmd/outbuild-tui-wasm/... -run TestSeedDemoProjectLeavesAPendingApprovalAndInvocation -v`
 Expected first: FAIL. After implementing Steps 3-4 fully: PASS.
 
 - [ ] **Step 7: Write `main.go`'s `//go:build js && wasm` entrypoint**
 
-A separate file, `cmd/agent-comms-tui-wasm/wasm_main.go`, guarded with `//go:build js && wasm` at the top, containing `func main()`: calls `bootstrapDemoService()`, `seedDemoProject(svc)`, constructs the `in io.Reader`/`out io.Writer` pair from Task 4's bridge, calls `tui.Run(svc, "owner", in, out)` in a goroutine, and blocks forever (`select {}`) since a WASM program's `main` returning ends the whole module. Do not call `m.EnableFileWatch()` anywhere in this file (Global Constraints).
+A separate file, `cmd/outbuild-tui-wasm/wasm_main.go`, guarded with `//go:build js && wasm` at the top, containing `func main()`: calls `bootstrapDemoService()`, `seedDemoProject(svc)`, constructs the `in io.Reader`/`out io.Writer` pair from Task 4's bridge, calls `tui.Run(svc, "owner", in, out)` in a goroutine, and blocks forever (`select {}`) since a WASM program's `main` returning ends the whole module. Do not call `m.EnableFileWatch()` anywhere in this file (Global Constraints).
 
 - [ ] **Step 8: Verify the real WASM build**
 
 ```bash
-GOOS=js GOARCH=wasm go build -o /tmp/agent-comms-tui.wasm ./cmd/agent-comms-tui-wasm
+GOOS=js GOARCH=wasm go build -o /tmp/agent-comms-tui.wasm ./cmd/outbuild-tui-wasm
 ls -la /tmp/agent-comms-tui.wasm
 ```
 Expected: succeeds, produces a file (note its size — this is the number that justifies the lazy-load decision in Task 5).
@@ -333,7 +333,7 @@ Expected: succeeds, produces a file (note its size — this is the number that j
 - [ ] **Step 9: Commit**
 
 ```bash
-git add cmd/agent-comms-tui-wasm/
+git add cmd/outbuild-tui-wasm/
 git commit -m "feat(tui-wasm): new WASM entrypoint running the real TUI against an in-memory seeded demo project
 
 Seeds the same AXIOM/DAMON/GORGE story already told statically in
@@ -347,7 +347,7 @@ one invocation genuinely pending so a live visitor can act on them."
 ## Task 4: JS/Go terminal I/O bridge
 
 **Files:**
-- Modify: `cmd/agent-comms-tui-wasm/wasm_main.go` (add the `syscall/js` exports)
+- Modify: `cmd/outbuild-tui-wasm/wasm_main.go` (add the `syscall/js` exports)
 - Create: `sites/landing/public/tui/wasm-bridge.js` (thin JS glue between xterm.js and the exported Go functions)
 
 **Interfaces:**
@@ -475,7 +475,7 @@ export async function launchAgentCommsTUI(container) {
 - [ ] **Step 6: Commit**
 
 ```bash
-git add cmd/agent-comms-tui-wasm/wasm_main.go sites/landing/public/tui/wasm-bridge.js
+git add cmd/outbuild-tui-wasm/wasm_main.go sites/landing/public/tui/wasm-bridge.js
 git commit -m "feat(tui-wasm): wire xterm.js to the WASM TUI over syscall/js"
 ```
 
@@ -507,7 +507,7 @@ const outDir = resolve(import.meta.dirname, "..", "public", "tui");
 mkdirSync(outDir, { recursive: true });
 
 const wasmOut = resolve(outDir, "agent-comms-tui.wasm");
-execFileSync("go", ["build", "-o", wasmOut, "./cmd/agent-comms-tui-wasm"], {
+execFileSync("go", ["build", "-o", wasmOut, "./cmd/outbuild-tui-wasm"], {
   cwd: repoRoot,
   env: { ...process.env, GOOS: "js", GOARCH: "wasm" },
   stdio: "inherit"

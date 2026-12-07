@@ -96,7 +96,7 @@ func Open(path string, signer *controlplane.Signer) (*Engine, error) {
 	if currentVersion != 0 && currentVersion != SchemaVersion {
 		_ = db.Close()
 		return nil, fmt.Errorf(
-			"personal authority schema is version %d, this binary expects %d; run `agent-comms project upgrade`",
+			"personal authority schema is version %d, this binary expects %d; run `outbuild project upgrade`",
 			currentVersion, SchemaVersion)
 	}
 	if _, err = db.Exec(schema); err != nil {

@@ -4,7 +4,7 @@ set -eu
 VERSION=${1:-}
 DIST=${2:-dist}
 MANIFEST=${3:-release-verifier-checksums.txt}
-EXPECTED_ASSETS="agent-comms-verify-windows-amd64.exe agent-comms-verify-windows-arm64.exe agent-comms-verify-linux-amd64 agent-comms-verify-linux-arm64 agent-comms-verify-darwin-amd64 agent-comms-verify-darwin-arm64"
+EXPECTED_ASSETS="outbuild-verify-windows-amd64.exe outbuild-verify-windows-arm64.exe outbuild-verify-linux-amd64 outbuild-verify-linux-arm64 outbuild-verify-darwin-amd64 outbuild-verify-darwin-arm64"
 
 [ "$(awk -v v="$VERSION" '$1==v{count++} END{print count+0}' "$MANIFEST")" -eq 6 ] || { echo "$VERSION must have exactly six committed verifier pins" >&2; exit 1; }
 for ASSET in $EXPECTED_ASSETS; do

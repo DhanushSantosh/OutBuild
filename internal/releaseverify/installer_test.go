@@ -21,21 +21,27 @@ func TestInstallerAuthenticatesVerifierBeforeExecution(t *testing.T) {
 	installer := filepath.Join(repoRoot, "install.sh")
 	version := "v9.9.9"
 	target := runtime.GOOS + "-" + runtime.GOARCH
-	cliName := "agent-comms-" + target
-	verifierName := "agent-comms-verify-" + target
 
 	for _, tc := range []struct {
 		name       string
 		validPin   bool
 		customPath bool
 		occupied   bool
+		legacy     bool
 	}{
 		{name: "substituted verifier is never executed"},
 		{name: "tag-pinned verifier reaches signature verification", validPin: true},
 		{name: "custom directory leaves shell startup alone", validPin: true, customPath: true},
-		{name: "existing outbuild command is preserved", validPin: true, customPath: true, occupied: true},
+		{name: "historical signed asset names install under the current command", validPin: true, legacy: true},
+		{name: "existing ob command is preserved", validPin: true, customPath: true, occupied: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			prefix := "outbuild"
+			if tc.legacy {
+				prefix = "agent-comms"
+			}
+			cliName := prefix + "-" + target
+			verifierName := prefix + "-verify-" + target
 			root := t.TempDir()
 			fixtures := filepath.Join(root, "fixtures")
 			binDir := filepath.Join(root, "bin")
@@ -60,7 +66,7 @@ func TestInstallerAuthenticatesVerifierBeforeExecution(t *testing.T) {
 				if err := os.MkdirAll(installedDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				writeFixture(t, installedDir, "outbuild", []byte("existing command"), 0o755)
+				writeFixture(t, installedDir, "ob", []byte("existing command"), 0o755)
 			}
 
 			startup := []byte("# preserve the existing shell configuration")
@@ -118,8 +124,8 @@ cp "$FIXTURES/$src" "$out"
 				"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"FIXTURES="+fixtures,
 				"MARKER="+marker,
-				"AGENT_COMMS_VERSION="+version,
-				"AGENT_COMMS_INSTALL_DIR="+installDir,
+				"OUTBUILD_VERSION="+version,
+				"OUTBUILD_INSTALL_DIR="+installDir,
 			)
 			runInstaller := func() ([]byte, error) {
 				cmd := exec.Command("sh", installer)
@@ -142,17 +148,20 @@ cp "$FIXTURES/$src" "$out"
 			}
 
 			if tc.validPin {
-				for _, name := range []string{"outbuild", "agc"} {
+				for _, name := range []string{"ob"} {
 					path := filepath.Join(installedDir, name)
-					if tc.occupied && name == "outbuild" {
+					if tc.occupied && name == "ob" {
 						if original, err := os.ReadFile(path); err != nil || string(original) != "existing command" {
 							t.Fatalf("installer replaced the existing command: %q, %v", original, err)
 						}
 						continue
 					}
-					if target, err := os.Readlink(path); err != nil || target != "agent-comms" {
-						t.Fatalf("%s points to %q, want agent-comms: %v", path, target, err)
+					if target, err := os.Readlink(path); err != nil || target != "outbuild" {
+						t.Fatalf("%s points to %q, want outbuild: %v", path, target, err)
 					}
+				}
+				if installed, err := os.ReadFile(filepath.Join(installedDir, "outbuild")); err != nil || !bytes.Equal(installed, cli) {
+					t.Fatalf("expected the verified CLI at outbuild, got %q: %v", installed, err)
 				}
 			} else if _, err := os.Lstat(filepath.Join(installedDir, "outbuild")); !os.IsNotExist(err) {
 				t.Fatalf("installer created an entry point without verifying the artifact: %v", err)
@@ -168,7 +177,7 @@ cp "$FIXTURES/$src" "$out"
 				}
 				return
 			}
-			if !bytes.HasPrefix(content, append(bytes.Clone(startup), '\n')) || !bytes.Contains(content, []byte("# Agent Comms PATH")) {
+			if !bytes.HasPrefix(content, append(bytes.Clone(startup), '\n')) || !bytes.Contains(content, []byte("# OutBuild PATH")) {
 				t.Fatalf("installer did not append the PATH setup after the existing configuration: %q", content)
 			}
 			if output, err := runInstaller(); err != nil {
@@ -177,12 +186,11 @@ cp "$FIXTURES/$src" "$out"
 			if after, err := os.ReadFile(zshRC); err != nil || !bytes.Equal(after, content) {
 				t.Fatalf("installer retry changed the shell startup file: %v", err)
 			}
-			shell := exec.Command("/bin/zsh", "-lic", "command -v outbuild agc agent-comms")
+			shell := exec.Command("/bin/zsh", "-lic", "command -v outbuild ob")
 			shell.Env = append(installerEnv, "PATH=/usr/bin:/bin:/usr/sbin:/sbin")
 			output, err = shell.Output()
 			want := filepath.Join(installedDir, "outbuild") + "\n" +
-				filepath.Join(installedDir, "agc") + "\n" +
-				filepath.Join(installedDir, "agent-comms") + "\n"
+				filepath.Join(installedDir, "ob") + "\n"
 			if err != nil || string(output) != want {
 				t.Fatalf("new zsh session resolved the aliases to %q, want %q: %v", output, want, err)
 			}

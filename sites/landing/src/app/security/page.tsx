@@ -5,8 +5,8 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { site, utilityNavItems } from "@/lib/site";
 import styles from "@/styles/content-page.module.css";
 
-const pageTitle = "Agent Comms security policy";
-const pageDescription = "How to report a vulnerability in Agent Comms privately, the trust model that already protects project integrity, and the supported-version policy.";
+const pageTitle = "OutBuild security policy";
+const pageDescription = "How to report a vulnerability in OutBuild privately, the trust model that already protects project integrity, and the supported-version policy.";
 
 export const metadata: Metadata = {
   title: pageTitle,
@@ -48,7 +48,7 @@ export default function SecurityPage() {
 
         <section className={styles.section} data-reveal="security-model">
           <h2>What the trust model already protects</h2>
-          <p>The cooperative trust model protects integrity with actor-bound signatures, an immutable hash chain, scoped authorization, and atomic Git transactions. Hostile processes running as the same operating-system account are outside the isolation boundary. Agent Comms contains no telemetry and never stores private actor keys in project history.</p>
+          <p>The cooperative trust model protects integrity with actor-bound signatures, an immutable hash chain, scoped authorization, and atomic Git transactions. Hostile processes running as the same operating-system account are outside the isolation boundary. OutBuild contains no telemetry and never stores private actor keys in project history.</p>
           <ul className={styles.propertyList}>
             <li>Actor-bound signatures</li>
             <li>Immutable hash chain</li>

@@ -7,11 +7,11 @@ import { documentationPage, site } from "@/lib/site";
 import { softwareApplicationJsonLd } from "@/lib/structuredData";
 import styles from "./download.module.css";
 
-const pageDescription = "Install the Agent Comms CLI on Linux, macOS, or Windows with the official verified installer.";
+const pageDescription = "Install the OutBuild CLI on Linux, macOS, or Windows with the official verified installer.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { downloadRelease } = await getDownloadData();
-  const pageTitle = `Install Agent Comms ${downloadRelease.tag}`;
+  const pageTitle = `Install OutBuild ${downloadRelease.tag}`;
 
   return {
     title: pageTitle,
@@ -61,7 +61,7 @@ export default async function DownloadPage() {
               <span>{downloadRelease.channel.toUpperCase()} / {downloadRelease.tag}</span>
             </div>
             <div className={styles.introGrid}>
-              <h1>Agent Comms,<br /><em>ready to run.</em></h1>
+              <h1>OutBuild,<br /><em>ready to run.</em></h1>
               <div className={styles.introNote}>
                 <p>One user-level install for every governed project. The official installer selects the right build and verifies it before replacement.</p>
                 <a href={downloadRelease.releaseUrl}>Open the release record <span>↗</span></a>
@@ -69,7 +69,7 @@ export default async function DownloadPage() {
             </div>
           </header>
 
-          <section className={styles.buildPicker} id="installer" aria-label="Agent Comms installers" data-reveal="download-installers">
+          <section className={styles.buildPicker} id="installer" aria-label="OutBuild installers" data-reveal="download-installers">
             <aside className={styles.buildIndex}>
               <p>INSTALL INDEX</p>
               <ol>
@@ -133,7 +133,7 @@ export default async function DownloadPage() {
               ><span data-copy-label>Copy</span><b aria-hidden="true" /></button>
             </div>
             <p className={styles.sourceNote}>
-              Unsigned, no <code>agent-comms update</code>, no verified provenance — for trying{" "}
+              Unsigned, no <code>outbuild update</code>, no verified provenance — for trying{" "}
               <code>dev</code> or running your own build.{" "}
               <a href={buildFromSourceMethod.detailUrl}>Other shipped binaries & contributing ↗</a>
             </p>
@@ -146,9 +146,9 @@ export default async function DownloadPage() {
             <h2 id="handoff-heading">Three moves.<br />Then direct.</h2>
           </header>
           <ol>
-            <li><span>01 / VERIFY</span><p>Confirm the active executable and release.</p><code><b>$</b> agent-comms version</code></li>
-            <li><span>02 / INITIALIZE</span><p>Give the current project a governed control plane.</p><code><b>$</b> agent-comms init</code></li>
-            <li><span>03 / OPEN</span><p>Enter the human control room.</p><code><b>$</b> agent-comms tui</code></li>
+            <li><span>01 / VERIFY</span><p>Confirm the active executable and release.</p><code><b>$</b> outbuild version</code></li>
+            <li><span>02 / INITIALIZE</span><p>Give the current project a governed control plane.</p><code><b>$</b> outbuild init</code></li>
+            <li><span>03 / OPEN</span><p>Enter the human control room.</p><code><b>$</b> outbuild tui</code></li>
           </ol>
           <aside>
             <p>Already installed?</p>

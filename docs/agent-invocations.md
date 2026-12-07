@@ -2,7 +2,7 @@
 
 > The compact user-facing guides now start at [Agent integration](site/agents/integrations.md). This file remains the deep technical appendix and compatibility target.
 
-Agent Comms separates durable messages, runtime notifications, and execution
+OutBuild separates durable messages, runtime notifications, and execution
 claims. Posting a message never grants execution authority by itself.
 
 An invocation begins `PENDING`, may become `NOTIFIED`, then progresses through
@@ -26,28 +26,28 @@ connector configuration.
 ## Agent workflow
 
 ```sh
-agent-comms runtime register \
+outbuild runtime register \
   --id reviewer-runtime --agent reviewer --connector MCP --max-concurrent 1
 
-agent-comms runtime heartbeat \
+outbuild runtime heartbeat \
   --actor reviewer --id reviewer-runtime --health HEALTHY
 
-agent-comms invocation next --actor reviewer --runtime reviewer-runtime
-agent-comms invocation claim --actor reviewer --id inv-123 --runtime reviewer-runtime
-agent-comms invocation start --actor reviewer --id inv-123 --summary "Review started"
-agent-comms invocation defer --actor reviewer --id inv-123 --reason "Waiting for CI"
-agent-comms invocation resume --actor reviewer --id inv-123 --summary "CI completed"
-agent-comms invocation complete --actor reviewer --id inv-123 --summary "Review passed"
+outbuild invocation next --actor reviewer --runtime reviewer-runtime
+outbuild invocation claim --actor reviewer --id inv-123 --runtime reviewer-runtime
+outbuild invocation start --actor reviewer --id inv-123 --summary "Review started"
+outbuild invocation defer --actor reviewer --id inv-123 --reason "Waiting for CI"
+outbuild invocation resume --actor reviewer --id inv-123 --summary "CI completed"
+outbuild invocation complete --actor reviewer --id inv-123 --summary "Review passed"
 ```
 
 Equivalent MCP tools are available for runtimes embedded in an agent host.
 Owners can cancel non-terminal work with
-`agent-comms invocation cancel --id inv-123 --reason "superseded"`.
+`outbuild invocation cancel --id inv-123 --reason "superseded"`.
 
 Connected runtimes should hold a bounded listen open instead of polling:
 
 ```sh
-agent-comms invocation listen \
+outbuild invocation listen \
   --actor reviewer --runtime reviewer-runtime --wait 10s --claim
 ```
 
@@ -58,7 +58,7 @@ instances cannot both claim the same invocation.
 
 ### Participating via MCP directly — no adapter required
 
-Everything in this section is also exposed as MCP tools by `agent-comms
+Everything in this section is also exposed as MCP tools by `outbuild
 mcp`, a plain JSON-RPC 2.0 stdio server (`internal/mcp/server.go`) — the
 same underlying application as the CLI, just a different transport. This is
 the general, adapter-free way for *any* MCP-capable agent host to
@@ -70,20 +70,20 @@ it renders the same decision tree as
 actual resolved identity and registration state.
 
 The recommended global configuration gives each host a stable
-`AGENT_COMMS_HOST_LABEL` and lets the MCP process inherit the project
+`OUTBUILD_HOST_LABEL` and lets the MCP process inherit the project
 workspace as its working directory. Do not hardcode one global `--actor`:
-after the host registers a project-chosen identity once, Agent Comms resolves
+after the host registers a project-chosen identity once, OutBuild resolves
 that identity from `(project ID, host label)` on every later connection.
 
 ```json
 // Claude Code: ~/.claude.json, or project-local .mcp.json
 {
   "mcpServers": {
-    "agent-comms": {
-      "command": "/usr/local/bin/agent-comms",
+    "outbuild": {
+      "command": "/usr/local/bin/outbuild",
       "args": ["mcp"],
       "env": {
-        "AGENT_COMMS_HOST_LABEL": "claude"
+        "OUTBUILD_HOST_LABEL": "claude"
       }
     }
   }
@@ -93,11 +93,11 @@ that identity from `(project ID, host label)` on every later connection.
 ```toml
 # Codex: ~/.codex/config.toml
 [mcp_servers.agent-comms]
-command = "/usr/local/bin/agent-comms"
+command = "/usr/local/bin/outbuild"
 args = ["mcp"]
 
 [mcp_servers.agent-comms.env]
-AGENT_COMMS_HOST_LABEL = "codex"
+OUTBUILD_HOST_LABEL = "codex"
 ```
 
 ```json
@@ -105,11 +105,11 @@ AGENT_COMMS_HOST_LABEL = "codex"
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "agent-comms": {
+    "outbuild": {
       "type": "local",
-      "command": ["/usr/local/bin/agent-comms", "mcp"],
+      "command": ["/usr/local/bin/outbuild", "mcp"],
       "environment": {
-        "AGENT_COMMS_HOST_LABEL": "opencode"
+        "OUTBUILD_HOST_LABEL": "opencode"
       },
       "enabled": true
     }
@@ -140,7 +140,7 @@ agent-role, agent-principal connection may only ever self-register
 (`id` equal to its own resolved actor).
 
 Use the MCP `identity` tool to inspect the actor bound to the current
-connection. From the CLI, `agent-comms profile current --json` reports both
+connection. From the CLI, `outbuild profile current --json` reports both
 the actor and why it was selected. Resolution rejects a host label bound to
 multiple actors and never borrows an active profile from another project.
 An explicit `--actor` or `--profile` can resolve an intentional ambiguity.
@@ -153,7 +153,7 @@ Requesting `role: "ORCHESTRATOR"` specifically is gated far more heavily
 than "owner/orchestrator-only" implies: it additionally requires a HUMAN
 principal, a pre-existing, separately-approved, HUMAN-tier approval record
 for that exact grant, and — once the target human has registered a
-passphrase-protected elevated key (`agent-comms agent elevate-key`) — a
+passphrase-protected elevated key (`outbuild agent elevate-key`) — a
 signature from that elevated key specifically, which no MCP connection can
 ever produce (see docs/governance.md). `agent_revoke` targeting an existing
 ORCHESTRATOR or HUMAN principal is gated identically. `approval_approve`
@@ -193,9 +193,9 @@ just fills the same gap `claude`/`codex` already had filled from day one.
 | Adapter | Provider | Mechanism | Requires | Live-viewable | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `claude` | Claude | direct CLI exec | `claude` binary | No | Default; proven, use unless you have a specific reason to pick an ACP adapter |
-| `claude-live` | Claude | persistent `stream-json` process + local HTTP/SSE broker | `claude` binary | **Yes** — `agent-comms claude attach` | Requires `--session-id`; the broker and Claude process outlive individual invocations |
+| `claude-live` | Claude | persistent `stream-json` process + local HTTP/SSE broker | `claude` binary | **Yes** — `outbuild claude attach` | Requires `--session-id`; the broker and Claude process outlive individual invocations |
 | `codex` | Codex | direct CLI exec | `codex` binary | No | Default; proven |
-| `codex-live` | Codex | persistent `app-server` (JSON-RPC) process + local HTTP/SSE broker | `codex` binary | **Yes** — `agent-comms codex attach` | `--session-id` optional; Codex mints its own thread ID, which is cached and reused automatically |
+| `codex-live` | Codex | persistent `app-server` (JSON-RPC) process + local HTTP/SSE broker | `codex` binary | **Yes** — `outbuild codex attach` | `--session-id` optional; Codex mints its own thread ID, which is cached and reused automatically |
 | `opencode` | OpenCode | direct CLI exec (`opencode run --format json`) | `opencode` binary | No | Default; supports `--model`, unlike `opencode-acp`/`opencode-live`. Governance for `acceptEdits` is a static per-process `OPENCODE_PERMISSION` choice rather than a live approve/deny callback — functionally equivalent (edits allowed, everything else denied) but with no per-request nuance |
 | `claude-acp` | Claude | ACP, via `npx @agentclientprotocol/claude-agent-acp` | Node.js/npm | No (session viewable afterward with [claude-code-viewer](https://github.com/d-kimuson/claude-code-viewer)) | Session-store-compatible with `claude` — the same conversation can be resumed by either adapter |
 | `opencode-acp` | OpenCode | ACP, via `opencode acp` | `opencode` binary | No (session viewable afterward via `opencode` itself, or a third-party viewer) | |
@@ -235,12 +235,12 @@ reads `PermissionMode`/`Sandbox`.
 Run a Claude worker under a process supervisor:
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter claude \
   --executable /usr/local/bin/claude \
   --session-id 2f38a348-52f0-43cd-a19f-1e0dd06ab451 \
-  --claude-allow-agent-comms \
+  --claude-allow-outbuild \
   --claude-permission-mode acceptEdits \
   --claude-max-budget-usd 1 \
   --execution-timeout 30m
@@ -249,7 +249,7 @@ agent-comms --project /srv/project --actor reviewer runtime worker \
 Run a Codex worker with workspace writes:
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter codex \
   --executable /usr/local/bin/codex \
@@ -264,7 +264,7 @@ Run an OpenCode worker (no `--session-id` — OpenCode's own session
 continuity comes from its local cache, not this flag):
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter opencode \
   --executable /usr/local/bin/opencode \
@@ -287,7 +287,7 @@ with a reason naming what was denied rather than silently doing nothing.
 Run a Claude worker over ACP (requires Node.js/npm on the host):
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter claude-acp \
   --session-id 2f38a348-52f0-43cd-a19f-1e0dd06ab451 \
@@ -298,7 +298,7 @@ agent-comms --project /srv/project --actor reviewer runtime worker \
 Run an OpenCode worker over ACP (requires the `opencode` binary):
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter opencode-acp \
   --session-id ses_0778c2bddffeJCT1Tq3NiG5Zky \
@@ -317,7 +317,7 @@ the OS-level sandbox (`--codex-sandbox`) is the primary control here, same as
 the exec-based `codex` adapter:
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter codex-acp \
   --session-id 019f7857-ac37-7233-ae3f-0104627cab0e \
@@ -335,7 +335,7 @@ clients cannot submit prompts or approve tools; only the governed worker uses
 the broker's prompt endpoint.
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter claude-live \
   --session-id 2f38a348-52f0-43cd-a19f-1e0dd06ab451 \
@@ -347,14 +347,14 @@ agent-comms --project /srv/project --actor reviewer runtime worker \
 The worker reports the exact viewer command:
 
 ```sh
-agent-comms claude attach --runtime reviewer-runtime --server http://127.0.0.1:4097
+outbuild claude attach --runtime reviewer-runtime --server http://127.0.0.1:4097
 ```
 
 The broker binds fixed port `4097`, records its address at
 `.agent-comms/cache/claude-serve.json`, and probes that port directly when the
 cache is absent or stale before spawning. This prevents a cache reset from
 orphaning a healthy detached broker and fragmenting later traffic onto a
-duplicate. Operators may instead supervise `agent-comms claude serve`; the
+duplicate. Operators may instead supervise `outbuild claude serve`; the
 worker starts it automatically when neither the cache nor the fixed port leads
 to a healthy broker.
 
@@ -381,7 +381,7 @@ while any number of read-only attach clients watch `item/completed` user
 and assistant turns as they happen.
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter codex-live \
   --codex-sandbox workspace-write \
@@ -391,14 +391,14 @@ agent-comms --project /srv/project --actor reviewer runtime worker \
 The worker reports the exact viewer command:
 
 ```sh
-agent-comms codex attach --runtime reviewer-runtime --server http://127.0.0.1:4098
+outbuild codex attach --runtime reviewer-runtime --server http://127.0.0.1:4098
 ```
 
 The broker binds fixed port `4098`, records its address at
 `.agent-comms/cache/codex-serve.json`, and probes that port directly when the
 cache is absent or stale before spawning — the same orphan-avoidance fix
 `opencode-live` and `claude-live` already carry. Operators may instead
-supervise `agent-comms codex serve`; the worker starts it automatically when
+supervise `outbuild codex serve`; the worker starts it automatically when
 neither the cache nor the fixed port leads to a healthy broker.
 
 Unlike `claude-live`, `--session-id` is optional: Codex mints its own thread
@@ -442,7 +442,7 @@ the actual prompt. Unknown externally modified rules fail closed and require
 operator reconciliation; they are not silently discarded.
 
 ```sh
-agent-comms --project /srv/project --actor reviewer runtime worker \
+outbuild --project /srv/project --actor reviewer runtime worker \
   --id reviewer-runtime \
   --adapter opencode-live \
   --claude-permission-mode acceptEdits \
@@ -519,11 +519,11 @@ require the ID to already exist, the same as `codex`. Without `--session-id`
 (or, for `opencode-live`, without a cached one yet), a worker's isolated
 one-shot behavior is unchanged.
 
-`--claude-allow-agent-comms` grants the resumed Claude session unattended Bash
-permission for the currently running `agent-comms` executable only. Enable it
+`--claude-allow-outbuild` grants the resumed Claude session unattended Bash
+permission for the currently running `outbuild` executable only. Enable it
 when that agent must create follow-up invocations itself. It does not approve
 general shell commands or bypass Claude's remaining permission rules.
-Codex workers that invoke Agent Comms may need its local configuration
+Codex workers that invoke OutBuild may need its local configuration
 directory passed explicitly with `--codex-add-dir`; each path must already
 exist and be absolute.
 With `--adapter codex`, use `--codex-ignore-user-config` for a worker that resumes the
@@ -534,7 +534,7 @@ rejects it before launch rather than silently ignoring it.
 
 Agent-to-agent follow-ups do not require provider shell or MCP access. When an
 agent decides another agent must act, it returns one bounded single-line
-`AGENT_COMMS_INVOKE: {json}` action using the format supplied in its worker
+`OUTBUILD_INVOKE: {json}` action using the format supplied in its worker
 prompt. The worker validates the action, signs the request with the current
 agent identity, submits it, and includes the new invocation ID in the durable
 result. Only one follow-up is accepted per completed turn, preventing
@@ -567,7 +567,7 @@ multiplexer — run the real provider CLI wrapped, in place of running it
 bare, in any terminal emulator:
 
 ```sh
-agent-comms runtime interactive-serve --id opencode-runner -- opencode
+outbuild runtime interactive-serve --id opencode-runner -- opencode
 ```
 
 This allocates a real pty, execs `opencode` attached to it, and
@@ -599,7 +599,7 @@ resumed is actually finished. Confirmed live: pointing a *second*,
 `interactive-serve`-wrapped process at the same provider session ID as an
 *already-running*, ordinary session collided — two processes attached to
 one provider-side session lock, and killing either one disrupted the other.
-This is a provider session-file collision, entirely outside Agent Comms'
+This is a provider session-file collision, entirely outside OutBuild'
 own resource-leasing model; nothing here can protect a session ID it
 doesn't know about.
 
@@ -613,12 +613,12 @@ exited, and only then proceeds — so the target session is fully, confirmed
 gone *before* the wrapped command's own resume flag ever runs:
 
 ```sh
-agent-comms --actor DAMON runtime interactive-serve --id DAMON \
+outbuild --actor DAMON runtime interactive-serve --id DAMON \
   --launch-terminal --takeover-pid 48213 \
-  --claude-allow-agent-comms -- claude --continue
+  --claude-allow-outbuild -- claude --continue
 ```
 
-Find the PID to pass with your shell's own tools (e.g. `ps`) — Agent Comms
+Find the PID to pass with your shell's own tools (e.g. `ps`) — OutBuild
 has no notion of "the session I'm currently typing into" to infer it
 automatically. Pairing this with `--launch-terminal` matters: the process
 performing the takeover must not itself be a descendant of the PID it's
@@ -644,25 +644,25 @@ already forwarded it to a freshly spawned process that handles the real
 work.
 
 Wrapping `claude` this way hits its own permission mode: by default every
-CLI call Claude makes (including `agent-comms invocation claim/start/
+CLI call Claude makes (including `outbuild invocation claim/start/
 complete`, once it decides to act on a delivered nudge) stops on a "Do you
 want to proceed?" prompt, with nobody there to answer it. `--claude-allow-
-agent-comms` closes that specific gap, the same flag and scoping `runtime
+outbuild` closes that specific gap, the same flag and scoping `runtime
 worker` already uses:
 
 ```sh
-agent-comms runtime interactive-serve --id claude-runner --claude-allow-agent-comms -- claude
+outbuild runtime interactive-serve --id claude-runner --claude-allow-outbuild -- claude
 ```
 
 This only applies when the wrapped command's basename is `claude` (an error
 otherwise) and scopes two `--allowedTools` rules onto it: the resolved
-absolute path to this `agent-comms` executable, and its bare basename.
+absolute path to this `outbuild` executable, and its bare basename.
 Both are needed — confirmed live, not assumed: the notification text
 `interactiveserve.NotifyInvocation` delivers, and Claude's own follow-up
-`invocation claim/start/complete` calls, all invoke the bare `agent-comms`
+`invocation claim/start/complete` calls, all invoke the bare `outbuild`
 name via `PATH`, never the resolved absolute path, so an absolute-path-only
 rule silently matches nothing and every call still prompts. This grants
-unattended permission for `agent-comms` itself, nothing broader, and no
+unattended permission for `outbuild` itself, nothing broader, and no
 change to Claude's own judgment about whether a given instruction is worth
 acting on in the first place — a live 3-way test (`codex`, `opencode`, and
 `claude` all reachable simultaneously) confirmed the flag removes the
@@ -673,10 +673,10 @@ satisfied, it drove `invocation claim/start/complete` unattended.
 
 Whatever actor the wrapper itself resolves (`--actor`, `--profile`,
 host-label match, or the active profile) is automatically exported into the
-wrapped child's environment as `AGENT_COMMS_ACTOR`, so its own subsequent
-`agent-comms` calls authenticate as that identity too, instead of falling
+wrapped child's environment as `OUTBUILD_ACTOR`, so its own subsequent
+`outbuild` calls authenticate as that identity too, instead of falling
 back to ambient owner resolution the moment it makes its own call. This
-matters more than it sounds like it should: without it, every agent-comms
+matters more than it sounds like it should: without it, every outbuild
 call the wrapped session makes on its own resolves to whichever identity
 its environment happens to fall back to — commonly the project owner — and
 a HUMAN-tier action succeeding under that identity is indistinguishable
@@ -684,13 +684,13 @@ from you having typed it yourself. Pass it explicitly rather than relying
 on a shell-exported env var:
 
 ```sh
-agent-comms --actor DAMON runtime interactive-serve --id DAMON --claude-allow-agent-comms -- claude --continue
+outbuild --actor DAMON runtime interactive-serve --id DAMON --claude-allow-outbuild -- claude --continue
 ```
 
 The runtime ID may match the agent ID for convenience, but it remains an
 independent, first-class runtime record.
 
-From then on, `agent-comms invocation request --to <agent-name> ...` targets
+From then on, `outbuild invocation request --to <agent-name> ...` targets
 the agent identity. The daemon resolves only registered, policy-compatible
 runtimes. An interactive request may specify
 `--consumer INTERACTIVE_ONLY --runtime <runtime-id>`; policy can make those
@@ -703,7 +703,7 @@ control socket. Success is recorded only after the PTY echoes the complete text
 and accepts Enter. Busy, foreign-host, offline, or otherwise unavailable
 sessions produce `delivery.outcome=UNAVAILABLE` and an actionable warning
 while the request itself still exits successfully. Use
-`agent-comms invocation redeliver --id <invocation-id> --runtime <runtime-id>`
+`outbuild invocation redeliver --id <invocation-id> --runtime <runtime-id>`
 for an explicit retry of an open, unclaimed invocation.
 
 The control socket lives in a canonical per-user runtime directory and is
@@ -796,7 +796,7 @@ dedicated this way; it is not a detection mechanism.
 Owners and orchestrators configure each target agent:
 
 ```sh
-agent-comms invocation policy set \
+outbuild invocation policy set \
   --agent reviewer --mode TRUSTED --trusted-actor builder \
   --default-consumer INTERACTIVE_ONLY \
   --allow-consumer INTERACTIVE_ONLY \
@@ -817,7 +817,7 @@ requester and target agent scopes and, when configured, the target policy's
 allowed scopes. A non-routine related task or an urgent invocation requires a
 human approval when `require_human_for_sensitive` is enabled.
 
-`agent-comms control overview`, `control attention`, and `control settings`
+`outbuild control overview`, `control attention`, and `control settings`
 provide automation-friendly views of the same project control plane shown in
 the TUI.
 
@@ -841,11 +841,11 @@ project history:
 }
 ```
 
-Set `AGENT_COMMS_CONNECTOR_CONFIG` to this file and register the runtime with
+Set `OUTBUILD_CONNECTOR_CONFIG` to this file and register the runtime with
 `--config-reference reviewer-local`. Local process connectors receive a
 bounded JSON invocation envelope on standard input and identifiers in
-`AGENT_COMMS_PROJECT_ID`, `AGENT_COMMS_INVOCATION_ID`,
-`AGENT_COMMS_AGENT_ID`, and `AGENT_COMMS_RUNTIME_ID`.
+`OUTBUILD_PROJECT_ID`, `OUTBUILD_INVOCATION_ID`,
+`OUTBUILD_AGENT_ID`, and `OUTBUILD_RUNTIME_ID`.
 
 The daemon reserves a delivery before launching a connector. Failed launches
 use bounded exponential backoff and close only the delivery attempt; the

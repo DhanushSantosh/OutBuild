@@ -30,7 +30,7 @@
 set -euo pipefail
 
 declare -A FLOORS=(
-  [github.com/DhanushSantosh/AgentComms/cmd/agent-comms-server]=5
+  [github.com/DhanushSantosh/AgentComms/cmd/outbuild-server]=5
   [github.com/DhanushSantosh/AgentComms/internal/acpclient]=60
   [github.com/DhanushSantosh/AgentComms/internal/app]=45
   [github.com/DhanushSantosh/AgentComms/internal/buildinfo]=15

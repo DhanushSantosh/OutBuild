@@ -29,7 +29,7 @@ const Bootstrap = ".agentcomms"
 
 // LegacyBootstrap is the pre-RFC-0031 bootstrap file name. Only referenced
 // by the ManagedFilesVersion 1->2 migration (removing a stale one left by
-// an older Agent Comms version) and project deletion (best-effort cleanup
+// an older OutBuild version) and project deletion (best-effort cleanup
 // of a project that was deleted before ever reconciling past that
 // migration) -- never written by a fresh init.
 const LegacyBootstrap = ".agents"
@@ -146,7 +146,7 @@ func validateConfig(config Config) (Config, error) {
 	return config, nil
 }
 
-// runtimeIgnoreRules are the project-root entries that keep Agent Comms'
+// runtimeIgnoreRules are the project-root entries that keep OutBuild'
 // own bootstrap file and runtime directory out of the host repository's
 // tracked/untracked-file surface.
 var runtimeIgnoreRules = []string{"/" + Bootstrap, "/.agent-comms/"}
@@ -154,7 +154,7 @@ var runtimeIgnoreRules = []string{"/" + Bootstrap, "/.agent-comms/"}
 // EnsureRuntimeHidden adds runtimeIgnoreRules to the project's .gitignore
 // if the project root is a Git repository, creating the file if the
 // project doesn't already have one -- so a freshly `git init`'d directory
-// with no .gitignore yet still never shows Agent Comms' own bootstrap file
+// with no .gitignore yet still never shows OutBuild' own bootstrap file
 // or runtime directory as untracked after `init` runs. A prior version of
 // this only wrote to the local, per-clone .git/info/exclude and only
 // covered /.agent-comms/, which meant .agents always showed up untracked
@@ -196,11 +196,11 @@ func (s *Store) EnsureRuntimeHidden() error {
 }
 
 func ServiceBootstrap() []byte {
-	return []byte("# Agent Comms managed bootstrap\nruntime = .agent-comms\nmode = service\ninstructions = .agent-comms/AGENT_INSTRUCTIONS.md\n")
+	return []byte("# OutBuild managed bootstrap\nruntime = .agent-comms\nmode = service\ninstructions = .agent-comms/AGENT_INSTRUCTIONS.md\n")
 }
 
 func PersonalBootstrap() []byte {
-	return []byte("# Agent Comms managed bootstrap\nruntime = .agent-comms\nmode = personal\ninstructions = .agent-comms/AGENT_INSTRUCTIONS.md\n")
+	return []byte("# OutBuild managed bootstrap\nruntime = .agent-comms\nmode = personal\ninstructions = .agent-comms/AGENT_INSTRUCTIONS.md\n")
 }
 
 func AgentInstructions() []byte {

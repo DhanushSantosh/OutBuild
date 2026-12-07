@@ -18,7 +18,7 @@ test("presents the product thesis and six product sections in order", async ({ p
 
   await expect(page.getByRole("heading", { level: 1, name: /Let agents work at once/ })).toBeVisible();
   await expect(page.getByText("Keep the project in one piece.")).toBeVisible();
-  await expect(page.locator(".hero").getByRole("link", { name: /Install Agent Comms/ })).toHaveAttribute("href", "/download");
+  await expect(page.locator(".hero").getByRole("link", { name: /Install OutBuild/ })).toHaveAttribute("href", "/download");
   await expect(page.getByRole("link", { name: "Docs", exact: true }).first()).toHaveAttribute("href", "https://agentcomms-docs.vercel.app");
   await expect(page.getByRole("region", { name: "Product thesis" })).toContainText("Chat is where agents talk.");
 
@@ -216,26 +216,21 @@ test("lower page works with reduced motion and a narrow viewport", async ({ page
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-// Small screens receive an authentic recording rather than a drifting
-// hand-authored TUI recreation. Nothing plays or downloads automatically.
-test("mobile control room uses the current recording without autoplay", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "mobile recording; desktop retains the real interactive TUI");
+test("mobile control room shows the branded terminal quickstart", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "desktop retains the interactive TUI");
   await page.goto("/");
-  const video = page.locator("[data-tui-recording] video");
-  await expect(video).toBeVisible();
-  await expect(video).toHaveAttribute("poster", "/media/tui-overview.png");
-  await expect(video).toHaveAttribute("preload", "none");
-  await expect(video).toHaveAttribute("controls", "");
-  expect(await video.getAttribute("autoplay")).toBeNull();
-  await expect(video.locator("source")).toHaveAttribute("src", "/media/tui-demo.mp4");
-  const box = await video.boundingBox();
+  const quickstart = page.locator("[data-control-room-quickstart]");
+  await expect(quickstart).toBeVisible();
+  await expect(quickstart.locator("code")).toContainText("outbuild init");
+  await expect(quickstart.locator("code")).toContainText("outbuild tui");
+  await expect(quickstart.getByRole("link", { name: "Install OutBuild" })).toHaveAttribute("href", "/download");
+  const box = await quickstart.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
-  await expect(page.getByText("RECORDED FROM THE CURRENT TUI")).toBeVisible();
 });
 
 // This drives the *real*, WASM-compiled product TUI -- LiveControlRoom.tsx
-// lazy-loads cmd/agent-comms-tui-wasm + xterm.js and mounts it live, in
+// lazy-loads cmd/outbuild-tui-wasm + xterm.js and mounts it live, in
 // place of the static poster above, on desktop/tablet-landscape viewports
 // wide enough for the real product's layout. The keystroke sequence below
 // is not guessed: it is the
@@ -296,7 +291,7 @@ test("launches the real TUI in the control room and can act on the seeded approv
   // getByText, not merely assumed from the addon list.
   await expect(terminal.locator(".xterm-rows")).toBeVisible({ timeout: 20_000 });
 
-  // Real seeded content from cmd/agent-comms-tui-wasm/seed.go, not
+  // Real seeded content from cmd/outbuild-tui-wasm/seed.go, not
   // decorative: reviewer is one of the three demo agents the workforce
   // table renders, and "Approvals" is the Command hub's fourth tab label,
   // visible on the very first (Overview) screen before any navigation.
@@ -361,7 +356,7 @@ test("reveals the footer after a reload", async ({ page }) => {
   const footer = page.locator(".site-footer");
   await footer.scrollIntoViewIfNeeded();
   await expect(footer).toHaveClass(/is-revealed/);
-  await expect(footer.getByRole("link", { name: "Agent Comms home" })).toBeVisible();
+  await expect(footer.getByRole("link", { name: "OutBuild home" })).toBeVisible();
   await expect(footer.getByRole("navigation", { name: "Footer navigation" })).toBeVisible();
 });
 
@@ -369,12 +364,12 @@ test("offers the supported installer commands without direct binary actions", as
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/download");
 
-  await expect(page.getByRole("heading", { level: 1, name: /Agent Comms, ready to run/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /OutBuild, ready to run/ })).toBeVisible();
   await expect(page.getByText("Verified release", { exact: true })).toBeVisible();
   await expect(page.locator("[data-copy-command]")).toHaveCount(3);
   await expect(page.locator("code").filter({ hasText: "install.sh" })).toBeVisible();
   await expect(page.locator("code").filter({ hasText: "install.ps1" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Download Agent Comms/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Download OutBuild/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Copy Linux + macOS install command" }).click();
   await expect(page.getByRole("button", { name: "Copy Linux + macOS install command" })).toContainText("Command copied");

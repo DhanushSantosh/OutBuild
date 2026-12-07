@@ -9,9 +9,9 @@ export async function SiteFooter() {
     <footer className="site-footer" data-reveal="footer">
       <div className="site-footer-main">
         <div className="site-footer-about">
-          <a className="brand brand--footer" href="/" aria-label="Agent Comms home">
+          <a className="brand brand--footer" href="/" aria-label="OutBuild home">
             <BrandMark />
-            <span>Agent Comms</span>
+            <span>OutBuild</span>
           </a>
           <p>Governed coordination for concurrent coding agents and the people directing them.</p>
         </div>
@@ -40,7 +40,7 @@ export async function SiteFooter() {
       </div>
 
       <div className="site-footer-bottom">
-        <span>Agent Comms is free and open source.</span>
+        <span>OutBuild is free and open source.</span>
         <span>AC / {version}</span>
       </div>
     </footer>

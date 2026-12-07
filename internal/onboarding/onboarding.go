@@ -1,6 +1,6 @@
 // Package onboarding is the single generator behind every surface that
-// teaches a human or agent how to use Agent Comms: the project-init-time
-// AGENT_INSTRUCTIONS.md file, the `agent-comms agent-instructions` CLI
+// teaches a human or agent how to use OutBuild: the project-init-time
+// AGENT_INSTRUCTIONS.md file, the `outbuild agent-instructions` CLI
 // command, and the MCP `get_started` tool. They render the same decision
 // tree from different Data — the static file has no live resolution yet,
 // the CLI/MCP callers do — rather than three independently hand-maintained
@@ -22,7 +22,7 @@ var decisionTree string
 
 var tmpl = template.Must(template.New("decision_tree").Parse(decisionTree))
 
-const defaultBinary = "agent-comms"
+const defaultBinary = "outbuild"
 
 // Data carries whatever is known about the current caller when rendering
 // the onboarding guide. Static is true only for the project-init-time
@@ -52,7 +52,7 @@ func FromActorResolution(res identity.ActorResolution, binary string, registered
 }
 
 // StaticData builds Data for the one render with no live resolution
-// available yet: the project file written at `agent-comms init` time.
+// available yet: the project file written at `outbuild init` time.
 func StaticData(binary string) Data {
 	return Data{Binary: binary, Static: true}
 }

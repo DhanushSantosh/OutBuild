@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { site, utilityNavItems } from "@/lib/site";
 import styles from "@/styles/content-page.module.css";
 
-const pageTitle = "Agent Comms support";
+const pageTitle = "OutBuild support";
 const pageDescription = "Where to report bugs, propose features, ask open-ended questions, and the community standard the project holds everyone to.";
 
 export const metadata: Metadata = {
@@ -38,7 +38,7 @@ export default function SupportPage() {
 
         <section className={styles.section} id="report-issue" data-reveal="support-bugs">
           <h2>Reporting a reproducible bug</h2>
-          <p>File it in GitHub Issues, and include the Agent Comms version, operating system, <code>doctor --json</code> output with sensitive paths redacted, and exact reproduction steps.</p>
+          <p>File it in GitHub Issues, and include the OutBuild version, operating system, <code>doctor --json</code> output with sensitive paths redacted, and exact reproduction steps.</p>
           <p className={styles.externalLabel}>Issue tracker</p>
           <div className={styles.externalAction}>
             <code id="issue-tracker-url">https://github.com/DhanushSantosh/AgentComms/issues/new</code>

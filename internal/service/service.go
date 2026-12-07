@@ -520,7 +520,7 @@ func (s *Service) ExecuteWithPassphrase(actor, typ, id string, payload any, pass
 
 func (s *Service) authorizeSigner(actor, typ string) error {
 	if s.AmbiguousActor {
-		return fmt.Errorf("refusing to sign %s as %q: the machine-wide active profile is ambiguous because this project has more than one locally-registered identity; select an identity with --actor or AGENT_COMMS_ACTOR, or inspect `agent-comms profile current`", typ, actor)
+		return fmt.Errorf("refusing to sign %s as %q: the machine-wide active profile is ambiguous because this project has more than one locally-registered identity; select an identity with --actor or OUTBUILD_ACTOR, or inspect `outbuild profile current`", typ, actor)
 	}
 	if s.CheckSigner != nil {
 		return s.CheckSigner(actor, "")
@@ -734,7 +734,7 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 		// The registration itself is already durably recorded above --
 		// only the local profile-registry entry failed to save. Surface
 		// this rather than discarding it silently: the whole managed
-		// project lifecycle upgrade system (agent-comms update apply,
+		// project lifecycle upgrade system (outbuild update apply,
 		// project upgrade --all-known) depends on this registry to know
 		// which projects exist at all, so a silently-lost entry here means
 		// this project would never be reconciled automatically.
@@ -918,7 +918,7 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	elevated, err := s.Store.Credentials.Get(cfg.ProjectID, identity.ElevatedActor(actor))
 	if err != nil {
 		return DeleteProjectResult{}, fmt.Errorf(
-			"project delete: %s has no registered elevated key -- run `agent-comms agent elevate-key` first: %w", actor, err)
+			"project delete: %s has no registered elevated key -- run `outbuild agent elevate-key` first: %w", actor, err)
 	}
 	credential, err := s.decryptElevatedKey(elevated, actor, "deleting project "+cfg.ProjectID, passphrase)
 	if err != nil {
@@ -1128,7 +1128,7 @@ func (s *Service) ExportMarkdown(w io.Writer) error {
 	if e != nil {
 		return e
 	}
-	fmt.Fprintf(w, "# Agent Comms audit report\n\nIntegrity: **%t** · Events: %d · Head: `%s`\n\n## Tasks\n\n", st.Integrity.Verified, st.Integrity.EventCount, st.Integrity.Head)
+	fmt.Fprintf(w, "# OutBuild audit report\n\nIntegrity: **%t** · Events: %d · Head: `%s`\n\n## Tasks\n\n", st.Integrity.Verified, st.Integrity.EventCount, st.Integrity.Head)
 	for _, id := range SortedKeys(st.Tasks) {
 		t := st.Tasks[id]
 		fmt.Fprintf(w, "- **%s** — %s · owner: %s · resources: %s\n", id, t.Status, t.Owner, strings.Join(t.Resources, ", "))

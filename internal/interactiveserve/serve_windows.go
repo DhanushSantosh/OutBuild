@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/AgentComms/internal/identity"
 	"io"
 	"os"
 	"os/signal"
@@ -98,9 +99,10 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 		// this overrides any AGENT_COMMS_ACTOR already present in the
 		// wrapper's own environment with the identity actually resolved
 		// for this invocation.
-		env = append(env, "AGENT_COMMS_ACTOR="+opts.Actor)
 		if opts.ProjectID != "" {
-			env = append(env, "AGENT_COMMS_AGENT_ID="+opts.Actor, "AGENT_COMMS_PROJECT_ID="+opts.ProjectID)
+			env = identity.RuntimeEnvironment(env, opts.ProjectID, opts.Actor)
+		} else {
+			env = append(env, "OUTBUILD_ACTOR="+opts.Actor, "AGENT_COMMS_ACTOR="+opts.Actor)
 		}
 	}
 	attr := &syscall.ProcAttr{

@@ -30,8 +30,8 @@ const monoFont = localFont({
 
 const fontVariables = [displayFont.variable, bodyFont.variable, monoFont.variable].join(" ");
 
-const title = "Agent Comms — Keep concurrent agents in one coherent project";
-const description = "Agent Comms is the project authority for concurrent coding agents. Control ownership, deliver work directly, and verify every handoff.";
+const title = "OutBuild — Keep concurrent agents in one coherent project";
+const description = "OutBuild is the project authority for concurrent coding agents. Control ownership, deliver work directly, and verify every handoff.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.marketingSiteUrl),
@@ -61,7 +61,7 @@ export const metadata: Metadata = {
 const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "Organization",
-  name: "Agent Comms",
+  name: "OutBuild",
   url: site.marketingSiteUrl,
   logo: new URL("/icon-512.png", site.marketingSiteUrl).toString(),
   sameAs: [site.repositoryUrl]

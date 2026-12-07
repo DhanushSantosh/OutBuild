@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/AgentComms/internal/identity"
 	"io"
 	"os"
 	"os/exec"
@@ -80,9 +81,10 @@ func Serve(ctx context.Context, opts ServeOptions) (int, error) {
 		// already present in the wrapper's own environment (e.g. one set by
 		// hand in the shell) with the identity actually resolved for this
 		// invocation -- the explicit, resolved value should win.
-		cmd.Env = append(cmd.Env, "AGENT_COMMS_ACTOR="+opts.Actor)
 		if opts.ProjectID != "" {
-			cmd.Env = append(cmd.Env, "AGENT_COMMS_AGENT_ID="+opts.Actor, "AGENT_COMMS_PROJECT_ID="+opts.ProjectID)
+			cmd.Env = identity.RuntimeEnvironment(cmd.Env, opts.ProjectID, opts.Actor)
+		} else {
+			cmd.Env = append(cmd.Env, "OUTBUILD_ACTOR="+opts.Actor, "AGENT_COMMS_ACTOR="+opts.Actor)
 		}
 	}
 	w, h, sizeErr := term.GetSize(fd)

@@ -1,5 +1,5 @@
-const fallbackMarketingSiteUrl = "https://agentcomms-cli.vercel.app";
-const fallbackDocumentationUrl = "https://agentcomms-docs.vercel.app";
+const fallbackMarketingSiteUrl = "https://outbuild.dev";
+const fallbackDocumentationUrl = "https://docs.outbuild.dev";
 
 export const site = {
   documentationUrl: process.env.NEXT_PUBLIC_DOCS_URL ?? fallbackDocumentationUrl,

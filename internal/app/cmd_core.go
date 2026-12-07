@@ -35,7 +35,7 @@ func (c *cli) versionCmd() *cobra.Command {
 			return c.emit("version", result)
 		}
 		return c.emitDocument("version", result, cliui.Document{
-			Title:  "Agent Comms",
+			Title:  "OutBuild",
 			Status: cliui.StatusInfo,
 			Fields: []cliui.Field{
 				{Label: "Version", Value: Version},
@@ -271,7 +271,7 @@ func (c *cli) initCmd() *cobra.Command {
 	var mode string
 	var yes bool
 	var authorityURL, servicePublicKey, daemonEndpoint string
-	cmd := &cobra.Command{Use: "init", Short: "Initialize an Agent Comms project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "init", Short: "Initialize an OutBuild project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		root := c.project
 		if root == "" {
 			root, _ = os.Getwd()
@@ -309,7 +309,7 @@ func (c *cli) initCmd() *cobra.Command {
 		}
 		result := map[string]any{
 			"project": root, "runtime": filepath.Join(root, store.Runtime), "owner": owner,
-			"next":         []string{"agent-comms tui", "agent-comms agent register --id claude-reviewer --principal-type AGENT"},
+			"next":         []string{"outbuild tui", "outbuild agent register --id claude-reviewer --principal-type AGENT"},
 			"runtime_mode": initialized.RuntimeMode, "daemon_endpoint": initialized.DaemonEndpoint,
 		}
 		if initialized.Database != "" {
@@ -356,8 +356,8 @@ func (c *cli) initCmd() *cobra.Command {
 					// would misrepresent what happened. `doctor`'s
 					// NO_ELEVATED_KEY finding is the real safety net for
 					// this path -- it nags on every future command until
-					// `agent-comms agent elevate-key` is run.
-					fmt.Fprintf(c.out, "elevated-key setup failed (%s); run `agent-comms agent elevate-key` to finish this later\n", cliui.SanitizeInline(e.Error()))
+					// `outbuild agent elevate-key` is run.
+					fmt.Fprintf(c.out, "elevated-key setup failed (%s); run `outbuild agent elevate-key` to finish this later\n", cliui.SanitizeInline(e.Error()))
 					result["elevated_key"] = "skipped: " + e.Error()
 				} else {
 					result["elevated_key"] = "registered"
@@ -375,7 +375,7 @@ func (c *cli) initCmd() *cobra.Command {
 		}
 		return c.emitDocument("init", result, cliui.Document{
 			Title: "Project initialized", Status: cliui.StatusSuccess, Fields: fields,
-			Hint: "Open the control room with agent-comms tui or register the first collaborating agent.",
+			Hint: "Open the control room with outbuild tui or register the first collaborating agent.",
 		})
 	}}
 	cmd.Flags().StringVar(&owner, "owner", "", "owner principal ID")
@@ -396,13 +396,13 @@ func (c *cli) doctorCmd() *cobra.Command {
 				"healthy": false,
 				"findings": []doctor.Finding{{
 					Severity: "WARNING", Code: "NO_PROJECT_HERE",
-					Message:  "no initialized Agent Comms project in this directory",
-					Guidance: "Run `agent-comms init` here, or cd into an existing project.",
+					Message:  "no initialized OutBuild project in this directory",
+					Guidance: "Run `outbuild init` here, or cd into an existing project.",
 				}},
 			}
 			return c.emitDocument("doctor", result, cliui.Document{
 				Title: "Project health", Status: cliui.StatusWarning,
-				Fields: []cliui.Field{{Label: "Findings", Value: "WARNING NO_PROJECT_HERE — no initialized Agent Comms project in this directory. Remedy: run `agent-comms init` here, or cd into an existing project."}},
+				Fields: []cliui.Field{{Label: "Findings", Value: "WARNING NO_PROJECT_HERE — no initialized OutBuild project in this directory. Remedy: run `outbuild init` here, or cd into an existing project."}},
 			})
 		}
 		verify := c.svc.Verify(0, 0)
@@ -438,7 +438,7 @@ func (c *cli) doctorCmd() *cobra.Command {
 				// Confirmation-required migrations are exactly the ones a
 				// human must look at. Refuse rather than approve on their
 				// behalf under a command they ran to *diagnose*.
-				fixErrs = append(fixErrs, "project has confirmation-required migrations; run `agent-comms project upgrade --yes` after reviewing `agent-comms project upgrade plan`")
+				fixErrs = append(fixErrs, "project has confirmation-required migrations; run `outbuild project upgrade --yes` after reviewing `outbuild project upgrade plan`")
 			default:
 				before := findings
 				result, reconcileErr := projectlifecycle.Reconcile(cmd.Context(), projectlifecycle.Options{
@@ -526,7 +526,7 @@ func (c *cli) doctorCmd() *cobra.Command {
 			r["integrity_error"] = verify.Error()
 		}
 		if explain {
-			r["config_sources"] = []string{"CLI flags", "AGENT_COMMS_* environment", "project .agent-comms/config.json", "user config", "built-in defaults"}
+			r["config_sources"] = []string{"CLI flags", "OUTBUILD_* environment", "project runtime configuration", "user config", "built-in defaults"}
 			r["resolved_lock_timeout"] = c.timeout.String()
 			r["actor"] = c.actor
 		}
@@ -948,7 +948,7 @@ func lifecycleConflictOutcome(err error, stillPending bool) (repaired, failed st
 	if !stillPending {
 		return "another process was reconciling this project; its run finished the repair", ""
 	}
-	return "", err.Error() + " -- it is reconciling this project now; re-run `agent-comms doctor --fix` once it finishes"
+	return "", err.Error() + " -- it is reconciling this project now; re-run `outbuild doctor --fix` once it finishes"
 }
 
 // lifecycleUnresolved reports whether the findings still name a lifecycle
@@ -972,7 +972,7 @@ func lifecycleFindings(plan projectlifecycle.Plan, inspectErr error) []doctor.Fi
 		return []doctor.Finding{{
 			Severity: "ERROR", Code: "PROJECT_LIFECYCLE_INVALID",
 			Message:  inspectErr.Error(),
-			Guidance: "Run `agent-comms project upgrade plan` and repair the reported compatibility problem.",
+			Guidance: "Run `outbuild project upgrade plan` and repair the reported compatibility problem.",
 			Fix:      doctor.FixableCodes["PROJECT_LIFECYCLE_INVALID"],
 		}}
 	}
@@ -980,7 +980,7 @@ func lifecycleFindings(plan projectlifecycle.Plan, inspectErr error) []doctor.Fi
 		return []doctor.Finding{{
 			Severity: "WARNING", Code: "PROJECT_UPGRADE_AVAILABLE",
 			Message:  fmt.Sprintf("project has %d lifecycle action(s); interrupted=%t", len(plan.Actions), plan.Interrupted),
-			Guidance: "Run `agent-comms project upgrade`; it plans, backs up, resumes, and verifies the project in one operation.",
+			Guidance: "Run `outbuild project upgrade`; it plans, backs up, resumes, and verifies the project in one operation.",
 			Fix:      doctor.FixableCodes["PROJECT_UPGRADE_AVAILABLE"],
 		}}
 	}
@@ -1038,7 +1038,7 @@ func doctorFixFields(fix bool, fixed, fixErrs []string, fixableRemaining int) []
 		}
 	}
 	if fixableRemaining > 0 {
-		value := fmt.Sprintf("%d finding(s) can be repaired automatically -- run `agent-comms doctor --fix`", fixableRemaining)
+		value := fmt.Sprintf("%d finding(s) can be repaired automatically -- run `outbuild doctor --fix`", fixableRemaining)
 		if fix {
 			// Still fixable after a --fix pass means the repair did not
 			// clear them; say that rather than inviting the same command.

@@ -5,5 +5,5 @@ export const contentType = ogContentType;
 export const dynamic = "force-static";
 
 export default function Image() {
-  return renderOgImage("Agent Comms releases", "Signed, checksummed, provenance-attested");
+  return renderOgImage("OutBuild releases", "Signed, checksummed, provenance-attested");
 }

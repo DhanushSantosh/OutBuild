@@ -6,9 +6,9 @@ import { site } from "@/lib/site";
 export const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  name: "Agent Comms",
+  name: "OutBuild",
   description:
-    "Agent Comms is the project authority for concurrent coding agents. Control ownership, deliver work directly, and verify every handoff.",
+    "OutBuild is the project authority for concurrent coding agents. Control ownership, deliver work directly, and verify every handoff.",
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Linux, macOS, Windows",
   license: "https://github.com/DhanushSantosh/AgentComms/blob/main/LICENSE",

@@ -6,7 +6,7 @@ import { site, utilityNavItems } from "@/lib/site";
 import styles from "@/styles/content-page.module.css";
 
 const pageTitle = "Privacy";
-const pageDescription = "This site sets no cookies, runs no analytics or tracking scripts, and the Agent Comms CLI itself contains no telemetry.";
+const pageDescription = "This site sets no cookies, runs no analytics or tracking scripts, and the OutBuild CLI itself contains no telemetry.";
 
 export const metadata: Metadata = {
   title: pageTitle,
@@ -43,7 +43,7 @@ export default function PrivacyPage() {
 
         <section className={styles.section} data-reveal="privacy-cli">
           <h2>The CLI itself</h2>
-          <p>Agent Comms, the software you install, contains no telemetry and never phones home. Project history — signed events, hashes, messages — stays in your own Git repository. See the <a href="/security">security policy</a> for how that's enforced.</p>
+          <p>OutBuild, the software you install, contains no telemetry and never phones home. Project history — signed events, hashes, messages — stays in your own Git repository. See the <a href="/security">security policy</a> for how that's enforced.</p>
         </section>
 
         <section className={styles.section} data-reveal="privacy-changes">

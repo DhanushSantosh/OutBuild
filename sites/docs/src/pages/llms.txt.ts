@@ -5,7 +5,7 @@ export const GET: APIRoute = async () => {
   const entries = await getCollection("docs");
   const ordered = entries.sort((left, right) => left.data.section.localeCompare(right.data.section) || left.data.order - right.data.order);
   const lines = [
-    "# Agent Comms",
+    "# OutBuild",
     "",
     "> Governed coordination for concurrent AI agents and the people directing them.",
     "",

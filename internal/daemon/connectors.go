@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/AgentComms/internal/identity"
 	"github.com/DhanushSantosh/AgentComms/internal/model"
 	"github.com/google/uuid"
 )
@@ -183,7 +184,7 @@ func validateConnectorConfig(reference string, config ConnectorConfig) error {
 	}
 	for key := range config.Environment {
 		if strings.TrimSpace(key) == "" || strings.Contains(key, "=") ||
-			strings.HasPrefix(key, "AGENT_COMMS_") {
+			(strings.HasPrefix(key, "AGENT_COMMS_") || strings.HasPrefix(key, "OUTBUILD_")) {
 			return fmt.Errorf("connector %s environment key %q is reserved or invalid", reference, key)
 		}
 	}
@@ -601,15 +602,15 @@ func launchConnector(ctx context.Context, config ConnectorConfig, envelope Invoc
 	}
 	command := exec.CommandContext(processCtx, config.Executable, arguments...)
 	command.Dir = config.WorkingDirectory
-	command.Env = append(os.Environ(),
-		"AGENT_COMMS_PROJECT_ID="+envelope.ProjectID,
+	command.Env = append(identity.RuntimeEnvironment(os.Environ(), envelope.ProjectID, envelope.Runtime.AgentID),
+		"OUTBUILD_INVOCATION_ID="+envelope.Invocation.ID,
+		"OUTBUILD_RUNTIME_ID="+envelope.Runtime.ID,
 		"AGENT_COMMS_INVOCATION_ID="+envelope.Invocation.ID,
-		"AGENT_COMMS_AGENT_ID="+envelope.Runtime.AgentID,
 		"AGENT_COMMS_RUNTIME_ID="+envelope.Runtime.ID,
 	)
 	for key, value := range config.Environment {
 		if strings.Contains(key, "=") || strings.TrimSpace(key) == "" ||
-			strings.HasPrefix(key, "AGENT_COMMS_") {
+			(strings.HasPrefix(key, "AGENT_COMMS_") || strings.HasPrefix(key, "OUTBUILD_")) {
 			return errors.New("connector environment key is invalid")
 		}
 		command.Env = append(command.Env, key+"="+value)

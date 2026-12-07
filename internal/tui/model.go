@@ -339,7 +339,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "r":
 			m.refresh()
 		case "?":
-			m.notice = "↑/↓ navigate · → open · ← back · / commands · a switch actor · r refresh · q quit · agent-comms agent-instructions for the full guide"
+			m.notice = "↑/↓ navigate · → open · ← back · / commands · a switch actor · r refresh · q quit · outbuild agent-instructions for the full guide"
 		case "n":
 			return m.openCreateForm()
 		case "a":
@@ -515,7 +515,7 @@ func (m *Model) refreshSilent() {
 }
 
 // refreshFindings recomputes doctor's health findings using the exact same
-// logic `agent-comms doctor` runs (internal/doctor.Findings) so Audit &
+// logic `outbuild doctor` runs (internal/doctor.Findings) so Audit &
 // health can never silently drift from the CLI's own picture of project
 // health. Errors are swallowed the same way refreshSilent swallows state
 // read errors -- the last-known-good findings stay displayed rather than

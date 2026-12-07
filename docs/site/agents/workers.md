@@ -15,7 +15,7 @@ related: [agents/invocations, agents/delivery]
 Use the direct adapters unless you need a specific alternative:
 
 ```sh
-agent-comms --actor <agent-id> runtime worker \
+outbuild --actor <agent-id> runtime worker \
   --id <runtime-id> \
   --adapter codex \
   --executable /usr/local/bin/codex \
@@ -24,7 +24,7 @@ agent-comms --actor <agent-id> runtime worker \
 ```
 
 ```sh
-agent-comms --actor <agent-id> runtime worker \
+outbuild --actor <agent-id> runtime worker \
   --id <runtime-id> \
   --adapter claude \
   --executable /usr/local/bin/claude \
@@ -99,7 +99,7 @@ broker's local-host trust assumptions still apply.
 
 ## Follow-up invocations
 
-Provider shell or MCP access is not required for one agent to request another. A worker prompt accepts one bounded `AGENT_COMMS_INVOKE: {json}` action. The worker validates and signs the follow-up, submits it, and records the new invocation ID. Only one follow-up is accepted per completed turn to bound fan-out.
+Provider shell or MCP access is not required for one agent to request another. A worker prompt accepts one bounded `OUTBUILD_INVOKE: {json}` action. The worker validates and signs the follow-up, submits it, and records the new invocation ID. Only one follow-up is accepted per completed turn to bound fan-out.
 
 ## Supervise the process
 

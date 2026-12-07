@@ -20,7 +20,7 @@ import { Resvg } from "@resvg/resvg-js";
 // compiled chunk ends up nested under dist/.prerender/chunks/, so a path
 // relative to it resolves to the wrong place) -- process.cwd() is reliable
 // instead, since astro build always runs from this package's own directory
-// (npm --workspace @agent-comms/docs), mirroring sites/landing/src/lib/
+// (npm --workspace @outbuild/docs), mirroring sites/landing/src/lib/
 // repo.ts's identical fix for the identical bundling problem.
 const ogFontsDir = resolve(process.cwd(), "og-fonts");
 
@@ -30,7 +30,7 @@ const cyan = "#56d6c9";
 const steel = "#78918f";
 
 // Same fallback astro.config.mjs itself uses for `site`.
-const docsHost = new URL(process.env.DOCS_SITE_URL ?? "https://agentcomms-docs.vercel.app").host;
+const docsHost = new URL(process.env.DOCS_SITE_URL ?? "https://docs.outbuild.dev").host;
 
 let cachedFonts: Awaited<ReturnType<typeof loadFonts>> | undefined;
 
@@ -103,7 +103,7 @@ export async function renderOgImage(title: string, kicker: string): Promise<Buff
                   type: "span",
                   props: {
                     style: { color: text, fontSize: "30px", fontWeight: 700, letterSpacing: "-0.01em" },
-                    children: "Agent Comms"
+                    children: "OutBuild"
                   }
                 }
               ]

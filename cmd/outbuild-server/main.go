@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/AgentComms/internal/branding"
 	"log/slog"
 	"net/http"
 	"os"
@@ -30,6 +31,7 @@ const (
 )
 
 func main() {
+	branding.ApplyEnvironment()
 	if err := run(); err != nil {
 		slog.Error("authority stopped", "error", err)
 		os.Exit(1)
@@ -90,7 +92,7 @@ func run() error {
 		key := os.Getenv("AGENT_COMMS_TLS_KEY")
 		if certificate != "" || key != "" {
 			if certificate == "" || key == "" {
-				failures <- errors.New("both AGENT_COMMS_TLS_CERT and AGENT_COMMS_TLS_KEY are required")
+				failures <- errors.New("both OUTBUILD_TLS_CERT and OUTBUILD_TLS_KEY are required")
 				return
 			}
 			failures <- server.ListenAndServeTLS(certificate, key)
@@ -123,7 +125,7 @@ func run() error {
 
 func validateRuntimeSecrets(production bool, authorityToken string) error {
 	if production && strings.TrimSpace(authorityToken) == "" {
-		return errors.New("production mode requires AGENT_COMMS_AUTHORITY_TOKEN")
+		return errors.New("production mode requires OUTBUILD_AUTHORITY_TOKEN")
 	}
 	return nil
 }
@@ -135,10 +137,10 @@ func validateRuntimeSecrets(production bool, authorityToken string) error {
 // ("plan" or "apply") on success.
 func parseMigrationCommand(databaseURL string, args []string) (string, error) {
 	if strings.TrimSpace(databaseURL) == "" {
-		return "", errors.New("AGENT_COMMS_DATABASE_URL is required")
+		return "", errors.New("OUTBUILD_DATABASE_URL is required")
 	}
 	if len(args) != 1 && !(len(args) == 3 && args[0] == "apply") {
-		return "", errors.New("usage: agent-comms-server migrate plan | migrate apply --yes --allow-disruptive")
+		return "", errors.New("usage: outbuild-server migrate plan | migrate apply --yes --allow-disruptive")
 	}
 	switch args[0] {
 	case "plan":
@@ -217,7 +219,7 @@ func loadSigner(production bool) (*controlplane.Signer, bool, error) {
 		return signer, false, err
 	}
 	if production {
-		return nil, false, errors.New("production mode requires AGENT_COMMS_SERVICE_KEY_FILE or AGENT_COMMS_SERVICE_PRIVATE_KEY")
+		return nil, false, errors.New("production mode requires OUTBUILD_SERVICE_KEY_FILE or OUTBUILD_SERVICE_PRIVATE_KEY")
 	}
 	signer, err := controlplane.GenerateSigner()
 	return signer, true, err

@@ -1,5 +1,5 @@
 // Package sessionbind persists local, non-authoritative bindings between a
-// registered Agent Comms runtime and the Claude or Codex conversation it
+// registered OutBuild runtime and the Claude or Codex conversation it
 // resumes. Bindings are operational routing metadata supplied by the local
 // process, never part of the signed project event chain, and live only in
 // the project's local, gitignored cache directory.

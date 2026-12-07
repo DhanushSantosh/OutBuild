@@ -11,7 +11,7 @@ import "@xterm/xterm/css/xterm.css";
 import { installVirtualFs } from "@/lib/wasm-node-fs";
 
 // Launches a real, live instance of the product's TUI, compiled to WASM
-// (Task 4's cmd/agent-comms-tui-wasm + public/tui/wasm-bridge.js), in place
+// (Task 4's cmd/outbuild-tui-wasm + public/tui/wasm-bridge.js), in place
 // of a centered launch button. Clicking plays a framer-motion scale/opacity
 // "expand" on an empty box first ("expanding"), and only once that
 // animation genuinely finishes does the terminal actually mount and start
@@ -48,7 +48,7 @@ export function LiveControlRoom() {
         // Must run before wasm_exec.js: it only installs its own
         // ENOSYS-everything `globalThis.fs` stub when one doesn't already
         // exist, so installing a real in-memory one first is what lets
-        // cmd/agent-comms-tui-wasm's ordinary os.MkdirTemp/WriteFile/
+        // cmd/outbuild-tui-wasm's ordinary os.MkdirTemp/WriteFile/
         // ReadFile calls succeed under GOOS=js instead of failing with
         // "not implemented on js".
         installVirtualFs();

@@ -1,14 +1,14 @@
 {
   "schema_version": "2.2.0",
-  "protocol_version": "agent-comms/v1",
+  "protocol_version": "outbuild/v1",
   "mcp_version": "2025-06-18",
   "commands": [
     {
-      "path": "agent-comms",
-      "use": "agent-comms",
+      "path": "outbuild",
+      "use": "outbuild",
       "summary": "Governed coordination for concurrent agents",
-      "description": "Agent Comms coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\nOutput contracts: --output human|plain|json|jsonl. Human is TTY-aware; plain is stable text; JSON preserves the versioned envelope; JSONL is available only for natural streams.\n\n`agc` is a shorter alias for this same CLI, installed alongside it -- agc status works identically to agent-comms status.",
-      "example": "  agent-comms status\n  agent-comms task list --output plain\n  agent-comms watch --output jsonl\n  agent-comms invocation request --to builder --instruction \"Run tests\" --json",
+      "description": "OutBuild coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\nOutput contracts: --output human|plain|json|jsonl. Human is TTY-aware; plain is stable text; JSON preserves the versioned envelope; JSONL is available only for natural streams.\n\nRun `outbuild` or its short alias `ob`.",
+      "example": "  outbuild status\n  outbuild task list --output plain\n  outbuild watch --output jsonl\n  outbuild invocation request --to builder --instruction \"Run tests\" --json",
       "flags": [
         {
           "name": "actor",
@@ -81,8 +81,8 @@
       ]
     },
     {
-      "path": "agent-comms agent",
-      "use": "agent-comms agent",
+      "path": "outbuild agent",
+      "use": "outbuild agent",
       "summary": "Manage governed identities, roles, scopes, and keys",
       "flags": [
         {
@@ -156,8 +156,8 @@
       ]
     },
     {
-      "path": "agent-comms agent activate",
-      "use": "agent-comms agent activate [flags]",
+      "path": "outbuild agent activate",
+      "use": "outbuild agent activate [flags]",
       "summary": "Activate an identity with a role and scopes",
       "flags": [
         {
@@ -255,8 +255,8 @@
       ]
     },
     {
-      "path": "agent-comms agent delete",
-      "use": "agent-comms agent delete [flags]",
+      "path": "outbuild agent delete",
+      "use": "outbuild agent delete [flags]",
       "summary": "Delete this agent",
       "flags": [
         {
@@ -342,8 +342,8 @@
       ]
     },
     {
-      "path": "agent-comms agent elevate-key",
-      "use": "agent-comms agent elevate-key",
+      "path": "outbuild agent elevate-key",
+      "use": "outbuild agent elevate-key",
       "summary": "Register a passphrase-protected key for sensitive identity and HUMAN-approval actions",
       "flags": [
         {
@@ -417,8 +417,8 @@
       ]
     },
     {
-      "path": "agent-comms agent list",
-      "use": "agent-comms agent list",
+      "path": "outbuild agent list",
+      "use": "outbuild agent list",
       "summary": "List governed identities",
       "flags": [
         {
@@ -492,8 +492,8 @@
       ]
     },
     {
-      "path": "agent-comms agent register",
-      "use": "agent-comms agent register [flags]",
+      "path": "outbuild agent register",
+      "use": "outbuild agent register [flags]",
       "summary": "Register a governed identity",
       "flags": [
         {
@@ -591,8 +591,8 @@
       ]
     },
     {
-      "path": "agent-comms agent rename",
-      "use": "agent-comms agent rename [flags]",
+      "path": "outbuild agent rename",
+      "use": "outbuild agent rename [flags]",
       "summary": "Rename an identity's display name",
       "flags": [
         {
@@ -678,8 +678,8 @@
       ]
     },
     {
-      "path": "agent-comms agent revoke",
-      "use": "agent-comms agent revoke [flags]",
+      "path": "outbuild agent revoke",
+      "use": "outbuild agent revoke [flags]",
       "summary": "Revoke this agent",
       "flags": [
         {
@@ -765,8 +765,8 @@
       ]
     },
     {
-      "path": "agent-comms agent rotate-key",
-      "use": "agent-comms agent rotate-key",
+      "path": "outbuild agent rotate-key",
+      "use": "outbuild agent rotate-key",
       "summary": "Rotate this identity's signing key",
       "flags": [
         {
@@ -840,8 +840,8 @@
       ]
     },
     {
-      "path": "agent-comms agent show",
-      "use": "agent-comms agent show [flags]",
+      "path": "outbuild agent show",
+      "use": "outbuild agent show [flags]",
       "summary": "Show one agent by ID",
       "flags": [
         {
@@ -921,8 +921,8 @@
       ]
     },
     {
-      "path": "agent-comms agent suspend",
-      "use": "agent-comms agent suspend [flags]",
+      "path": "outbuild agent suspend",
+      "use": "outbuild agent suspend [flags]",
       "summary": "Suspend this agent",
       "flags": [
         {
@@ -1002,8 +1002,8 @@
       ]
     },
     {
-      "path": "agent-comms agent switch-role",
-      "use": "agent-comms agent switch-role [flags]",
+      "path": "outbuild agent switch-role",
+      "use": "outbuild agent switch-role [flags]",
       "summary": "Switch your own role (self-service; never OWNER)",
       "flags": [
         {
@@ -1083,8 +1083,8 @@
       ]
     },
     {
-      "path": "agent-comms agent-instructions",
-      "use": "agent-comms agent-instructions",
+      "path": "outbuild agent-instructions",
+      "use": "outbuild agent-instructions",
       "summary": "Print setup and command guidance for a collaborating agent",
       "flags": [
         {
@@ -1158,8 +1158,8 @@
       ]
     },
     {
-      "path": "agent-comms approval",
-      "use": "agent-comms approval",
+      "path": "outbuild approval",
+      "use": "outbuild approval",
       "summary": "Request and resolve governed approvals",
       "flags": [
         {
@@ -1233,8 +1233,8 @@
       ]
     },
     {
-      "path": "agent-comms approval approve",
-      "use": "agent-comms approval approve [flags]",
+      "path": "outbuild approval approve",
+      "use": "outbuild approval approve [flags]",
       "summary": "Move this approval to approve",
       "flags": [
         {
@@ -1314,8 +1314,8 @@
       ]
     },
     {
-      "path": "agent-comms approval list",
-      "use": "agent-comms approval list",
+      "path": "outbuild approval list",
+      "use": "outbuild approval list",
       "summary": "List approvals and their status",
       "flags": [
         {
@@ -1389,8 +1389,8 @@
       ]
     },
     {
-      "path": "agent-comms approval reject",
-      "use": "agent-comms approval reject [flags]",
+      "path": "outbuild approval reject",
+      "use": "outbuild approval reject [flags]",
       "summary": "Move this approval to reject",
       "flags": [
         {
@@ -1470,8 +1470,8 @@
       ]
     },
     {
-      "path": "agent-comms approval request",
-      "use": "agent-comms approval request [flags]",
+      "path": "outbuild approval request",
+      "use": "outbuild approval request [flags]",
       "summary": "Request a governed approval",
       "flags": [
         {
@@ -1593,8 +1593,8 @@
       ]
     },
     {
-      "path": "agent-comms approval show",
-      "use": "agent-comms approval show [flags]",
+      "path": "outbuild approval show",
+      "use": "outbuild approval show [flags]",
       "summary": "Show one approval by ID",
       "flags": [
         {
@@ -1674,8 +1674,8 @@
       ]
     },
     {
-      "path": "agent-comms archive",
-      "use": "agent-comms archive",
+      "path": "outbuild archive",
+      "use": "outbuild archive",
       "summary": "Archive eligible completed project state",
       "flags": [
         {
@@ -1749,8 +1749,8 @@
       ]
     },
     {
-      "path": "agent-comms artifact",
-      "use": "agent-comms artifact",
+      "path": "outbuild artifact",
+      "use": "outbuild artifact",
       "summary": "Store, inspect, and verify content-addressed artifacts",
       "flags": [
         {
@@ -1824,8 +1824,8 @@
       ]
     },
     {
-      "path": "agent-comms artifact add",
-      "use": "agent-comms artifact add [flags]",
+      "path": "outbuild artifact add",
+      "use": "outbuild artifact add [flags]",
       "summary": "Store a file as a content-addressed artifact",
       "flags": [
         {
@@ -1905,8 +1905,8 @@
       ]
     },
     {
-      "path": "agent-comms artifact show",
-      "use": "agent-comms artifact show [flags]",
+      "path": "outbuild artifact show",
+      "use": "outbuild artifact show [flags]",
       "summary": "Show an artifact by its SHA-256",
       "flags": [
         {
@@ -1986,8 +1986,8 @@
       ]
     },
     {
-      "path": "agent-comms artifact verify",
-      "use": "agent-comms artifact verify [flags]",
+      "path": "outbuild artifact verify",
+      "use": "outbuild artifact verify [flags]",
       "summary": "Verify an artifact's content matches its SHA-256",
       "flags": [
         {
@@ -2067,8 +2067,8 @@
       ]
     },
     {
-      "path": "agent-comms attention",
-      "use": "agent-comms attention",
+      "path": "outbuild attention",
+      "use": "outbuild attention",
       "summary": "List everything currently needing operator intervention",
       "flags": [
         {
@@ -2142,10 +2142,10 @@
       ]
     },
     {
-      "path": "agent-comms completion",
-      "use": "agent-comms completion \u003cbash|zsh|fish|powershell\u003e",
+      "path": "outbuild completion",
+      "use": "outbuild completion \u003cbash|zsh|fish|powershell\u003e",
       "summary": "Generate shell completion source",
-      "description": "Generate a shell completion script for agent-comms.\n\nThe script completes the `agent-comms` command. To also complete the\n`agc` alias in bash, append `complete -F __start_agent-comms agc` to it\n(zsh: `compdef _agent-comms agc`).",
+      "description": "Generate a shell completion script for outbuild.\n\nIn bash, add `complete -F __start_outbuild ob` to register the aliases. In zsh, use `compdef _outbuild ob`.",
       "flags": [
         {
           "name": "actor",
@@ -2218,8 +2218,8 @@
       ]
     },
     {
-      "path": "agent-comms config",
-      "use": "agent-comms config",
+      "path": "outbuild config",
+      "use": "outbuild config",
       "summary": "Inspect and set user and project configuration",
       "flags": [
         {
@@ -2293,8 +2293,8 @@
       ]
     },
     {
-      "path": "agent-comms doctor",
-      "use": "agent-comms doctor [flags]",
+      "path": "outbuild doctor",
+      "use": "outbuild doctor [flags]",
       "summary": "Diagnose project health and actionable findings",
       "flags": [
         {
@@ -2380,8 +2380,8 @@
       ]
     },
     {
-      "path": "agent-comms document",
-      "use": "agent-comms document",
+      "path": "outbuild document",
+      "use": "outbuild document",
       "summary": "Create and manage governed project documents",
       "flags": [
         {
@@ -2455,8 +2455,8 @@
       ]
     },
     {
-      "path": "agent-comms document create",
-      "use": "agent-comms document create [flags]",
+      "path": "outbuild document create",
+      "use": "outbuild document create [flags]",
       "summary": "Create a governed document",
       "flags": [
         {
@@ -2572,8 +2572,8 @@
       ]
     },
     {
-      "path": "agent-comms document list",
-      "use": "agent-comms document list",
+      "path": "outbuild document list",
+      "use": "outbuild document list",
       "summary": "List governed documents",
       "flags": [
         {
@@ -2647,8 +2647,8 @@
       ]
     },
     {
-      "path": "agent-comms document notify",
-      "use": "agent-comms document notify [flags]",
+      "path": "outbuild document notify",
+      "use": "outbuild document notify [flags]",
       "summary": "Retry a document acknowledgement notification",
       "flags": [
         {
@@ -2734,8 +2734,8 @@
       ]
     },
     {
-      "path": "agent-comms document show",
-      "use": "agent-comms document show [flags]",
+      "path": "outbuild document show",
+      "use": "outbuild document show [flags]",
       "summary": "Show one governed document by ID",
       "flags": [
         {
@@ -2815,8 +2815,8 @@
       ]
     },
     {
-      "path": "agent-comms document supersede",
-      "use": "agent-comms document supersede [flags]",
+      "path": "outbuild document supersede",
+      "use": "outbuild document supersede [flags]",
       "summary": "Replace a document with a newer one",
       "flags": [
         {
@@ -2902,8 +2902,8 @@
       ]
     },
     {
-      "path": "agent-comms document update",
-      "use": "agent-comms document update [flags]",
+      "path": "outbuild document update",
+      "use": "outbuild document update [flags]",
       "summary": "Update a governed document's body or tags",
       "flags": [
         {
@@ -2911,6 +2911,12 @@
           "usage": "actor override (credential must match)",
           "default": "",
           "type": "string"
+        },
+        {
+          "name": "base-version",
+          "usage": "require this exact current document version",
+          "default": "0",
+          "type": "int"
         },
         {
           "name": "body",
@@ -3007,8 +3013,8 @@
       ]
     },
     {
-      "path": "agent-comms draft",
-      "use": "agent-comms draft",
+      "path": "outbuild draft",
+      "use": "outbuild draft",
       "summary": "Manage non-authoritative local drafts",
       "flags": [
         {
@@ -3082,8 +3088,8 @@
       ]
     },
     {
-      "path": "agent-comms draft delete",
-      "use": "agent-comms draft delete [flags]",
+      "path": "outbuild draft delete",
+      "use": "outbuild draft delete [flags]",
       "summary": "Delete one local draft and release its quota",
       "flags": [
         {
@@ -3163,8 +3169,8 @@
       ]
     },
     {
-      "path": "agent-comms draft list",
-      "use": "agent-comms draft list [flags]",
+      "path": "outbuild draft list",
+      "use": "outbuild draft list [flags]",
       "summary": "List local drafts",
       "flags": [
         {
@@ -3244,8 +3250,8 @@
       ]
     },
     {
-      "path": "agent-comms draft save",
-      "use": "agent-comms draft save [flags]",
+      "path": "outbuild draft save",
+      "use": "outbuild draft save [flags]",
       "summary": "Save a non-authoritative local draft",
       "flags": [
         {
@@ -3343,8 +3349,8 @@
       ]
     },
     {
-      "path": "agent-comms draft show",
-      "use": "agent-comms draft show [flags]",
+      "path": "outbuild draft show",
+      "use": "outbuild draft show [flags]",
       "summary": "Show one local draft by ID",
       "flags": [
         {
@@ -3424,8 +3430,8 @@
       ]
     },
     {
-      "path": "agent-comms env",
-      "use": "agent-comms env",
+      "path": "outbuild env",
+      "use": "outbuild env",
       "summary": "Manage governed project environment values",
       "flags": [
         {
@@ -3499,8 +3505,8 @@
       ]
     },
     {
-      "path": "agent-comms env delete",
-      "use": "agent-comms env delete [flags]",
+      "path": "outbuild env delete",
+      "use": "outbuild env delete [flags]",
       "summary": "Delete a governed environment value",
       "flags": [
         {
@@ -3580,8 +3586,8 @@
       ]
     },
     {
-      "path": "agent-comms env get",
-      "use": "agent-comms env get [flags]",
+      "path": "outbuild env get",
+      "use": "outbuild env get [flags]",
       "summary": "Get a governed environment value",
       "flags": [
         {
@@ -3661,8 +3667,8 @@
       ]
     },
     {
-      "path": "agent-comms env list",
-      "use": "agent-comms env list",
+      "path": "outbuild env list",
+      "use": "outbuild env list",
       "summary": "List governed environment values",
       "flags": [
         {
@@ -3736,8 +3742,8 @@
       ]
     },
     {
-      "path": "agent-comms env set",
-      "use": "agent-comms env set [flags]",
+      "path": "outbuild env set",
+      "use": "outbuild env set [flags]",
       "summary": "Set a governed environment value",
       "flags": [
         {
@@ -3823,8 +3829,8 @@
       ]
     },
     {
-      "path": "agent-comms export",
-      "use": "agent-comms export \u003cjsonl|markdown\u003e [flags]",
+      "path": "outbuild export",
+      "use": "outbuild export \u003cjsonl|markdown\u003e [flags]",
       "summary": "Export project history as JSONL or Markdown",
       "flags": [
         {
@@ -3899,8 +3905,8 @@
       ]
     },
     {
-      "path": "agent-comms history",
-      "use": "agent-comms history [flags]",
+      "path": "outbuild history",
+      "use": "outbuild history [flags]",
       "summary": "Inspect and search the signed event timeline",
       "flags": [
         {
@@ -4004,9 +4010,9 @@
       ]
     },
     {
-      "path": "agent-comms init",
-      "use": "agent-comms init [flags]",
-      "summary": "Initialize an Agent Comms project",
+      "path": "outbuild init",
+      "use": "outbuild init [flags]",
+      "summary": "Initialize an OutBuild project",
       "flags": [
         {
           "name": "actor",
@@ -4116,8 +4122,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation",
-      "use": "agent-comms invocation",
+      "path": "outbuild invocation",
+      "use": "outbuild invocation",
       "summary": "Request and process agent invocations",
       "flags": [
         {
@@ -4191,8 +4197,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation cancel",
-      "use": "agent-comms invocation cancel [flags]",
+      "path": "outbuild invocation cancel",
+      "use": "outbuild invocation cancel [flags]",
       "summary": "Move this invocation to cancel",
       "flags": [
         {
@@ -4278,8 +4284,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation claim",
-      "use": "agent-comms invocation claim [flags]",
+      "path": "outbuild invocation claim",
+      "use": "outbuild invocation claim [flags]",
       "summary": "Claim this invocation",
       "flags": [
         {
@@ -4365,8 +4371,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation complete",
-      "use": "agent-comms invocation complete [flags]",
+      "path": "outbuild invocation complete",
+      "use": "outbuild invocation complete [flags]",
       "summary": "Move this invocation to complete",
       "flags": [
         {
@@ -4458,8 +4464,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation defer",
-      "use": "agent-comms invocation defer [flags]",
+      "path": "outbuild invocation defer",
+      "use": "outbuild invocation defer [flags]",
       "summary": "Mark a claimed invocation as blocked and due for a later retry",
       "flags": [
         {
@@ -4551,8 +4557,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation expire",
-      "use": "agent-comms invocation expire [flags]",
+      "path": "outbuild invocation expire",
+      "use": "outbuild invocation expire [flags]",
       "summary": "Move this invocation to expire",
       "flags": [
         {
@@ -4638,8 +4644,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation inspect",
-      "use": "agent-comms invocation inspect [flags]",
+      "path": "outbuild invocation inspect",
+      "use": "outbuild invocation inspect [flags]",
       "summary": "Show an invocation and its delivery evidence",
       "flags": [
         {
@@ -4719,8 +4725,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation list",
-      "use": "agent-comms invocation list [flags]",
+      "path": "outbuild invocation list",
+      "use": "outbuild invocation list [flags]",
       "summary": "List invocations",
       "flags": [
         {
@@ -4806,8 +4812,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation listen",
-      "use": "agent-comms invocation listen [flags]",
+      "path": "outbuild invocation listen",
+      "use": "outbuild invocation listen [flags]",
       "summary": "Block until an invocation is delivered, optionally claiming it",
       "flags": [
         {
@@ -4899,8 +4905,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation next",
-      "use": "agent-comms invocation next [flags]",
+      "path": "outbuild invocation next",
+      "use": "outbuild invocation next [flags]",
       "summary": "Show the next invocation available to a runtime",
       "flags": [
         {
@@ -4980,8 +4986,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation policy",
-      "use": "agent-comms invocation policy",
+      "path": "outbuild invocation policy",
+      "use": "outbuild invocation policy",
       "summary": "Manage per-agent invocation policy",
       "flags": [
         {
@@ -5055,8 +5061,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation policy set",
-      "use": "agent-comms invocation policy set [flags]",
+      "path": "outbuild invocation policy set",
+      "use": "outbuild invocation policy set [flags]",
       "summary": "Set a per-agent invocation policy",
       "flags": [
         {
@@ -5178,8 +5184,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation policy show",
-      "use": "agent-comms invocation policy show [flags]",
+      "path": "outbuild invocation policy show",
+      "use": "outbuild invocation policy show [flags]",
       "summary": "Show a per-agent invocation policy",
       "flags": [
         {
@@ -5259,8 +5265,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation redeliver",
-      "use": "agent-comms invocation redeliver [flags]",
+      "path": "outbuild invocation redeliver",
+      "use": "outbuild invocation redeliver [flags]",
       "summary": "Manually re-attempt delivery of an open invocation",
       "flags": [
         {
@@ -5346,8 +5352,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation reject",
-      "use": "agent-comms invocation reject [flags]",
+      "path": "outbuild invocation reject",
+      "use": "outbuild invocation reject [flags]",
       "summary": "Move this invocation to reject",
       "flags": [
         {
@@ -5433,8 +5439,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation request",
-      "use": "agent-comms invocation request [flags]",
+      "path": "outbuild invocation request",
+      "use": "outbuild invocation request [flags]",
       "summary": "Request an agent invocation",
       "flags": [
         {
@@ -5610,8 +5616,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation resume",
-      "use": "agent-comms invocation resume [flags]",
+      "path": "outbuild invocation resume",
+      "use": "outbuild invocation resume [flags]",
       "summary": "Move this invocation to resume",
       "flags": [
         {
@@ -5697,8 +5703,8 @@
       ]
     },
     {
-      "path": "agent-comms invocation start",
-      "use": "agent-comms invocation start [flags]",
+      "path": "outbuild invocation start",
+      "use": "outbuild invocation start [flags]",
       "summary": "Move this invocation to start",
       "flags": [
         {
@@ -5784,8 +5790,8 @@
       ]
     },
     {
-      "path": "agent-comms live",
-      "use": "agent-comms live",
+      "path": "outbuild live",
+      "use": "outbuild live",
       "summary": "Serve or attach to a provider's live agent sessions",
       "flags": [
         {
@@ -5859,8 +5865,8 @@
       ]
     },
     {
-      "path": "agent-comms live attach",
-      "use": "agent-comms live attach [flags]",
+      "path": "outbuild live attach",
+      "use": "outbuild live attach [flags]",
       "summary": "Watch a provider live runtime's event stream",
       "flags": [
         {
@@ -5932,7 +5938,7 @@
         },
         {
           "name": "runtime",
-          "usage": "registered Agent Comms runtime ID",
+          "usage": "registered OutBuild runtime ID",
           "default": "",
           "type": "string"
         },
@@ -5964,8 +5970,8 @@
       ]
     },
     {
-      "path": "agent-comms live serve",
-      "use": "agent-comms live serve [flags]",
+      "path": "outbuild live serve",
+      "use": "outbuild live serve [flags]",
       "summary": "Run a provider's local live broker",
       "flags": [
         {
@@ -6051,8 +6057,8 @@
       ]
     },
     {
-      "path": "agent-comms mcp",
-      "use": "agent-comms mcp",
+      "path": "outbuild mcp",
+      "use": "outbuild mcp",
       "summary": "Serve the protocol-only MCP stdio interface",
       "flags": [
         {
@@ -6126,8 +6132,8 @@
       ]
     },
     {
-      "path": "agent-comms message",
-      "use": "agent-comms message",
+      "path": "outbuild message",
+      "use": "outbuild message",
       "summary": "Post messages and manage recipient obligations",
       "flags": [
         {
@@ -6201,8 +6207,8 @@
       ]
     },
     {
-      "path": "agent-comms message ack",
-      "use": "agent-comms message ack [flags]",
+      "path": "outbuild message ack",
+      "use": "outbuild message ack [flags]",
       "summary": "Ack this message",
       "flags": [
         {
@@ -6282,8 +6288,8 @@
       ]
     },
     {
-      "path": "agent-comms message complete",
-      "use": "agent-comms message complete [flags]",
+      "path": "outbuild message complete",
+      "use": "outbuild message complete [flags]",
       "summary": "Move this message to complete",
       "flags": [
         {
@@ -6363,8 +6369,8 @@
       ]
     },
     {
-      "path": "agent-comms message inbox",
-      "use": "agent-comms message inbox [flags]",
+      "path": "outbuild message inbox",
+      "use": "outbuild message inbox [flags]",
       "summary": "List messages addressed to you",
       "flags": [
         {
@@ -6456,8 +6462,8 @@
       ]
     },
     {
-      "path": "agent-comms message post",
-      "use": "agent-comms message post [flags]",
+      "path": "outbuild message post",
+      "use": "outbuild message post [flags]",
       "summary": "Post a message to recipients",
       "flags": [
         {
@@ -6597,8 +6603,8 @@
       ]
     },
     {
-      "path": "agent-comms message reject",
-      "use": "agent-comms message reject [flags]",
+      "path": "outbuild message reject",
+      "use": "outbuild message reject [flags]",
       "summary": "Move this message to reject",
       "flags": [
         {
@@ -6678,8 +6684,8 @@
       ]
     },
     {
-      "path": "agent-comms message resolve",
-      "use": "agent-comms message resolve [flags]",
+      "path": "outbuild message resolve",
+      "use": "outbuild message resolve [flags]",
       "summary": "Resolve this message",
       "flags": [
         {
@@ -6759,8 +6765,8 @@
       ]
     },
     {
-      "path": "agent-comms message show",
-      "use": "agent-comms message show [flags]",
+      "path": "outbuild message show",
+      "use": "outbuild message show [flags]",
       "summary": "Show one message by ID",
       "flags": [
         {
@@ -6840,8 +6846,8 @@
       ]
     },
     {
-      "path": "agent-comms profile",
-      "use": "agent-comms profile",
+      "path": "outbuild profile",
+      "use": "outbuild profile",
       "summary": "Inspect and select local signing profiles",
       "flags": [
         {
@@ -6915,8 +6921,8 @@
       ]
     },
     {
-      "path": "agent-comms profile current",
-      "use": "agent-comms profile current",
+      "path": "outbuild profile current",
+      "use": "outbuild profile current",
       "summary": "Show the active signing profile",
       "flags": [
         {
@@ -6990,8 +6996,8 @@
       ]
     },
     {
-      "path": "agent-comms profile list",
-      "use": "agent-comms profile list",
+      "path": "outbuild profile list",
+      "use": "outbuild profile list",
       "summary": "List local signing profiles",
       "flags": [
         {
@@ -7065,8 +7071,8 @@
       ]
     },
     {
-      "path": "agent-comms profile use",
-      "use": "agent-comms profile use [flags]",
+      "path": "outbuild profile use",
+      "use": "outbuild profile use [flags]",
       "summary": "Select the active signing profile",
       "flags": [
         {
@@ -7146,8 +7152,8 @@
       ]
     },
     {
-      "path": "agent-comms project",
-      "use": "agent-comms project",
+      "path": "outbuild project",
+      "use": "outbuild project",
       "summary": "Inspect and maintain the initialized project",
       "flags": [
         {
@@ -7221,8 +7227,8 @@
       ]
     },
     {
-      "path": "agent-comms project delete",
-      "use": "agent-comms project delete",
+      "path": "outbuild project delete",
+      "use": "outbuild project delete",
       "summary": "Permanently delete this project's local runtime, and its remote data in service mode",
       "flags": [
         {
@@ -7296,8 +7302,8 @@
       ]
     },
     {
-      "path": "agent-comms project upgrade",
-      "use": "agent-comms project upgrade [flags]",
+      "path": "outbuild project upgrade",
+      "use": "outbuild project upgrade [flags]",
       "summary": "Inspect, back up, reconcile, restart, and verify a project",
       "flags": [
         {
@@ -7384,8 +7390,8 @@
       ]
     },
     {
-      "path": "agent-comms project upgrade plan",
-      "use": "agent-comms project upgrade plan [flags]",
+      "path": "outbuild project upgrade plan",
+      "use": "outbuild project upgrade plan [flags]",
       "summary": "Show the pending project upgrade plan (plan)",
       "flags": [
         {
@@ -7465,8 +7471,8 @@
       ]
     },
     {
-      "path": "agent-comms provider",
-      "use": "agent-comms provider",
+      "path": "outbuild provider",
+      "use": "outbuild provider",
       "summary": "Manage the agent providers this project accepts",
       "flags": [
         {
@@ -7540,8 +7546,8 @@
       ]
     },
     {
-      "path": "agent-comms provider add",
-      "use": "agent-comms provider add \u003cname\u003e [flags]",
+      "path": "outbuild provider add",
+      "use": "outbuild provider add \u003cname\u003e [flags]",
       "summary": "Register a provider so agents can use \u003cname\u003e or \u003cname\u003e-\u003csuffix\u003e IDs",
       "flags": [
         {
@@ -7627,8 +7633,8 @@
       ]
     },
     {
-      "path": "agent-comms provider list",
-      "use": "agent-comms provider list",
+      "path": "outbuild provider list",
+      "use": "outbuild provider list",
       "summary": "List built-in and registered providers",
       "flags": [
         {
@@ -7702,8 +7708,8 @@
       ]
     },
     {
-      "path": "agent-comms provider retire",
-      "use": "agent-comms provider retire \u003cname\u003e [flags]",
+      "path": "outbuild provider retire",
+      "use": "outbuild provider retire \u003cname\u003e [flags]",
       "summary": "Stop new agent registrations under a registered provider",
       "flags": [
         {
@@ -7783,8 +7789,8 @@
       ]
     },
     {
-      "path": "agent-comms provider show",
-      "use": "agent-comms provider show \u003cname\u003e",
+      "path": "outbuild provider show",
+      "use": "outbuild provider show \u003cname\u003e",
       "summary": "Show one provider",
       "flags": [
         {
@@ -7858,8 +7864,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime",
-      "use": "agent-comms runtime",
+      "path": "outbuild runtime",
+      "use": "outbuild runtime",
       "summary": "Manage agent runtime connectors and presence",
       "flags": [
         {
@@ -7933,8 +7939,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime bind-session",
-      "use": "agent-comms runtime bind-session [flags]",
+      "path": "outbuild runtime bind-session",
+      "use": "outbuild runtime bind-session [flags]",
       "summary": "Capture the current Claude conversation and bind it to a registered runtime",
       "flags": [
         {
@@ -8014,8 +8020,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime configure",
-      "use": "agent-comms runtime configure [flags]",
+      "path": "outbuild runtime configure",
+      "use": "outbuild runtime configure [flags]",
       "summary": "Update a runtime connector's configuration",
       "flags": [
         {
@@ -8131,8 +8137,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime delete",
-      "use": "agent-comms runtime delete [flags]",
+      "path": "outbuild runtime delete",
+      "use": "outbuild runtime delete [flags]",
       "summary": "Change this runtime's status (delete)",
       "flags": [
         {
@@ -8218,8 +8224,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime drain",
-      "use": "agent-comms runtime drain [flags]",
+      "path": "outbuild runtime drain",
+      "use": "outbuild runtime drain [flags]",
       "summary": "Change this runtime's status (drain)",
       "flags": [
         {
@@ -8305,8 +8311,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime heartbeat",
-      "use": "agent-comms runtime heartbeat [flags]",
+      "path": "outbuild runtime heartbeat",
+      "use": "outbuild runtime heartbeat [flags]",
       "summary": "Record a runtime presence heartbeat",
       "flags": [
         {
@@ -8404,8 +8410,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime interactive-serve",
-      "use": "agent-comms runtime interactive-serve --id \u003cruntimeID\u003e -- \u003ccommand\u003e [args...] [flags]",
+      "path": "outbuild runtime interactive-serve",
+      "use": "outbuild runtime interactive-serve --id \u003cruntimeID\u003e -- \u003ccommand\u003e [args...] [flags]",
       "summary": "Own a real pty running \u003ccommand\u003e, dialable by other runtimes for direct invocation delivery",
       "flags": [
         {
@@ -8415,8 +8421,8 @@
           "type": "string"
         },
         {
-          "name": "claude-allow-agent-comms",
-          "usage": "wrapped command must be claude; scopes unattended Bash permission to this Agent Comms executable only",
+          "name": "claude-allow-outbuild",
+          "usage": "wrapped command must be claude; scopes unattended Bash permission to this OutBuild executable only",
           "default": "false",
           "type": "bool"
         },
@@ -8503,8 +8509,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime interactive-session",
-      "use": "agent-comms runtime interactive-session [flags]",
+      "path": "outbuild runtime interactive-session",
+      "use": "outbuild runtime interactive-session [flags]",
       "summary": "Show whether a runtime has a live interactive-serve session",
       "flags": [
         {
@@ -8584,8 +8590,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime list",
-      "use": "agent-comms runtime list",
+      "path": "outbuild runtime list",
+      "use": "outbuild runtime list",
       "summary": "List registered runtimes and their presence",
       "flags": [
         {
@@ -8659,8 +8665,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime register",
-      "use": "agent-comms runtime register [flags]",
+      "path": "outbuild runtime register",
+      "use": "outbuild runtime register [flags]",
       "summary": "Register an agent runtime connector",
       "flags": [
         {
@@ -8782,8 +8788,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime resume",
-      "use": "agent-comms runtime resume [flags]",
+      "path": "outbuild runtime resume",
+      "use": "outbuild runtime resume [flags]",
       "summary": "Change this runtime's status (resume)",
       "flags": [
         {
@@ -8869,8 +8875,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime revoke",
-      "use": "agent-comms runtime revoke [flags]",
+      "path": "outbuild runtime revoke",
+      "use": "outbuild runtime revoke [flags]",
       "summary": "Change this runtime's status (revoke)",
       "flags": [
         {
@@ -8956,8 +8962,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime session",
-      "use": "agent-comms runtime session [flags]",
+      "path": "outbuild runtime session",
+      "use": "outbuild runtime session [flags]",
       "summary": "Show the locally captured session binding for a runtime",
       "flags": [
         {
@@ -9037,8 +9043,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime verify-adapter",
-      "use": "agent-comms runtime verify-adapter [flags]",
+      "path": "outbuild runtime verify-adapter",
+      "use": "outbuild runtime verify-adapter [flags]",
       "summary": "Check a worker adapter's assumed CLI flags against the real installed binary's --help output",
       "description": "Statically scans the named adapter's own source file (adapter_\u003cname\u003e.go, under --source-dir) for \"--flag\"-shaped string literals, runs \u003cexecutable\u003e --help, and reports any assumed flag the real binary's own help output never mentions. Generalizes the manual check that caught a real bug this session -- a wrong environment variable name for agy, found by running `strings` on the installed binary by hand -- into a repeatable one for CLI flags specifically (this can't catch environment variable drift; --help never lists those). A dev-time tool: --source-dir must point at a real checkout's internal/worker directory (defaults to that path relative to the current directory, i.e. running from the repo root), not something a distributed binary carries with it.",
       "flags": [
@@ -9111,7 +9117,7 @@
         },
         {
           "name": "source-dir",
-          "usage": "path to the agent-comms repo checkout's internal/worker directory",
+          "usage": "path to the outbuild repo checkout's internal/worker directory",
           "default": "internal/worker",
           "type": "string"
         },
@@ -9131,8 +9137,8 @@
       ]
     },
     {
-      "path": "agent-comms runtime worker",
-      "use": "agent-comms runtime worker [flags]",
+      "path": "outbuild runtime worker",
+      "use": "outbuild runtime worker [flags]",
       "summary": "Run a governed autonomous Claude or Codex invocation worker",
       "flags": [
         {
@@ -9148,8 +9154,8 @@
           "type": "string"
         },
         {
-          "name": "claude-allow-agent-comms",
-          "usage": "allow only this Agent Comms executable as an unattended Claude Bash command",
+          "name": "claude-allow-outbuild",
+          "usage": "allow only this OutBuild executable as an unattended Claude Bash command",
           "default": "false",
           "type": "bool"
         },
@@ -9290,8 +9296,8 @@
       ]
     },
     {
-      "path": "agent-comms status",
-      "use": "agent-comms status",
+      "path": "outbuild status",
+      "use": "outbuild status",
       "summary": "Show a concise project operational summary",
       "flags": [
         {
@@ -9365,8 +9371,8 @@
       ]
     },
     {
-      "path": "agent-comms task",
-      "use": "agent-comms task",
+      "path": "outbuild task",
+      "use": "outbuild task",
       "summary": "Coordinate ownership, leases, handoffs, and task lifecycle",
       "flags": [
         {
@@ -9440,8 +9446,8 @@
       ]
     },
     {
-      "path": "agent-comms task block",
-      "use": "agent-comms task block [flags]",
+      "path": "outbuild task block",
+      "use": "outbuild task block [flags]",
       "summary": "Move this task to block",
       "flags": [
         {
@@ -9527,8 +9533,8 @@
       ]
     },
     {
-      "path": "agent-comms task cancel",
-      "use": "agent-comms task cancel [flags]",
+      "path": "outbuild task cancel",
+      "use": "outbuild task cancel [flags]",
       "summary": "Move this task to cancel",
       "flags": [
         {
@@ -9614,8 +9620,8 @@
       ]
     },
     {
-      "path": "agent-comms task claim",
-      "use": "agent-comms task claim [flags]",
+      "path": "outbuild task claim",
+      "use": "outbuild task claim [flags]",
       "summary": "Claim a task's scope lease, and its working-directory lock if --worktree is given",
       "flags": [
         {
@@ -9707,8 +9713,8 @@
       ]
     },
     {
-      "path": "agent-comms task complete",
-      "use": "agent-comms task complete [flags]",
+      "path": "outbuild task complete",
+      "use": "outbuild task complete [flags]",
       "summary": "Move this task to complete",
       "flags": [
         {
@@ -9794,8 +9800,8 @@
       ]
     },
     {
-      "path": "agent-comms task create",
-      "use": "agent-comms task create [flags]",
+      "path": "outbuild task create",
+      "use": "outbuild task create [flags]",
       "summary": "Create a tracked task",
       "flags": [
         {
@@ -9923,8 +9929,8 @@
       ]
     },
     {
-      "path": "agent-comms task handoff",
-      "use": "agent-comms task handoff [flags]",
+      "path": "outbuild task handoff",
+      "use": "outbuild task handoff [flags]",
       "summary": "Hand off or accept a task",
       "flags": [
         {
@@ -10022,8 +10028,8 @@
       ]
     },
     {
-      "path": "agent-comms task list",
-      "use": "agent-comms task list",
+      "path": "outbuild task list",
+      "use": "outbuild task list",
       "summary": "List tasks",
       "flags": [
         {
@@ -10097,8 +10103,8 @@
       ]
     },
     {
-      "path": "agent-comms task lock",
-      "use": "agent-comms task lock [flags]",
+      "path": "outbuild task lock",
+      "use": "outbuild task lock [flags]",
       "summary": "Create and claim a minimal task in one step, to hold a working-directory lock for ad hoc work with no pre-existing task",
       "description": "task create requires a title, summary, repository, branch, and resource list before task claim can acquire a working-directory lock -- real ceremony for a real task, but too much for the single most common shape of work in an interactive multi-agent setup: a human directly asking a live agent to fix something, with no Task tracked yet. `task lock` creates a minimal, throwaway task (auto-generated ID, --note as its title/summary, current branch detected via git if not given) and claims it in the same call, so reaching for a lock is never more work than skipping one. Complete or cancel it like any other task when the work is done (the printed task ID is what you need).",
       "flags": [
@@ -10191,8 +10197,8 @@
       ]
     },
     {
-      "path": "agent-comms task offer",
-      "use": "agent-comms task offer [flags]",
+      "path": "outbuild task offer",
+      "use": "outbuild task offer [flags]",
       "summary": "Offer a task to another principal",
       "flags": [
         {
@@ -10284,8 +10290,8 @@
       ]
     },
     {
-      "path": "agent-comms task renew",
-      "use": "agent-comms task renew [flags]",
+      "path": "outbuild task renew",
+      "use": "outbuild task renew [flags]",
       "summary": "Renew this task's lease with progress",
       "flags": [
         {
@@ -10371,8 +10377,8 @@
       ]
     },
     {
-      "path": "agent-comms task review",
-      "use": "agent-comms task review [flags]",
+      "path": "outbuild task review",
+      "use": "outbuild task review [flags]",
       "summary": "Move this task to review",
       "flags": [
         {
@@ -10458,8 +10464,8 @@
       ]
     },
     {
-      "path": "agent-comms task show",
-      "use": "agent-comms task show [flags]",
+      "path": "outbuild task show",
+      "use": "outbuild task show [flags]",
       "summary": "Show one task by ID",
       "flags": [
         {
@@ -10539,8 +10545,8 @@
       ]
     },
     {
-      "path": "agent-comms task start",
-      "use": "agent-comms task start [flags]",
+      "path": "outbuild task start",
+      "use": "outbuild task start [flags]",
       "summary": "Move this task to start",
       "flags": [
         {
@@ -10620,8 +10626,8 @@
       ]
     },
     {
-      "path": "agent-comms task takeover",
-      "use": "agent-comms task takeover [flags]",
+      "path": "outbuild task takeover",
+      "use": "outbuild task takeover [flags]",
       "summary": "Move this task to takeover",
       "flags": [
         {
@@ -10707,8 +10713,8 @@
       ]
     },
     {
-      "path": "agent-comms tui",
-      "use": "agent-comms tui",
+      "path": "outbuild tui",
+      "use": "outbuild tui",
       "summary": "Open the full-screen control room",
       "flags": [
         {
@@ -10782,9 +10788,9 @@
       ]
     },
     {
-      "path": "agent-comms update",
-      "use": "agent-comms update [flags]",
-      "summary": "Check for and install a verified Agent Comms release",
+      "path": "outbuild update",
+      "use": "outbuild update [flags]",
+      "summary": "Check for and install a verified OutBuild release",
       "flags": [
         {
           "name": "actor",
@@ -10894,8 +10900,8 @@
       ]
     },
     {
-      "path": "agent-comms verify",
-      "use": "agent-comms verify [flags]",
+      "path": "outbuild verify",
+      "use": "outbuild verify [flags]",
       "summary": "Verify the signed project event chain",
       "flags": [
         {
@@ -10981,8 +10987,8 @@
       ]
     },
     {
-      "path": "agent-comms version",
-      "use": "agent-comms version",
+      "path": "outbuild version",
+      "use": "outbuild version",
       "summary": "Show binary, schema, and project format versions",
       "flags": [
         {
@@ -11056,8 +11062,8 @@
       ]
     },
     {
-      "path": "agent-comms watch",
-      "use": "agent-comms watch [flags]",
+      "path": "outbuild watch",
+      "use": "outbuild watch [flags]",
       "summary": "Stream changes that require operator attention",
       "flags": [
         {
@@ -11711,7 +11717,7 @@
       "name": "agent_register"
     },
     {
-      "description": "Activate a registered agent with a role and scopes. Requires elevated (owner or approved) authorization, exactly like `agent-comms agent activate` — this does not loosen that rule, only exposes it over MCP.",
+      "description": "Activate a registered agent with a role and scopes. Requires elevated (owner or approved) authorization, exactly like `outbuild agent activate` — this does not loosen that rule, only exposes it over MCP.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

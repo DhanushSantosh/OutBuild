@@ -193,11 +193,11 @@ func (c *cli) runtimeCmd() *cobra.Command {
 				var pathErr error
 				agentCommsPath, pathErr = os.Executable()
 				if pathErr != nil {
-					return fmt.Errorf("locate Agent Comms executable: %w", pathErr)
+					return fmt.Errorf("locate OutBuild executable: %w", pathErr)
 				}
 				agentCommsPath, pathErr = filepath.EvalSymlinks(agentCommsPath)
 				if pathErr != nil {
-					return fmt.Errorf("resolve Agent Comms executable: %w", pathErr)
+					return fmt.Errorf("resolve OutBuild executable: %w", pathErr)
 				}
 			}
 			cfg, err := c.svc.Store.Config()
@@ -236,7 +236,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	workerCommand.Flags().DurationVar(&executionTimeout, "execution-timeout", 30*time.Minute, "per-invocation execution timeout")
 	workerCommand.Flags().DurationVar(&listenWait, "listen-wait", controlplane.MaxInvocationListen, "bounded invocation listen duration")
 	workerCommand.Flags().Float64Var(&claudeBudget, "claude-max-budget-usd", 1, "Claude spend ceiling (per invocation for claude; per process for claude-live)")
-	workerCommand.Flags().BoolVar(&allowAgentComms, "claude-allow-agent-comms", false, "allow only this Agent Comms executable as an unattended Claude Bash command")
+	workerCommand.Flags().BoolVar(&allowAgentComms, "claude-allow-outbuild", false, "allow only this OutBuild executable as an unattended Claude Bash command")
 	workerCommand.Flags().BoolVar(&once, "once", false, "process at most one invocation and exit")
 
 	var bindSessionID string
@@ -301,7 +301,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().ArgsLenAtDash() == -1 {
-				return errors.New(`interactive-serve requires "--" before the wrapped command, e.g. "agent-comms runtime interactive-serve --id codex-runner -- codex"`)
+				return errors.New(`interactive-serve requires "--" before the wrapped command, e.g. "outbuild runtime interactive-serve --id codex-runner -- codex"`)
 			}
 			if interactiveClaudeAllowAgentComms {
 				var err error
@@ -328,7 +328,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	}
 	interactiveServe.Flags().StringVar(&interactiveServeID, "id", "", "runtime ID")
 	_ = interactiveServe.MarkFlagRequired("id")
-	interactiveServe.Flags().BoolVar(&interactiveClaudeAllowAgentComms, "claude-allow-agent-comms", false, "wrapped command must be claude; scopes unattended Bash permission to this Agent Comms executable only")
+	interactiveServe.Flags().BoolVar(&interactiveClaudeAllowAgentComms, "claude-allow-outbuild", false, "wrapped command must be claude; scopes unattended Bash permission to this OutBuild executable only")
 	interactiveServe.Flags().BoolVar(&interactiveLaunchTerminal, "launch-terminal", false, "open a new, dedicated terminal window running this same command instead of using the current one, then exit")
 	interactiveServe.Flags().IntVar(&interactiveTakeoverPID, "takeover-pid", 0, "gracefully terminate this PID (an existing live session for the same provider conversation) and wait for it to fully exit before starting, so resuming it with the wrapped command's own --continue/--resume flag never collides with a still-live copy; refuses if this process is itself a descendant of pid (e.g. run from an agent's own Bash tool call) -- pair with --launch-terminal instead")
 
@@ -386,7 +386,7 @@ func (c *cli) runtimeCmd() *cobra.Command {
 	_ = verifyFlags.MarkFlagRequired("adapter")
 	verifyFlags.Flags().StringVar(&verifyExecutable, "executable", "", "path to the real installed CLI binary")
 	_ = verifyFlags.MarkFlagRequired("executable")
-	verifyFlags.Flags().StringVar(&verifySourceDir, "source-dir", filepath.Join("internal", "worker"), "path to the agent-comms repo checkout's internal/worker directory")
+	verifyFlags.Flags().StringVar(&verifySourceDir, "source-dir", filepath.Join("internal", "worker"), "path to the outbuild repo checkout's internal/worker directory")
 
 	root.AddCommand(register, configure, heartbeat, list, workerCommand, bindSession, sessionShow,
 		interactiveServe, interactiveShow, verifyFlags)
@@ -419,7 +419,7 @@ func stripLaunchTerminalFlag(args []string) []string {
 func (c *cli) launchInteractiveServeInNewTerminal() error {
 	executable, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("resolve agent-comms executable: %w", err)
+		return fmt.Errorf("resolve outbuild executable: %w", err)
 	}
 	full := append([]string{executable}, stripLaunchTerminalFlag(os.Args[1:])...)
 	if err := terminallaunch.Open(c.svc.Store.Root, full); err != nil {
@@ -478,12 +478,12 @@ func (c *cli) runInteractiveServe(ctx context.Context, runtimeID string, command
 		if runtimeState.AgentID != c.actor || kind != model.RuntimeKindInteractive ||
 			runtimeState.Connector != "INTERACTIVE" || runtimeState.HostID != hostID {
 			return fmt.Errorf(
-				"runtime %s is not this actor's local INTERACTIVE runtime; repair it while offline with `agent-comms --actor %s runtime configure --id %s --kind INTERACTIVE --connector INTERACTIVE --max-concurrent 1`",
+				"runtime %s is not this actor's local INTERACTIVE runtime; repair it while offline with `outbuild --actor %s runtime configure --id %s --kind INTERACTIVE --connector INTERACTIVE --max-concurrent 1`",
 				runtimeID, c.actor, runtimeID,
 			)
 		}
 		if runtimeState.Status == "DRAINING" {
-			return fmt.Errorf("runtime %s is draining; run `agent-comms --actor %s runtime resume --id %s` before starting it", runtimeID, c.actor, runtimeID)
+			return fmt.Errorf("runtime %s is draining; run `outbuild --actor %s runtime resume --id %s` before starting it", runtimeID, c.actor, runtimeID)
 		}
 		if runtimeState.Status == "REVOKED" {
 			return fmt.Errorf("runtime %s is revoked and cannot start", runtimeID)
@@ -580,16 +580,16 @@ func (c *cli) heartbeatInteractiveRuntime(runtimeID, endpointID string) error {
 }
 
 // withClaudeAllowAgentComms validates that args wraps claude (by basename)
-// and, if so, appends --allowedTools rules scoped to agent-comms so a claude
-// runtime under interactive-serve can drive `agent-comms invocation *`
+// and, if so, appends --allowedTools rules scoped to outbuild so a claude
+// runtime under interactive-serve can drive `outbuild invocation *`
 // unattended without gaining Bash access to anything else.
 //
 // Two rules are appended, not one: the resolved absolute path (the same
-// scoping runtimeCmd's `worker --claude-allow-agent-comms` flag already
+// scoping runtimeCmd's `worker --claude-allow-outbuild` flag already
 // uses), and the bare basename. Confirmed live this only works with both —
 // the notification `interactiveserve.NotifyInvocation` delivers (and Claude's
 // own follow-up `invocation claim/start/complete` calls) all invoke the bare
-// "agent-comms" name, relying on PATH, never the resolved absolute path, so
+// "outbuild" name, relying on PATH, never the resolved absolute path, so
 // an absolute-path-only rule silently never matches anything and every call
 // still prompts for approval — this was built once, assumed to work by
 // analogy with the worker-mode flag, and only caught by an actual live
@@ -601,15 +601,15 @@ func (c *cli) heartbeatInteractiveRuntime(runtimeID, endpointID string) error {
 // path.
 func withClaudeAllowAgentComms(args []string, executablePath func() (string, error)) ([]string, error) {
 	if len(args) == 0 || filepath.Base(args[0]) != "claude" {
-		return nil, errors.New("--claude-allow-agent-comms only applies when the wrapped command is claude")
+		return nil, errors.New("--claude-allow-outbuild only applies when the wrapped command is claude")
 	}
 	agentCommsPath, err := executablePath()
 	if err != nil {
-		return nil, fmt.Errorf("locate Agent Comms executable: %w", err)
+		return nil, fmt.Errorf("locate OutBuild executable: %w", err)
 	}
 	agentCommsPath, err = filepath.EvalSymlinks(agentCommsPath)
 	if err != nil {
-		return nil, fmt.Errorf("resolve Agent Comms executable: %w", err)
+		return nil, fmt.Errorf("resolve OutBuild executable: %w", err)
 	}
 	out := append([]string{}, args...)
 	out = append(out, "--allowedTools", "Bash("+agentCommsPath+" *)")

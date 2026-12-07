@@ -162,7 +162,7 @@ func (m Model) View() tea.View {
 	// whatever is already there.
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
-	v.WindowTitle = "Agent Comms · Project Control"
+	v.WindowTitle = "OutBuild · Project Control"
 	return v
 }
 
@@ -228,10 +228,10 @@ func (m Model) sidebarWidth() int {
 // escape sequence onto the screen. Confirmed live: below the height where
 // the sidebar's compact fallback layout kicks in (see the len(rows)+2 > h
 // branch below), the title rendered as literal garbage like
-// "[1;38;2;0;25…" instead of "● AGENT COMMS" -- exactly this mistake, once,
+// "[1;38;2;0;25…" instead of "● OUTBUILD" -- exactly this mistake, once,
 // at the one call site that truncated the pre-styled string instead of
 // this plain one.
-const sidebarTitleText = "● AGENT COMMS"
+const sidebarTitleText = "● OUTBUILD"
 
 // sidebarRenderedHeight is how many physical lines these rows occupy in
 // a sidebar w columns wide -- its own Padding(1) leaves w-2 for content,
@@ -1215,10 +1215,10 @@ func (m Model) integrity(p palette) string {
 		empty(m.state.Integrity.Consistency, "UNKNOWN"), empty(m.state.Integrity.Connectivity, "UNKNOWN"),
 		m.state.Integrity.ServerSequence, m.state.Integrity.CacheSequence, compatibility,
 		buildinfo.ResolvedBuildID(), empty(m.lifecycle.CurrentBuildID, "unrecorded"), m.lifecycle.Interrupted)
-	return summary + "\n\n" + m.findingsSummary(p) + "\n\nRun `agent-comms verify` before incident recovery."
+	return summary + "\n\n" + m.findingsSummary(p) + "\n\nRun `outbuild verify` before incident recovery."
 }
 
-// findingsSummary renders the same doctor findings `agent-comms doctor`
+// findingsSummary renders the same doctor findings `outbuild doctor`
 // reports (internal/doctor.Findings) so a human never has to leave the TUI
 // to see what's wrong with the project -- this is the one place that data
 // previously had zero TUI presence at all.
@@ -1271,7 +1271,7 @@ func (m Model) archive(p palette) string {
 			n++
 		}
 	}
-	return fmt.Sprintf("%d archived tasks remain in immutable history.\n\nUse `agent-comms history --grep <query> --all` for full-text event search or `agent-comms export markdown` for a review packet.", n)
+	return fmt.Sprintf("%d archived tasks remain in immutable history.\n\nUse `outbuild history --grep <query> --all` for full-text event search or `outbuild export markdown` for a review packet.", n)
 }
 
 // paletteLayout builds the command palette's unplaced panel content --

@@ -31,9 +31,9 @@ const (
 	maxCompletionBytes      = 240
 	maxFailureReasonBytes   = 600
 	maxClaudeBudgetUSD      = 100
-	actionStartMarker       = "<agent-comms-invoke>"
-	actionEndMarker         = "</agent-comms-invoke>"
-	actionLinePrefix        = "AGENT_COMMS_INVOKE:"
+	actionStartMarker       = "<outbuild-invoke>"
+	actionEndMarker         = "</outbuild-invoke>"
+	actionLinePrefix        = "OUTBUILD_INVOKE:"
 )
 
 type invocationAction struct {
@@ -278,7 +278,15 @@ func (w *Worker) executeInvocationAction(output string) (string, string, error) 
 	return cleaned, invocationID, nil
 }
 
+// Normalize markers from previously launched workers before parsing a reply.
+var legacyActionMarkers = strings.NewReplacer(
+	"AGENT_COMMS_INVOKE:", actionLinePrefix,
+	"<agent-comms-invoke>", actionStartMarker,
+	"</agent-comms-invoke>", actionEndMarker,
+)
+
 func parseInvocationAction(output string) (string, *invocationAction, error) {
+	output = legacyActionMarkers.Replace(output)
 	if prefixStart := strings.Index(output, actionLinePrefix); prefixStart >= 0 {
 		valueStart := prefixStart + len(actionLinePrefix)
 		valueEnd := strings.IndexByte(output[valueStart:], '\n')

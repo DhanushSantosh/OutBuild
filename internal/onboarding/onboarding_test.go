@@ -34,7 +34,7 @@ func TestStaticRenderIsWellFormedAndPlaceholderClean(t *testing.T) {
 	if strings.Contains(rendered, "<no value>") {
 		t.Fatalf("static render left an unresolved template action:\n%s", rendered)
 	}
-	if !strings.Contains(rendered, "agent-comms profile current --json") {
+	if !strings.Contains(rendered, "outbuild profile current --json") {
 		t.Fatalf("static render did not tell the reader how to discover their live state:\n%s", rendered)
 	}
 	assertSingleDisclaimer(t, rendered)
@@ -78,7 +78,7 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 	seen := map[string]bool{}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			rendered, err := Render(FromActorResolution(test.resolution, "agent-comms", test.registered, test.active, test.role))
+			rendered, err := Render(FromActorResolution(test.resolution, "outbuild", test.registered, test.active, test.role))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,7 +109,7 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 // "host_binding".
 func TestActiveOwnerFallbackDoesNotClaimHostBinding(t *testing.T) {
 	resolution := identity.ActorResolution{Actor: "owner", Source: identity.ActorSourceProjectOwner, HostLabel: "claude"}
-	rendered, err := Render(FromActorResolution(resolution, "agent-comms", true, true, "OWNER"))
+	rendered, err := Render(FromActorResolution(resolution, "outbuild", true, true, "OWNER"))
 	if err != nil {
 		t.Fatal(err)
 	}

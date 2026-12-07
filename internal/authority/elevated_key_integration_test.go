@@ -97,6 +97,17 @@ func TestPostgresOrchestratorGrantRejectsPrimaryKeySignatureOnceElevatedKeyRegis
 		t.Fatalf("expected the elevated-key signature to be accepted: %v", err)
 	}
 
+	elevatedReplacement, err := controlplane.GenerateSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyUpdate := model.AgentElevatedKeyRegistered{PublicKey: elevatedReplacement.PublicKey()}
+	if _, _, err = mutate("owner", owner, "agent.elevate-key", "owner", keyUpdate); err == nil {
+		t.Fatal("expected elevated key replacement to reject the primary signer")
+	}
+	must("owner", elevated, "agent.elevate-key", "owner", keyUpdate)
+	elevated = elevatedReplacement
+
 	// The revoke side: candidate is now an orchestrator (granted above), so
 	// revoking it is exactly as sensitive as the grant and must hit the same
 	// elevated-key requirement -- this is the Postgres-backend sibling of

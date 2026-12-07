@@ -565,7 +565,7 @@ func (s *Service) execute(actor, typ, id string, payload any, passphrase string,
 func (s *Service) elevateCredentialIfNeeded(
 	cfg store.Config, actor, typ, id string, payload any, primary identity.Credential, overridePassphrase string,
 ) (identity.Credential, error) {
-	if typ != "agent.activate" && typ != "agent.switch-role" && typ != "approval.approve" && typ != "agent.revoke" && typ != "agent.delete" {
+	if typ != "agent.activate" && typ != "agent.switch-role" && typ != "approval.approve" && typ != "agent.revoke" && typ != "agent.delete" && typ != "agent.elevate-key" {
 		return primary, nil
 	}
 	// st stays the zero-value model.State{} for agent.activate and
@@ -806,15 +806,9 @@ func (s *Service) RotateKey(actor string) (model.Event, error) {
 	return ev, nil
 }
 
-// ElevateKey registers (or, by calling it again, rotates -- there is no
-// separate recovery path if the passphrase is lost) a fresh,
-// passphrase-encrypted elevated keypair for actor. The agent.elevate-key
-// event is self-signed with actor's ordinary, unprotected primary
-// credential -- proving "the primary key holder authorized this new
-// elevated key" is exactly the intended semantics, not a weakness: the
-// elevated key doesn't exist as a valid signer for anything until this
-// event lands. The elevated credential is then stored locally under
-// identity.ElevatedActor(actor), distinct from the primary one.
+// ElevateKey enrolls a passphrase-protected signing key. The first key is
+// authorized by the primary credential. Replacement requires access to the
+// currently registered elevated key and its passphrase.
 func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 	if err := s.authorizeSigner(actor, "agent.elevate-key"); err != nil {
 		return model.Event{}, err
@@ -823,7 +817,23 @@ func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 	if e != nil {
 		return model.Event{}, e
 	}
-	primary, e := identity.ResolveCredential(s.Store.Credentials, cfg.ProjectID, actor)
+	state, e := s.State()
+	if e != nil {
+		return model.Event{}, e
+	}
+	existingKey := state.Agents[actor].ElevatedPublicKey
+	var signer identity.Credential
+	if existingKey == "" {
+		signer, e = identity.ResolveCredential(s.Store.Credentials, cfg.ProjectID, actor)
+	} else {
+		signer, e = s.Store.Credentials.Get(cfg.ProjectID, identity.ElevatedActor(actor))
+		if e == nil {
+			if signer.PublicKey != existingKey {
+				return model.Event{}, fmt.Errorf("the stored elevated key for %q does not match this project's current key", actor)
+			}
+			signer, e = s.decryptElevatedKey(signer, actor, "replacing the current elevated key", "")
+		}
+	}
 	if e != nil {
 		return model.Event{}, e
 	}
@@ -832,7 +842,7 @@ func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 		return model.Event{}, e
 	}
 	payload := model.AgentElevatedKeyRegistered{PublicKey: elevated.PublicKey}
-	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.elevate-key", actor, payload, primary, 0)
+	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.elevate-key", actor, payload, signer, 0)
 	if e != nil {
 		return model.Event{}, e
 	}

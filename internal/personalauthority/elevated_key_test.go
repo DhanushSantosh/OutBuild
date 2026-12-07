@@ -318,3 +318,25 @@ func TestDeleteRequiresElevatedKeyAndAllowsIdentityReuse(t *testing.T) {
 			seenDelete, seenOriginal, seenReplacement)
 	}
 }
+
+func TestElevatedKeyReplacementRequiresCurrentElevatedSigner(t *testing.T) {
+	f := newElevatedKeyFixture(t)
+	current, err := controlplane.GenerateSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := controlplane.GenerateSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mustMutate("owner", f.owner, "agent.elevate-key", "owner", model.AgentElevatedKeyRegistered{PublicKey: current.PublicKey()})
+	payload := model.AgentElevatedKeyRegistered{PublicKey: replacement.PublicKey()}
+	if _, _, err := f.mutate("owner", f.owner, "agent.elevate-key", "owner", payload); err == nil {
+		t.Fatal("expected the primary key to be rejected for elevated key replacement")
+	}
+	f.mustMutate("owner", current, "agent.elevate-key", "owner", payload)
+	state, _, err := f.engine.State(context.Background(), f.projectID)
+	if err != nil || state.Agents["owner"].ElevatedPublicKey != replacement.PublicKey() {
+		t.Fatalf("expected the replacement key to be active: %v", err)
+	}
+}

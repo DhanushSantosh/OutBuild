@@ -791,6 +791,28 @@ func TestElevateKeyRegistersElevatedPublicKeyOnState(t *testing.T) {
 	}
 }
 
+func TestElevateKeyReplacementUsesCurrentPassphrase(t *testing.T) {
+	s := setup(t)
+	first, err := s.ElevateKey("owner", "current fixture passphrase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ElevateKey("owner", "replacement fixture passphrase"); err == nil {
+		t.Fatal("expected replacement to require the current passphrase")
+	}
+	s.PassphrasePrompt = func(string) (string, error) { return "current fixture passphrase", nil }
+	replaced, err := s.ElevateKey("owner", "replacement fixture passphrase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced.KeyFingerprint == first.KeyFingerprint {
+		t.Fatal("replacement was signed by the primary key")
+	}
+	if err := s.Verify(0, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestExecuteRequiresPassphrasePromptOnceElevatedKeyIsRegistered is the
 // service-layer end-to-end test for the whole feature: once an actor has an
 // elevated key, both agent.activate(ORCHESTRATOR) and

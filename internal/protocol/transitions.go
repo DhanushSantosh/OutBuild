@@ -191,6 +191,9 @@ func canReplaceOrchestratorGrantApproval(id string, existing model.Approval, req
 // a minimal, targeted state rather than the full project state here.
 func RequiresElevatedKey(st model.State, actor, typ, id string, payload any) bool {
 	switch typ {
+	case "agent.elevate-key":
+		// The caller falls back to the primary key only for the first enrollment.
+		return true
 	case "agent.activate":
 		activation, ok := payload.(model.AgentActivated)
 		return ok && activation.Role == model.RoleOrchestrator

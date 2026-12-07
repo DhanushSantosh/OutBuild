@@ -107,7 +107,7 @@ func TestAgentDeleteRequiresRevokedTargetAndHumanActor(t *testing.T) {
 
 func TestRequiresElevatedKeyFalseForUnrelatedTransitions(t *testing.T) {
 	st := model.State{}
-	for _, typ := range []string{"task.create", "message.post", "agent.register", "agent.rotate-key", "agent.elevate-key"} {
+	for _, typ := range []string{"task.create", "message.post", "agent.register", "agent.rotate-key"} {
 		if RequiresElevatedKey(st, "owner", typ, "x", nil) {
 			t.Fatalf("expected %q not to require the elevated key", typ)
 		}

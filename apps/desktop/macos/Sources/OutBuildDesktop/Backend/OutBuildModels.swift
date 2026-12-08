@@ -506,6 +506,98 @@ struct AgentInstructionsPayload: Decodable, Sendable {
     let binary: String?
 }
 
+// MARK: - Global Multi-Project Discovery Models (`outbuild profile list --json`)
+
+struct GlobalProfileRecord: Decodable, Identifiable, Hashable, Sendable {
+    let name: String
+    let project_id: String?
+    let actor: String
+    let project_root: String
+
+    var id: String { name }
+
+    var asLocalProfile: LocalProfile {
+        LocalProfile(name: name, actor: actor, project_root: project_root)
+    }
+}
+
+struct GlobalProfilesResult: Decodable, Sendable {
+    let active: String?
+    let profiles: [String: GlobalProfileRecord]?
+}
+
+/// Passive read-only subset of `<project>/.outbuild/config.json`.
+/// Read directly from disk so unopened folders never launch daemons or trigger migrations.
+struct PassiveProjectConfig: Decodable, Hashable, Sendable {
+    let runtime_mode: String?
+    let authority_url: String?
+    let project_id: String?
+    let owner: String?
+    let schema_version: String?
+}
+
+struct DiscoveredProject: Identifiable, Hashable, Sendable {
+    let id: String
+    let url: URL
+    let name: String
+    let projectID: String?
+    let profiles: [GlobalProfileRecord]
+    let existsOnDisk: Bool
+    let hasOutBuildConfig: Bool
+    let runtimeMode: String?
+    let authorityURL: String?
+    let owner: String?
+    let schemaVersion: String?
+    let isRegistered: Bool
+    let isDefaultActive: Bool
+
+    var compactPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if url.path.hasPrefix(home) {
+            return "~" + url.path.dropFirst(home.count)
+        }
+        return url.path
+    }
+
+    var runtimeModeLabel: String? {
+        guard let raw = runtimeMode?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        return raw.prefix(1).uppercased() + raw.dropFirst().lowercased()
+    }
+
+    var authorityHost: String? {
+        guard let raw = authorityURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              let parsed = URL(string: raw),
+              let host = parsed.host,
+              !host.isEmpty else {
+            return nil
+        }
+        return host
+    }
+}
+
+/// Cached live telemetry populated strictly when a project is explicitly opened by the user.
+struct ProjectSummaryProbe: Hashable, Sendable {
+    let verified: Bool
+    let connectivity: String
+    let eventCount: UInt64
+    let openActionCount: Int
+    let pendingApprovalCount: Int
+    let activeTaskCount: Int
+    let agentCount: Int
+    let errorMessage: String?
+
+    var attentionCount: Int { openActionCount + pendingApprovalCount }
+
+    var isOffline: Bool {
+        if errorMessage != nil { return true }
+        let normalized = connectivity.uppercased()
+        return normalized == "OFFLINE" || normalized == "UNREACHABLE"
+    }
+}
+
 // MARK: - Unified UI Projections
 
 enum InboxItemKind: Hashable {
@@ -554,6 +646,8 @@ struct LiveStreamEvent: Identifiable, Hashable {
 }
 
 enum CommandDestination: Hashable {
+    case showProjectsHub
+    case switchProject(URL)
     case section(WorkspaceSection)
     case inbox(String)
     case task(String)

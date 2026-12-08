@@ -14,12 +14,42 @@ struct MenuBarPopoverView: View {
             HStack(spacing: 10) {
                 OutwardFrameMark(size: 20, showTile: true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(workspace.project?.lastPathComponent ?? "OutBuild")
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
+                    Menu {
+                        if !workspace.knownProjects.isEmpty {
+                            Section("OutBuild Projects") {
+                                ForEach(workspace.knownProjects.filter(\.existsOnDisk)) { item in
+                                    Button {
+                                        Task { await workspace.openInteractive(item.url) }
+                                    } label: {
+                                        Label(
+                                            item.name,
+                                            systemImage: item.id == workspace.project?.path ? "checkmark" : "folder"
+                                        )
+                                    }
+                                }
+                            }
+                            Divider()
+                        }
+                        Button("All Projects…") {
+                            workspace.jump(to: .showProjectsHub)
+                            openMainWindow()
+                        }
+                        Button("Open Folder…") {
+                            openMainWindow()
+                            workspace.chooseProject()
+                        }
+                    } label: {
+                        Text(workspace.project?.lastPathComponent ?? "All Projects")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+
                     Text(workspace.status?.integrity.verified == true
                          ? "Verified · \(workspace.currentActor)"
-                         : "No project open")
+                         : "\(workspace.knownProjects.count) projects")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -43,15 +73,57 @@ struct MenuBarPopoverView: View {
 
             if workspace.project == nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Open a project to monitor actions, invocations, and approvals.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Button("Open Project…") {
-                        openMainWindow()
-                        workspace.chooseProject()
+                    let available = workspace.knownProjects.filter(\.existsOnDisk)
+                    if !available.isEmpty {
+                        Text("Projects")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(available.prefix(5)) { item in
+                            Button {
+                                openMainWindow()
+                                Task { await workspace.openInteractive(item.url) }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "folder")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(.secondary)
+                                    Text(item.name)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if let mode = item.runtimeModeLabel {
+                                        Text(mode)
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Divider().overlay(OutBuildTheme.hairline).padding(.vertical, 2)
+                    } else {
+                        Text("Open a project to monitor actions, invocations, and approvals.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
                     }
-                    .outbuildGlassButton(prominent: true)
-                    .controlSize(.small)
+                    HStack(spacing: 8) {
+                        Button("All Projects") {
+                            workspace.jump(to: .showProjectsHub)
+                            openMainWindow()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(OutBuildTheme.signal)
+                        .controlSize(.small)
+
+                        Button("Open Folder…") {
+                            openMainWindow()
+                            workspace.chooseProject()
+                        }
+                        .controlSize(.small)
+                    }
                 }
                 .padding(14)
             } else if pendingEntries.isEmpty {
@@ -87,9 +159,9 @@ struct MenuBarPopoverView: View {
                             }
                             Spacer(minLength: 6)
                             if case .action(let actionID) = entry.target,
-                               let profile = workspace.preferredLocalProfile {
+                               workspace.canAcknowledge {
                                 Button("Ack") {
-                                    Task { await workspace.acknowledgeAs(actionID: actionID, profileID: profile.id) }
+                                    Task { await workspace.acknowledge(actionID) }
                                 }
                                 .controlSize(.mini)
                                 .buttonStyle(.bordered)

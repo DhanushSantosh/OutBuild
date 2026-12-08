@@ -449,4 +449,36 @@ enum OutBuildSystemClient {
         }
         return combined.isEmpty ? "CLI is up to date." : combined
     }
+
+    private struct GlobalProfileEnvelope: Decodable {
+        let ok: Bool
+        let result: GlobalProfilesResult?
+    }
+
+    /// Discovers every OutBuild-enabled project recorded in local CLI profiles globally (`projectOptional`).
+    static func fetchGlobalProfiles(executable: URL = OutBuildClient.installedCLI) async -> GlobalProfilesResult? {
+        guard let raw = try? await runRaw(executable: executable, arguments: ["--json", "profile", "list"]),
+              raw.status == 0,
+              let data = raw.stdout.data(using: .utf8),
+              let envelope = try? JSONDecoder().decode(GlobalProfileEnvelope.self, from: data),
+              envelope.ok else {
+            return nil
+        }
+        return envelope.result
+    }
+
+    /// Purely passive filesystem inspection of `<project>/.outbuild/config.json`.
+    /// Never launches `outbuild`, starts a daemon, opens a database, or reconciles/migrates state.
+    static func inspectPassiveConfig(at url: URL) -> (hasConfig: Bool, config: PassiveProjectConfig?) {
+        let configURL = url.appendingPathComponent(".outbuild", isDirectory: true)
+            .appendingPathComponent("config.json", isDirectory: false)
+        guard FileManager.default.fileExists(atPath: configURL.path) else {
+            return (false, nil)
+        }
+        guard let data = try? Data(contentsOf: configURL),
+              let parsed = try? JSONDecoder().decode(PassiveProjectConfig.self, from: data) else {
+            return (true, nil)
+        }
+        return (true, parsed)
+    }
 }

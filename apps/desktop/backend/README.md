@@ -1,7 +1,7 @@
 # Shared backend and capability parity
 
-The desktop apps and CLI use the same project service, local daemon, Personal
-authority and Team authority. The native clients use the official OutBuild
+The desktop apps, CLI and MCP use the same project service, local daemon,
+Personal authority and Team authority. The native clients use the official OutBuild
 CLI as their current process adapter. Keep business rules in the Go core so
 every entry point sees the same identity, policy, event preconditions, error
 codes, receipts and verified state. A future typed desktop adapter must call
@@ -35,6 +35,16 @@ version.
 | Terminal or process | Offer a task-specific launcher or operator UI for interactive and long-running commands. Use the existing process lifecycle and pass project and profile. Keep terminal integration attached to the same core. |
 | Navigation | Keep command groups discoverable as workflows. Groups do not add independent backend operations. |
 
+## Workspace snapshot
+
+The CLI command `outbuild workspace --json` and the MCP `workspace` tool
+return the same typed view from one authority read. It includes the resolved
+actor, integrity metadata, agent summaries, current work, pending approvals,
+and the actor's unresolved ACTIONs. The CLI `attention` command uses the same
+recipient projection. Profile discovery stays local to the desktop and CLI.
+The macOS client supports the previous local CLI through its existing
+`status` and `attention` calls when the binary has no workspace command.
+
 ## Parity acceptance
 
 For each workflow run the CLI and native adapter against disposable Personal
@@ -45,7 +55,7 @@ actual lifecycle. Use the same fixtures across macOS, Windows and Linux.
 Record implementation and evidence per platform before marking parity
 complete.
 
-The current macOS preview proves project attach, status and attention queries,
+The current macOS preview proves project attach, the workspace snapshot,
 profile selection, signed history verification, and a Personal-mode ACTION
 acknowledgement. Native workflows for the other commands and the Windows and
 Linux frontends remain Phase 7 work.

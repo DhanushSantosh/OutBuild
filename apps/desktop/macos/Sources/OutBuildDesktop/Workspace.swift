@@ -61,12 +61,11 @@ final class Workspace: ObservableObject {
         error = nil
         defer { busy = false }
         do {
-            async let state: ProjectStatus = client.request(["status"])
-            async let attention: Attention = client.request(["attention"])
+            async let view = client.workspace()
             async let known: Profiles = client.request(["profile", "list"])
-            let (stateValue, attentionValue, knownValue) = try await (state, attention, known)
+            let ((stateValue, openActions), knownValue) = try await (view, known)
             status = stateValue
-            actions = attentionValue.open_actions
+            actions = openActions
             profiles = knownValue.profiles.values.filter {
                 URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path
                     == client.project.path

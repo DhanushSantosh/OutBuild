@@ -16,6 +16,7 @@ struct ProjectStatus: Decodable {
     let agents: [String: Agent]
     let tasks: [String: WorkItem]
     let approvals: [String: Approval]
+    let open_actions: [String: OpenAction]?
 }
 
 struct Agent: Decodable {
@@ -100,6 +101,22 @@ struct OutBuildClient {
         }
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".local/bin/outbuild")
+    }
+
+    func workspace() async throws -> (ProjectStatus, [String: OpenAction]) {
+        do {
+            let status: ProjectStatus = try await request(["workspace"])
+            guard let actions = status.open_actions else {
+                throw Failure(message: "OutBuild omitted workspace actions.")
+            }
+            return (status, actions)
+        } catch let error as Failure where error.code == "VALIDATION"
+            && error.message == "unknown command \"workspace\" for \"outbuild\"" {
+            // The existing local v1 candidate predates the single-read contract.
+            let status: ProjectStatus = try await request(["status"])
+            let attention: Attention = try await request(["attention"])
+            return (status, attention.open_actions)
+        }
     }
 
     func request<T: Decodable & Sendable>(_ command: [String]) async throws -> T {

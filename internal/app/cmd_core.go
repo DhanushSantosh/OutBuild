@@ -695,16 +695,7 @@ func (c *cli) statusCmd() *cobra.Command {
 // alarm identical to one nobody has picked up in a long time.
 var attentionPendingConsumerGrace = 30 * time.Second
 
-type attentionAction struct {
-	Subject      string    `json:"subject"`
-	From         string    `json:"from"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"created_at,omitzero"`
-	AgeSeconds   int64     `json:"age_seconds"`
-	LastActivity time.Time `json:"last_activity,omitzero"`
-	TaskID       string    `json:"task_id,omitempty"`
-	ExternalRef  string    `json:"external_ref,omitempty"`
-}
+type attentionAction = model.OpenAction
 
 func (c *cli) attentionCmd() *cobra.Command {
 	return &cobra.Command{Use: "attention", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
@@ -752,30 +743,7 @@ func (c *cli) attentionCmd() *cobra.Command {
 				degradedRuntimes[id] = runtime
 			}
 		}
-		openActions := make(map[string]attentionAction)
-		for id, message := range state.Messages {
-			if message.Kind != "ACTION" {
-				continue
-			}
-			for _, recipient := range message.Recipients {
-				if recipient.Principal != c.actor || (recipient.Status != "PENDING" && recipient.Status != "ACCEPTED") {
-					continue
-				}
-				action := attentionAction{
-					Subject: message.Subject, From: message.From, Status: recipient.Status,
-					TaskID: message.TaskID, ExternalRef: state.Tasks[message.TaskID].ExternalRef,
-					CreatedAt: message.CreatedAt, LastActivity: message.CreatedAt,
-				}
-				if !message.CreatedAt.IsZero() {
-					action.AgeSeconds = int64(max(0, now.Sub(message.CreatedAt)) / time.Second)
-				}
-				if recipient.At != nil {
-					action.LastActivity = *recipient.At
-				}
-				openActions[id] = action
-				break
-			}
-		}
+		openActions := model.OpenActions(state, c.actor, now)
 		result := map[string]any{
 			"blocked_tasks": blockedTasks, "pending_approvals": pendingApprovals,
 			"waiting_invocations": waitingInvocations, "pending_consumer_invocations": pendingConsumerInvocations,

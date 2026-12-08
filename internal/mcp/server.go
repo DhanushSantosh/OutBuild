@@ -66,6 +66,7 @@ func tools() []map[string]any {
 		tool("get_started", "Learn how to participate in this project right now: your current identity/registration state and the exact next steps", map[string]any{}),
 		tool("project_upgrade_status", "Read project compatibility and pending maintenance; this tool never applies an upgrade", map[string]any{}),
 		tool("status", "Read the governed project state", map[string]any{}),
+		tool("workspace", "Read the workspace summary and open ACTIONs for the connection actor", map[string]any{}),
 		tool("message_inbox", "List messages addressed to you, newest posted first; _meta.order gives the order", map[string]any{
 			"unread": map[string]any{"type": "boolean"}, "from": map[string]any{"type": "string"},
 			"limit": map[string]any{"type": "integer", "minimum": 0},
@@ -311,6 +312,8 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 		return plan, e
 	case "status":
 		return s.State()
+	case "workspace":
+		return s.Workspace(actor)
 	case "message_inbox":
 		state, e := s.State()
 		if e != nil {

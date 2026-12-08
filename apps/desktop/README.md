@@ -2,13 +2,13 @@
 
 Phase 7 uses a separate native app for each OS. The clients share the OutBuild
 project and its CLI contract. Each client chooses the controls and packaging
-appropriate to its platform.
+appropriate to its platform. The first desktop delivery targets macOS.
 
 | Platform | Implementation | First preview target | Distribution work |
 | --- | --- | --- | --- |
 | macOS | Swift, SwiftUI and AppKit | Apple Silicon macOS | Build a local .app. Validate Intel and the oldest supported system before setting the support matrix. Add Developer ID signing and notarization at release. |
-| Windows | C#, WinUI 3 and Windows App SDK | Windows 11 x64 | Build with Visual Studio on a Windows runner, validate Windows App SDK deployment, then test MSIX installation, repair and removal. Test arm64 separately. |
-| Linux | Rust, GTK 4 and Libadwaita | A supported x86-64 GNOME distribution | Test Wayland and GTK accessibility first. Verify the sandbox, project folder access and host CLI/daemon access before selecting Flatpak or a distro package. |
+| Windows | C#, WinUI 3 and Windows App SDK | Coming Soon | Build with Visual Studio on a Windows runner, validate Windows App SDK deployment, then test MSIX installation, repair and removal. Test arm64 separately. |
+| Linux | Rust, GTK 4 and Libadwaita | Coming Soon | Test Wayland and GTK accessibility first. Verify the sandbox, project folder access and host CLI/daemon access before selecting Flatpak or a distro package. |
 
 [SwiftUI split navigation](https://developer.apple.com/documentation/technotes/tn3154-adopting-swiftui-navigation-split-view) · [WinUI 3](https://learn.microsoft.com/en-us/windows/apps/winui) · [GTK 4 and Libadwaita](https://gtk-rs.org/gtk4-rs/stable/latest/book/libadwaita.html)
 

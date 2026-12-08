@@ -113,7 +113,8 @@
       "outbuild task takeover",
       "outbuild update",
       "outbuild verify",
-      "outbuild version"
+      "outbuild version",
+      "outbuild workspace"
     ],
     "approval_or_elevation": [
       "outbuild agent activate",
@@ -145,6 +146,7 @@
     "outbuild message ack",
     "outbuild profile list",
     "outbuild status",
-    "outbuild verify"
+    "outbuild verify",
+    "outbuild workspace"
   ]
 }

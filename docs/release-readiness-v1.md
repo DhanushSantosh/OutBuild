@@ -55,8 +55,8 @@ AGC attention items. GitHub reports no open Dependabot security alerts. The
 open routine-dependency PR #72 is not a security blocker and is outside this
 release-history change.
 
-The baseline passed [dev CI](https://github.com/DhanushSantosh/AgentComms/actions/runs/37003558777)
-and [main CI](https://github.com/DhanushSantosh/AgentComms/actions/runs/37001870420).
+The baseline passed [dev CI](https://github.com/DhanushSantosh/OutBuild/actions/runs/37003558777)
+and [main CI](https://github.com/DhanushSantosh/OutBuild/actions/runs/37001870420).
 The changed site candidate must pass its own builds, content/reference checks,
 desktop/mobile browser checks, and CI before promotion; baseline green does
 not substitute for candidate validation.

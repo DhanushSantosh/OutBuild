@@ -115,20 +115,22 @@ test("works cleanly with reduced motion and a 320px narrow viewport without hori
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
 });
 
-test("offers the verified OutBuild installer commands and build-from-source path", async ({ page, context }) => {
+test("provides a source build and displays installers only when available", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/download");
 
   await expect(page.getByRole("heading", { level: 1, name: /OutBuild, ready to run/ })).toBeVisible();
-  await expect(page.getByText("Verified release", { exact: true })).toBeVisible();
-  await expect(page.locator("[data-copy-command]")).toHaveCount(3);
-  await expect(page.locator("code").filter({ hasText: "OUTBUILD_VERSION=" })).toBeVisible();
-  await expect(page.locator("code").filter({ hasText: "install.ps1" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Building from source?" })).toBeVisible();
-
-  await page.getByRole("button", { name: "Copy Linux + macOS install command" }).click();
-  await expect(page.getByRole("button", { name: "Copy Linux + macOS install command" })).toContainText("Command copied");
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("OUTBUILD_VERSION=");
+  const installer = page.getByRole("button", { name: "Copy Linux + macOS install command" });
+  if (await installer.count()) {
+    await expect(page.getByText("Verified release", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy Linux + macOS install command" })).toBeVisible();
+  } else {
+    await expect(page.getByText("No binary downloads", { exact: true })).toBeVisible();
+    await expect(page.locator("code").filter({ hasText: "OUTBUILD_VERSION=" })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Copy Build from source command" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("go build");
 });
 
 test("hydrates the download page without animation class drift", async ({ page }) => {
@@ -167,7 +169,7 @@ test("footer links to native pages and docs changelog", async ({ page }) => {
   );
 });
 
-test("keeps beta history on docs and shows the stable releases", async ({ page }) => {
+test("shows the stable release archive", async ({ page }) => {
   await page.goto("/releases");
 
   await expect(page.getByRole("heading", { level: 1, name: /Nothing ships without a changelog/ })).toBeVisible();
@@ -175,10 +177,11 @@ test("keeps beta history on docs and shows the stable releases", async ({ page }
   await expect(page.getByRole("article")).toContainText("Open Frequencies");
   await page.getByLabel("Release", { exact: true }).selectOption("v1.0.0");
   await expect(page.getByRole("article")).toContainText("Pilot");
-  await expect(page.getByRole("link", { name: /Browse the beta release archive/ })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: /Read the full changelog/ })).toHaveAttribute(
     "href",
-    "https://docs.outbuild.dev/releases/changelog/#beta-archive"
+    "https://docs.outbuild.dev/releases/changelog/"
   );
+  await expect(page.getByRole("link", { name: /beta release archive/ })).toHaveCount(0);
 });
 
 test("shows Apache 2.0 text, clickable advisory/support links, and breadcrumb back navigation", async ({ page }) => {

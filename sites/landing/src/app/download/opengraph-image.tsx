@@ -7,5 +7,5 @@ export const dynamic = "force-static";
 
 export default async function Image() {
   const { downloadRelease } = await getDownloadData();
-  return renderOgImage(`Install OutBuild ${downloadRelease.tag}`, "One command · local-first · verified release");
+  return renderOgImage(`Install OutBuild ${downloadRelease.tag}`, downloadRelease.installable ? "Local-first · verified release" : "Build the current candidate from source");
 }

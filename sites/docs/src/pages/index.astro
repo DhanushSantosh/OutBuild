@@ -4,7 +4,6 @@ import CoordinationRail from "@components/CoordinationRail.astro";
 import PlatformTabs from "@components/PlatformTabs.astro";
 import Sidebar from "@components/Sidebar.astro";
 
-const releaseTag = `v${import.meta.env.PUBLIC_PRODUCT_VERSION}`;
 ---
 
 <BaseLayout title="OutBuild Documentation" description="The operating manual for OutBuild — the open-source, local-first agentic engineering workspace.">
@@ -49,8 +48,8 @@ const releaseTag = `v${import.meta.env.PUBLIC_PRODUCT_VERSION}`;
 
       <section class="section" aria-labelledby="working-project">
         <div class="section__head">
-          <p class="section__eyebrow">02 · Quick install</p>
-          <h2 id="working-project">A working workspace in three commands</h2>
+          <p class="section__eyebrow">02 · Build from source</p>
+          <h2 id="working-project">Open a workspace from a source checkout</h2>
         </div>
         <div class="command-window">
           <div class="command-window__meta"><span>personal mode</span><span>no account · no server</span></div>
@@ -58,8 +57,8 @@ const releaseTag = `v${import.meta.env.PUBLIC_PRODUCT_VERSION}`;
             id="home-install"
             label="Installation platform"
             tabs={[
-              { label: "Linux / macOS", language: "shell", code: `curl -fsSL https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.sh | OUTBUILD_VERSION=${releaseTag} sh\noutbuild init\noutbuild tui` },
-              { label: "Windows", language: "PowerShell", code: `Invoke-WebRequest https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.ps1 -OutFile install.ps1\n.\\install.ps1 -Version ${releaseTag}\noutbuild init\noutbuild tui` }
+              { label: "Linux / macOS", language: "shell", code: "go build -o ./bin/outbuild ./cmd/outbuild\n./bin/outbuild init\n./bin/outbuild tui" },
+              { label: "Windows", language: "PowerShell", code: "go build -o .\\bin\\outbuild.exe ./cmd/outbuild\n.\\bin\\outbuild.exe init\n.\\bin\\outbuild.exe tui" }
             ]}
           />
           <a href="/start/install/">Read installation and verification details →</a>

@@ -1,9 +1,9 @@
 import { get } from "node:https";
 
 const latestReleaseApiUrl = "https://api.github.com/repos/DhanushSantosh/OutBuild/releases/latest";
-let latestVersionRequest: Promise<string> | undefined;
+let latestVersionRequest: Promise<GithubRelease> | undefined;
 
-type GithubRelease = { tag_name: string };
+type GithubRelease = { tag_name: string; assets?: { name: string }[] };
 
 // This site builds with output: "export" (pure static HTML, no server), so
 // this fetch runs once per `next build` -- at whichever commit deploy-sites
@@ -14,12 +14,16 @@ type GithubRelease = { tag_name: string };
 // merge commit isn't reachable from dev, so dev's build kept resolving the
 // release before it). Reading GitHub's own "latest release" is correct
 // regardless of which ref or branch topology the build runs from.
-export function getLatestVersion(): Promise<string> {
+export function getLatestRelease(): Promise<GithubRelease> {
   // Share one lookup per build worker, never across separate builds.
-  return latestVersionRequest ??= loadLatestVersion();
+  return latestVersionRequest ??= loadLatestRelease();
 }
 
-async function loadLatestVersion(): Promise<string> {
+export async function getLatestVersion(): Promise<string> {
+  return (await getLatestRelease()).tag_name.replace(/^v/, "");
+}
+
+async function loadLatestRelease(): Promise<GithubRelease> {
   // Server-only build credential: never expose this through NEXT_PUBLIC_*.
   // CI runners share anonymous API limits, so authenticated builds are preferred.
   const token = process.env.OUTBUILD_RELEASE_API_TOKEN;
@@ -48,8 +52,8 @@ async function loadLatestVersion(): Promise<string> {
     request.setTimeout(15_000, () => request.destroy(new Error("GitHub release lookup timed out")));
     request.on("error", reject);
   });
-  if (typeof release.tag_name !== "string" || !/^v?\d+\.\d+\.\d+/.test(release.tag_name)) {
+  if (typeof release.tag_name !== "string" || !/^v?\d+\.\d+\.\d+(?:-(?:preview|rc)\.\d+)?$/.test(release.tag_name)) {
     throw new Error("GitHub releases API returned an invalid release tag");
   }
-  return release.tag_name.replace(/^v/, "");
+  return release;
 }

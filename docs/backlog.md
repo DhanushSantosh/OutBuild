@@ -34,7 +34,7 @@ The actual release gates and promotion sequence live in
    before database cleanup. A local dependency patch preserves cancellation
    across racing Windows completion errors, with deterministic red/green
    coverage and real named-pipe shutdown/rebind tests. It landed in v0.8.1
-   and passed first-attempt matrix CI at the tag ([CI run 36844490824](https://github.com/DhanushSantosh/AgentComms/actions/runs/36844490824),
+   and passed first-attempt matrix CI at the tag ([CI run 36844490824](https://github.com/DhanushSantosh/OutBuild/actions/runs/36844490824),
    `4cb6579`, 2026-10-01), including the explicit Windows step that runs the
    nested-module regression at `-count=20`.
    This does not assign the same cause to the historical no-pipe signature.
@@ -47,7 +47,7 @@ The actual release gates and promotion sequence live in
    failed before the fix and passed 20 repeated runs afterward. Production
    delivery behavior and timeout budgets are unchanged. The bar set here --
    first-attempt matrix CI on the patch -- was met at the v0.8.1 tag
-   ([CI run 36844490824](https://github.com/DhanushSantosh/AgentComms/actions/runs/36844490824), `4cb6579`). Kept on this list only until the
+   ([CI run 36844490824](https://github.com/DhanushSantosh/OutBuild/actions/runs/36844490824), `4cb6579`). Kept on this list only until the
    next triage pass retires it. See
    [Test / CI infrastructure](#test--ci-infrastructure).
 3. **Medium validation, not an existing blocker:** exercise sustained
@@ -495,9 +495,9 @@ kept:
   service package in 29.046s). Both daemon-replacement tests passed ten
   repetitions each (90.610s); the independent no-pipe startup symptom was not
   reproduced and remains conditional, not declared fixed. The first-attempt
-  green [CI run on `de3daf2`](https://github.com/DhanushSantosh/AgentComms/actions/runs/36714142643)
+  green [CI run on `de3daf2`](https://github.com/DhanushSantosh/OutBuild/actions/runs/36714142643)
   predates this patch and is not evidence that the patch passed matrix CI;
-  the evidence that it did is the v0.8.1 tag's first-attempt [CI run 36844490824](https://github.com/DhanushSantosh/AgentComms/actions/runs/36844490824)
+  the evidence that it did is the v0.8.1 tag's first-attempt [CI run 36844490824](https://github.com/DhanushSantosh/OutBuild/actions/runs/36844490824)
   at `4cb6579`.
 
 - **Windows cleanup deadlock: root cause confirmed and fixed 2026-09-30;
@@ -521,7 +521,7 @@ kept:
   transactions are unchanged. The dependency copy, license, bounded diff
   and removal criteria are documented in `third_party/go-winio/PATCH.md`;
   an explicit Windows CI step covers its nested-module regression, and it
-  passed at `-count=20` in [CI run 36844490824](https://github.com/DhanushSantosh/AgentComms/actions/runs/36844490824) at the v0.8.1 tag.
+  passed at `-count=20` in [CI run 36844490824](https://github.com/DhanushSantosh/OutBuild/actions/runs/36844490824) at the v0.8.1 tag.
   After this dependency correction, all 120 replacement cases in another
   60-round loaded run avoided the cleanup failure. That run failed only
   slow-health reuse (877.609s overall): its handler delay was 650.9805ms,

@@ -11,7 +11,7 @@ CI, not inferred from Linux cross-compilation.
 **Ready for the maintainer-led major-release process, within the documented
 trusted self-hosted deployment and supported provider scope.** Audited source
 revision: `fc73308931e8914bb88676ac66934afe70b0efd3`. Exact
-[CI 37214622492](https://github.com/DhanushSantosh/AgentComms/actions/runs/37214622492)
+[CI 37214622492](https://github.com/DhanushSantosh/OutBuild/actions/runs/37214622492)
 passed all eight jobs, including native Linux/Windows/macOS, race/static gates,
 real PostgreSQL, genuine release verification, both sites and six-target builds.
 This report-only closure does not change that source. It is not a new release,
@@ -32,7 +32,7 @@ and shutdown. It did not use the app test launch override and did not claim to
 exercise a historical-release binary or production credentials.
 
 Both sites deployed from the exact audited source in
-[deployment 37215057559](https://github.com/DhanushSantosh/AgentComms/actions/runs/37215057559).
+[deployment 37215057559](https://github.com/DhanushSantosh/OutBuild/actions/runs/37215057559).
 Direct live HTTP checks confirmed the worker-owned server, Undo/revert refusal
 and heartbeat-wait guidance on the worker page, and the still-current v0.8.2
 download/changelog content. The public page-reader tool was unavailable; those

@@ -31,17 +31,17 @@ jobs:
         shell: bash
         run: |
           set +e
-          mkdir -p /tmp/agc-daemon-logs
+          mkdir -p /tmp/outbuild-daemon-logs
           find "${TMPDIR:-/tmp}" "${RUNNER_TEMP:-/tmp}" -name 'daemon.log' -size +0 2>/dev/null \
             | head -50 | while read -r f; do
-                cp "$f" "/tmp/agc-daemon-logs/$(echo "$f" | tr '/\\:' '___')" 2>/dev/null
+                cp "$f" "/tmp/outbuild-daemon-logs/$(echo "$f" | tr '/\\:' '___')" 2>/dev/null
               done
-          echo "collected $(ls -1 /tmp/agc-daemon-logs 2>/dev/null | wc -l) daemon log(s)"
+          echo "collected $(ls -1 /tmp/outbuild-daemon-logs 2>/dev/null | wc -l) daemon log(s)"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
           name: daemon-logs-${{ matrix.os }}
-          path: /tmp/agc-daemon-logs
+          path: /tmp/outbuild-daemon-logs
           if-no-files-found: ignore
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
@@ -76,7 +76,7 @@ jobs:
       - run: go test ./internal/contamination
       - name: Live release-verification test (real Sigstore + a real published release)
         env:
-          OUTBUILD_TEST_LIVE_RELEASE_VERIFY: "1"
+          OUTBUILD_TEST_LIVE_RELEASE_VERIFY: ${{ vars.OUTBUILD_SIGNED_FIXTURE_TAG }}
         run: go test -count=1 -v ./internal/releaseverify/...
   postgres-integration:
     timeout-minutes: 15

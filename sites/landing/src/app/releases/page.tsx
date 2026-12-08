@@ -9,7 +9,7 @@ import contentStyles from "@/styles/content-page.module.css";
 import styles from "./releases.module.css";
 
 const pageTitle = "OutBuild releases";
-const pageDescription = "Published stable OutBuild releases, with a written record of what changed. Beta history is archived in the documentation.";
+const pageDescription = "Release notes for the archived stable OutBuild releases.";
 
 export const metadata: Metadata = {
   title: pageTitle,
@@ -36,7 +36,7 @@ export default function ReleasesPage() {
         <header className={contentStyles.intro} data-reveal="releases-intro">
           <p className="eyebrow">Stable releases</p>
           <h1>Nothing ships without a changelog.</h1>
-          <p>Choose a stable release to read what changed. Earlier beta releases are preserved in the documentation archive.</p>
+          <p>Read the notes for the two archived stable releases. Binary downloads have been withdrawn.</p>
         </header>
 
         <section className="releases" data-reveal="releases-list">
@@ -44,7 +44,6 @@ export default function ReleasesPage() {
           <div className="releases-links">
             <a className="action action--primary" href={documentationPage("/releases/changelog/")}>Read the full changelog <span>↗</span></a>
           </div>
-          <p><a href={documentationPage("/releases/changelog/#beta-archive")}>Browse the beta release archive ↗</a></p>
           <p className={contentStyles.externalLabel}>Compare tags</p>
           <div className={contentStyles.externalAction}>
             <a href="https://github.com/DhanushSantosh/OutBuild/releases" target="_blank" rel="noopener noreferrer">

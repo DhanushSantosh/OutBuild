@@ -5,44 +5,32 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/DhanushSantosh/OutBuild/internal/releaseverify"
 )
 
-// These tests exercise VerifyBlob against a real, live, published release
-// (pinned to v0.3.0 rather than "latest" so this test's expectations never
-// drift out from under an unrelated future release) instead of a committed
-// fixture -- every real release asset here is a 10-19MB compiled binary,
-// too large to reasonably commit to the repository (CONTRIBUTING.md's
-// "keep fixtures synthetic" guidance), and no smaller genuinely
-// Sigstore-signed artifact exists to substitute. Matching this project's
-// own established pattern for tests with a real external dependency
-// (internal/authority's postgres_integration_test.go), they are gated
-// behind an explicit opt-in environment variable and skip cleanly without
-// it, so the default `go test ./...` stays fast and network-free; ci.yml's
-// security job (which already assumes network access for govulncheck) sets
-// it to actually exercise this live, for real, on every CI run.
+// Set this to an exact published OutBuild tag with its signed assets to run
+// the network integration test. Local and default CI tests need no download.
 const liveTestEnvVar = "OUTBUILD_TEST_LIVE_RELEASE_VERIFY"
 
 const (
-	pinnedReleaseTag  = "v0.3.0"
-	pinnedAssetName   = "agent-comms-server-linux-arm64" // the smallest real signed asset across all published platforms
-	releaseAssetURL   = "https://github.com/DhanushSantosh/AgentComms/releases/download/" + pinnedReleaseTag + "/" + pinnedAssetName
-	releaseBundleURL  = releaseAssetURL + ".bundle"
-	realOIDCIssuer    = "https://token.actions.githubusercontent.com"
-	realIdentityRegex = `^https://github.com/DhanushSantosh/AgentComms/.github/workflows/release.yml@refs/tags/`
+	releaseRepo     = "https://github.com/DhanushSantosh/OutBuild"
+	pinnedAssetName = "outbuild-server-linux-arm64"
+	realOIDCIssuer  = "https://token.actions.githubusercontent.com"
+	releaseWorkflow = releaseRepo + "/.github/workflows/release.yml@refs/tags/"
 )
 
 func downloadTo(t *testing.T, url, path string) {
 	t.Helper()
 	resp, err := http.Get(url) //nolint:gosec // fixed, hardcoded release URL, not user input
 	if err != nil {
-		t.Skipf("live release fixture unreachable (%v); set %s only when network access is available", err, liveTestEnvVar)
+		t.Fatalf("download live release fixture: %v", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Skipf("live release fixture returned HTTP %d for %s", resp.StatusCode, url)
+		t.Fatalf("live release fixture returned HTTP %d for %s", resp.StatusCode, url)
 	}
 	f, err := os.Create(path)
 	if err != nil {
@@ -55,9 +43,16 @@ func downloadTo(t *testing.T, url, path string) {
 }
 
 func TestVerifyBlobAgainstARealPublishedRelease(t *testing.T) {
-	if os.Getenv(liveTestEnvVar) == "" {
-		t.Skipf("skipping: set %s=1 to run this test against a real, live release download", liveTestEnvVar)
+	tag := os.Getenv(liveTestEnvVar)
+	if tag == "" {
+		t.Skipf("set %s to an exact published OutBuild release tag to exercise Sigstore verification", liveTestEnvVar)
 	}
+	if !regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$`).MatchString(tag) {
+		t.Fatalf("%s is not an exact OutBuild release tag", liveTestEnvVar)
+	}
+	releaseAssetURL := releaseRepo + "/releases/download/" + tag + "/" + pinnedAssetName
+	releaseBundleURL := releaseAssetURL + ".bundle"
+	realIdentityRegex := "^" + regexp.QuoteMeta(releaseWorkflow+tag) + "$"
 
 	dir := t.TempDir()
 	artifactPath := filepath.Join(dir, pinnedAssetName)
@@ -114,7 +109,7 @@ func TestVerifyBlobFailsClosedOnMissingFiles(t *testing.T) {
 	if err := releaseverify.VerifyBlob(
 		filepath.Join(dir, "does-not-exist"),
 		filepath.Join(dir, "does-not-exist.bundle"),
-		realOIDCIssuer, realIdentityRegex,
+		realOIDCIssuer, "^"+regexp.QuoteMeta(releaseWorkflow),
 	); err == nil {
 		t.Fatal("expected a missing bundle file to fail, not silently pass")
 	}

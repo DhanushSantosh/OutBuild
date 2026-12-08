@@ -10,62 +10,67 @@ enum OutBuildStreamClient {
         profile: LocalProfile?,
         command: [String]
     ) -> AsyncThrowingStream<String, Error> {
-        AsyncThrowingStream { continuation in
+        AsyncThrowingStream(bufferingPolicy: .bufferingNewest(200)) { continuation in
             let process = Process()
             process.executableURL = executable
-            var args = ["--project", project.path]
+            var args = ["--project", project.path, "--non-interactive"]
             if let profile { args += ["--profile", profile.name] }
             args += command
             process.arguments = args
             process.currentDirectoryURL = project
+            process.standardInput = FileHandle.nullDevice
 
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe
-
-            let handle = pipe.fileHandleForReading
-            var buffer = Data()
-
-            handle.readabilityHandler = { fileHandle in
-                let chunk = fileHandle.availableData
-                if chunk.isEmpty {
-                    handle.readabilityHandler = nil
-                    if !buffer.isEmpty, let tail = String(data: buffer, encoding: .utf8) {
-                        let trimmed = tail.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty { continuation.yield(trimmed) }
-                    }
-                    continuation.finish()
-                    return
-                }
-                buffer.append(chunk)
-                while let newlineRange = buffer.range(of: Data([0x0A])) {
-                    let lineData = buffer.subdata(in: 0..<newlineRange.lowerBound)
-                    buffer.removeSubrange(0..<newlineRange.upperBound)
-                    if let line = String(data: lineData, encoding: .utf8)?
-                        .trimmingCharacters(in: .whitespacesAndNewlines),
-                       !line.isEmpty {
-                        continuation.yield(line)
-                    }
-                }
-            }
-
-            process.terminationHandler = { _ in
-                handle.readabilityHandler = nil
-                continuation.finish()
-            }
-
-            continuation.onTermination = { _ in
-                handle.readabilityHandler = nil
-                if process.isRunning {
-                    process.terminate()
-                }
-            }
+            let reader = pipe.fileHandleForReading
+            let exited = DispatchSemaphore(value: 0)
+            process.terminationHandler = { _ in exited.signal() }
 
             do {
                 try process.run()
             } catch {
-                handle.readabilityHandler = nil
                 continuation.finish(throwing: error)
+                return
+            }
+            continuation.onTermination = { _ in
+                if process.isRunning { process.terminate() }
+            }
+            DispatchQueue.global(qos: .utility).async {
+                defer { try? reader.close() }
+                var pending = Data()
+                var lastLine = ""
+                func emit(_ data: Data.SubSequence) {
+                    let line = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty {
+                        lastLine = line
+                        continuation.yield(line)
+                    }
+                }
+                while true {
+                    let chunk = reader.availableData
+                    if chunk.isEmpty { break }
+                    pending.append(chunk)
+                    while let end = pending.firstIndex(of: 0x0A) {
+                        emit(pending[..<end])
+                        pending.removeSubrange(...end)
+                    }
+                    if pending.count > 256 * 1024 {
+                        continuation.finish(throwing: OutBuildClient.Failure(message: "The OutBuild stream returned an oversized line."))
+                        return
+                    }
+                }
+                // The pipe can deliver its final bytes after process exit.
+                emit(pending[...])
+                exited.wait()
+                if process.terminationStatus == 0 {
+                    continuation.finish()
+                } else {
+                    continuation.finish(throwing: OutBuildClient.Failure(
+                        message: lastLine.isEmpty ? "The OutBuild stream stopped." : lastLine,
+                        exitStatus: process.terminationStatus
+                    ))
+                }
             }
         }
     }

@@ -692,8 +692,21 @@ final class Workspace: ObservableObject {
         }
     }
 
+    private var invocationRuntimeID: String? {
+        guard let actor = selectedProfile?.actor else { return nil }
+        let eligible = runtimes.values.filter { $0.agent_id == actor && $0.status == "ONLINE" }
+        if let selectedRuntimeID, eligible.contains(where: { $0.id == selectedRuntimeID }) {
+            return selectedRuntimeID
+        }
+        return eligible.count == 1 ? eligible.first?.id : nil
+    }
+
     func claimNextInvocation(runtimeID: String? = nil) async -> Bool {
-        await runMutation("Checked next invocation") { client in
+        guard let runtimeID = runtimeID ?? invocationRuntimeID else {
+            error = "Select an online runtime for your profile in Agents & Runtimes."
+            return false
+        }
+        return await runMutation("Checked next invocation") { client in
             try await client.nextInvocation(runtimeID: runtimeID, claim: true)
         }
     }
@@ -983,7 +996,7 @@ final class Workspace: ObservableObject {
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
-            self.watchActive = false
+            if !Task.isCancelled { self.watchActive = false }
         }
     }
 
@@ -994,10 +1007,16 @@ final class Workspace: ObservableObject {
             invocationListenActive = false
             return
         }
-        guard let project else { return }
+        guard let project, let selectedProfile, let runtimeID = invocationRuntimeID else {
+            error = "Select a profile and one of its online runtimes before listening."
+            return
+        }
         invocationListenActive = true
         invocationListenTask = Task {
-            let stream = OutBuildStreamClient.streamLines(project: project, profile: selectedProfile, command: ["invocation", "listen", "--wait", "5m"])
+            let stream = OutBuildStreamClient.streamLines(
+                project: project, profile: selectedProfile,
+                command: ["invocation", "listen", "--runtime", runtimeID, "--wait", "10s", "--claim=false"]
+            )
             do {
                 for try await line in stream {
                     if Task.isCancelled { break }
@@ -1008,7 +1027,7 @@ final class Workspace: ObservableObject {
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
-            self.invocationListenActive = false
+            if !Task.isCancelled { self.invocationListenActive = false }
         }
     }
 

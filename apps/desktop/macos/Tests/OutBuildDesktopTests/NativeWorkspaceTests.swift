@@ -43,4 +43,31 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertNil(workspace.selectedProfile)
         XCTAssertFalse(workspace.canAcknowledge)
     }
+
+    @MainActor
+    func testTeamConnectivityControlsWrites() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let expectedConnectivity = env["OUTBUILD_DESKTOP_TEST_TEAM_CONNECTIVITY"] else {
+            throw XCTSkip("Requires a disposable Team integration fixture")
+        }
+        let path = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_PROJECT"])
+        let profile = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_PROFILE"])
+        let action = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_ACTION"])
+        let workspace = Workspace()
+
+        await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
+        await workspace.selectProfile(profile)
+        XCTAssertNil(workspace.error)
+        let before = try XCTUnwrap(workspace.status?.integrity)
+        XCTAssertTrue(before.verified)
+        XCTAssertEqual(before.connectivity, expectedConnectivity)
+        XCTAssertEqual(workspace.actions[action]?.status, "PENDING")
+
+        let online = expectedConnectivity == "ONLINE"
+        XCTAssertEqual(workspace.canMutate, online)
+        await workspace.acknowledge(action)
+        XCTAssertNil(workspace.error)
+        XCTAssertEqual(workspace.actions[action]?.status, online ? "ACCEPTED" : "PENDING")
+        XCTAssertEqual(workspace.status?.integrity.event_count, before.event_count + (online ? 1 : 0))
+    }
 }

@@ -4,105 +4,225 @@ struct HistoryView: View {
     @ObservedObject var workspace: Workspace
     let status: ProjectStatus
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: headerIcon)
-                            .font(.title2)
-                            .foregroundStyle(headerTint)
+    private var entries: [HistoryEntry] {
+        let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return workspace.historyEntries }
+        return workspace.historyEntries.filter {
+            $0.event.type.localizedCaseInsensitiveContains(q)
+                || $0.event.actor.localizedCaseInsensitiveContains(q)
+                || ($0.event.entity_id?.localizedCaseInsensitiveContains(q) ?? false)
+                || String($0.event.sequence).contains(q)
+        }
+    }
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Cryptographic Event Chain")
-                                .font(.headline)
-                            Text("Every task lease, message, decision, and approval is Ed25519-signed and hash-chained in your project authority.")
-                                .font(.callout)
+    private var selectedEntry: HistoryEntry? {
+        if let id = workspace.selectedHistoryID, let found = entries.first(where: { $0.id == id }) {
+            return found
+        }
+        return entries.first
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            integrityStrip
+            Divider().overlay(OutBuildTheme.hairline)
+
+            HSplitView {
+                listPane
+                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
+
+                detailPane
+                    .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(OutBuildTheme.readingCanvas)
+    }
+
+    private var integrityStrip: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: chainVerified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(chainVerified ? OutBuildTheme.verified : OutBuildTheme.halted)
+                Text(chainVerified ? "Signed Chain Verified" : "Integrity Attention")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Text("\(status.integrity.event_count) events · \(status.integrity.connectivity)")
+                    .font(.system(size: 12, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+
+            if let v = workspace.verification {
+                ScopeChip(text: "head \(String(v.head.prefix(12)))", icon: "number", tint: OutBuildTheme.verified)
+            }
+
+            Spacer()
+
+            Button {
+                Task { await workspace.verify() }
+            } label: {
+                Label("Verify Chain", systemImage: "checkmark.shield")
+            }
+            .outbuildGlassButton(prominent: false)
+            .controlSize(.small)
+            .disabled(workspace.busy)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(OutBuildTheme.listCanvas)
+    }
+
+    private var chainVerified: Bool {
+        workspace.verification?.verified ?? status.integrity.verified
+    }
+
+    private var listPane: some View {
+        Group {
+            if entries.isEmpty {
+                ContentUnavailableView(
+                    workspace.hydratingDetails ? "Loading signed events…" : "No events in view",
+                    systemImage: "clock.arrow.circlepath"
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(entries) { entry in
+                            eventRow(entry, selected: selectedEntry?.id == entry.id)
+                        }
+                    }
+                    .padding(8)
+                }
+                .outbuildScrollEdge()
+            }
+        }
+        .background(OutBuildTheme.listCanvas)
+    }
+
+    private func eventRow(_ entry: HistoryEntry, selected: Bool) -> some View {
+        Button {
+            workspace.selectedHistoryID = entry.id
+        } label: {
+            HStack(alignment: .center, spacing: 10) {
+                Text("#\(entry.event.sequence)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(OutBuildTheme.signal)
+                    .frame(width: 40, alignment: .trailing)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.event.type)
+                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(entry.event.actor)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        if let entity = entry.event.entity_id, !entity.isEmpty {
+                            Text("·")
+                                .foregroundStyle(.tertiary)
+                            Text(entity)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                Text(OutBuildDates.relative(entry.date))
+                    .font(.system(size: 10, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                selected ? OutBuildTheme.selectionFill : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var detailPane: some View {
+        if let entry = selectedEntry {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            ScopeChip(text: "EVENT #\(entry.event.sequence)", icon: "link", tint: OutBuildTheme.signal)
+                            if entry.receipt?.signature != nil {
+                                ScopeChip(text: "ED25519 SIGNED", icon: "checkmark.seal.fill", tint: OutBuildTheme.verified)
+                            }
+                        }
+
+                        Text(entry.event.type)
+                            .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                            .textSelection(.enabled)
+
+                        if let date = entry.date {
+                            Text(date.formatted(date: .long, time: .standard))
+                                .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
                         }
-
-                        Spacer()
-
-                        Button {
-                            Task { await workspace.verify() }
-                        } label: {
-                            Label("Verify Signed History", systemImage: "checkmark.shield")
-                        }
-                        .outbuildGlassButton(prominent: true)
-                        .disabled(workspace.busy)
                     }
 
                     Divider().overlay(OutBuildTheme.hairline)
 
-                    HStack(spacing: 24) {
-                        statBlock(label: "Authority Mode", value: status.integrity.connectivity)
-                        statBlock(label: "Events in View", value: "\(status.integrity.event_count)")
-                        statBlock(
-                            label: "Chain Integrity",
-                            value: status.integrity.verified ? "VERIFIED" : "ATTENTION"
-                        )
-                    }
-                }
-                .outbuildCard(padding: 18)
-
-                if let result = workspace.verification {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            Text("LAST VERIFICATION RECEIPT")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .tracking(1.1)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            StatusPill(
-                                label: result.verified ? "VERIFIED" : "MISMATCH",
-                                icon: result.verified ? "checkmark.seal.fill" : "xmark.octagon.fill",
-                                tint: result.verified ? OutBuildTheme.verified : OutBuildTheme.halted
-                            )
+                    VStack(spacing: 2) {
+                        MetadataFieldRow(label: "Event ID", value: entry.event.id, monospaced: true, onCopy: workspace.copyToClipboard)
+                        MetadataFieldRow(label: "Signed By", value: entry.event.actor, monospaced: true)
+                        if let entity = entry.event.entity_id, !entity.isEmpty {
+                            MetadataFieldRow(label: "Entity", value: entity, monospaced: true, onCopy: workspace.copyToClipboard)
                         }
-
-                        Text(result.verified
-                             ? "Verified all \(result.events) signed events from genesis to head with zero hash or signature discrepancies."
-                             : "Signed history verification failed. Inspect with `outbuild verify` before continuing.")
-                            .font(.callout)
-                            .foregroundStyle(result.verified ? Color.primary : OutBuildTheme.halted)
-
-                        MonospaceCopyRow(
-                            title: "Verified Head Digest",
-                            value: result.head,
-                            onCopy: workspace.copyToClipboard
-                        )
+                        if let fp = entry.event.actor_key_fingerprint {
+                            MetadataFieldRow(label: "Actor Key", value: fp, monospaced: true, onCopy: workspace.copyToClipboard)
+                        }
+                        if let hash = entry.event.hash {
+                            MetadataFieldRow(label: "Event SHA-256", value: hash, monospaced: true, onCopy: workspace.copyToClipboard)
+                        }
+                        if let authKey = entry.receipt?.key_fingerprint {
+                            MetadataFieldRow(label: "Authority Key", value: authKey, monospaced: true, onCopy: workspace.copyToClipboard)
+                        }
+                        if let sig = entry.receipt?.signature {
+                            MetadataFieldRow(label: "Signature", value: sig, monospaced: true, onCopy: workspace.copyToClipboard)
+                        }
                     }
-                    .outbuildCard(padding: 18)
+
+                    if let v = workspace.verification {
+                        Divider().overlay(OutBuildTheme.hairline)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("VERIFIED CHAIN HEAD")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .tracking(0.9)
+                                .foregroundStyle(OutBuildTheme.verified)
+                            MetadataFieldRow(label: "Events Checked", value: "\(v.events)", monospaced: true)
+                            MetadataFieldRow(label: "Head Hash", value: v.head, monospaced: true, onCopy: workspace.copyToClipboard)
+                        }
+                    }
                 }
+                .frame(maxWidth: 700, alignment: .leading)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(24)
-        }
-        .background(OutBuildTheme.canvas)
-        .outbuildScrollEdge()
-    }
-
-    private var headerIcon: String {
-        if let result = workspace.verification {
-            return result.verified ? "checkmark.seal.fill" : "xmark.octagon.fill"
-        }
-        return status.integrity.verified ? "checkmark.shield.fill" : "exclamationmark.shield.fill"
-    }
-
-    private var headerTint: Color {
-        if let result = workspace.verification {
-            return result.verified ? OutBuildTheme.verified : OutBuildTheme.halted
-        }
-        return status.integrity.verified ? OutBuildTheme.verified : OutBuildTheme.caution
-    }
-
-    private func statBlock(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(.callout, design: .monospaced).weight(.semibold))
-                .monospacedDigit()
+            .background(OutBuildTheme.readingCanvas)
+            .outbuildScrollEdge()
+        } else {
+            ContentUnavailableView(
+                "Select an event",
+                systemImage: "clock.arrow.circlepath",
+                description: Text("Inspect cryptographic hashes, signing keys, and authority receipts.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(OutBuildTheme.readingCanvas)
         }
     }
 }

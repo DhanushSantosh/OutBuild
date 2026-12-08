@@ -4,39 +4,37 @@ struct WelcomeView: View {
     @ObservedObject var workspace: Workspace
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                VStack(spacing: 16) {
-                    OutwardFrameMark(size: 64, animated: true, showTile: true)
+        ZStack(alignment: .top) {
+            OutBuildAmbientHorizon()
+
+            VStack(spacing: 30) {
+                Spacer(minLength: 24)
+
+                VStack(spacing: 18) {
+                    OutwardFrameMark(size: 62, animated: true, showTile: true)
 
                     VStack(spacing: 8) {
-                        Text("OUTBUILD WORKSPACE")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .tracking(1.6)
-                            .foregroundStyle(OutBuildTheme.signal)
-
                         Text("Better software. Built together.")
                             .font(.system(size: 28, weight: .semibold))
                             .multilineTextAlignment(.center)
 
-                        Text("Open an initialized OutBuild project to inspect agent coordination, acknowledge open actions, review pending approvals, and verify your signed event chain.")
-                            .font(.body)
+                        Text("Open an OutBuild project to coordinate with your coding agents, read governed docs, and verify every signed change.")
+                            .font(.system(size: 13.5))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                            .frame(maxWidth: 460)
+                            .frame(maxWidth: 420)
                     }
                 }
 
                 if workspace.busy {
                     ProgressView("Opening project…")
                         .controlSize(.regular)
-                        .padding(.vertical, 8)
                 } else {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Button {
                             workspace.chooseProject()
                         } label: {
-                            Label("Open OutBuild Project…", systemImage: "folder.badge.plus")
+                            Label("Open Project…", systemImage: "folder")
                                 .padding(.horizontal, 6)
                         }
                         .outbuildGlassButton(prominent: true)
@@ -45,9 +43,9 @@ struct WelcomeView: View {
 
                         if let latest = workspace.recentProjects.first {
                             Button {
-                                Task { await workspace.open(latest) }
+                                Task { await workspace.openInteractive(latest) }
                             } label: {
-                                Label("Reopen \(latest.lastPathComponent)", systemImage: "arrow.uturn.backward")
+                                Label(latest.lastPathComponent, systemImage: "arrow.uturn.backward")
                             }
                             .outbuildGlassButton(prominent: false)
                             .controlSize(.large)
@@ -56,89 +54,77 @@ struct WelcomeView: View {
                 }
 
                 if let error = workspace.error {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(OutBuildTheme.halted)
-                            .padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Could not open project")
-                                .font(.headline)
-                            Text(error)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
+                        Text(error)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                         Spacer()
                         Button("Dismiss") { workspace.dismissError() }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.plain)
                             .font(.caption)
                     }
-                    .outbuildCard(padding: 14)
-                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .outbuildGlassPanel(cornerRadius: 12)
+                    .frame(maxWidth: 480)
                 }
 
                 if !workspace.recentProjects.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("RECENT PROJECTS")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .tracking(1.1)
-                                .foregroundStyle(.secondary)
+                            Text("RECENT")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .tracking(1.0)
+                                .foregroundStyle(.tertiary)
                             Spacer()
                             Button("Clear") { workspace.clearRecentProjects() }
-                                .buttonStyle(.borderless)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.tertiary)
                         }
+                        .padding(.horizontal, 8)
 
-                        VStack(spacing: 0) {
-                            ForEach(Array(workspace.recentProjects.enumerated()), id: \.element.path) { idx, url in
+                        VStack(spacing: 2) {
+                            ForEach(workspace.recentProjects, id: \.path) { url in
                                 Button {
-                                    Task { await workspace.open(url) }
+                                    Task { await workspace.openInteractive(url) }
                                 } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: "folder.fill")
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "folder")
+                                            .font(.system(size: 12.5))
                                             .foregroundStyle(OutBuildTheme.signal)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(url.lastPathComponent)
-                                                .font(.body.weight(.medium))
-                                                .foregroundStyle(.primary)
-                                            Text(url.path)
-                                                .font(.system(.caption, design: .monospaced))
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                                .truncationMode(.middle)
-                                        }
+                                        Text(url.lastPathComponent)
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(.primary)
+                                        Text(url.path)
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundStyle(.tertiary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
                                         Spacer()
                                         Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption2)
                                             .foregroundStyle(.tertiary)
                                     }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .contentShape(Rectangle())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-
-                                if idx < workspace.recentProjects.count - 1 {
-                                    Divider().overlay(OutBuildTheme.hairline)
-                                }
                             }
                         }
-                        .background(OutBuildTheme.surface, in: RoundedRectangle(cornerRadius: OutBuildTheme.cardRadius, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: OutBuildTheme.cardRadius, style: .continuous)
-                                .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
-                        )
                     }
-                    .frame(maxWidth: 520)
+                    .frame(maxWidth: 480)
                 }
+
+                Spacer(minLength: 32)
             }
             .padding(.horizontal, 32)
-            .padding(.vertical, 48)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(OutBuildTheme.canvas)
-        .outbuildScrollEdge()
+        .background(OutBuildTheme.readingCanvas)
     }
 }

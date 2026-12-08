@@ -2,7 +2,10 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("dev.outbuild.desktop.appearance")
-    private var appearanceRaw = OutBuildTheme.AppearancePreference.dark.rawValue
+    private var appearanceRaw = OutBuildTheme.AppearancePreference.system.rawValue
+
+    @AppStorage("dev.outbuild.desktop.showMenuBar")
+    private var showMenuBar = true
 
     private var cliPath: String {
         OutBuildClient.installedCLI.path
@@ -10,6 +13,11 @@ struct SettingsView: View {
 
     private var cliAvailable: Bool {
         FileManager.default.isExecutableFile(atPath: cliPath)
+    }
+
+    private var appVersion: String {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
+        return "Version \(short)"
     }
 
     var body: some View {
@@ -24,6 +32,10 @@ struct SettingsView: View {
                     .pickerStyle(.inline)
                 }
 
+                Section("System Integration") {
+                    Toggle("Show OutBuild in Menu Bar", isOn: $showMenuBar)
+                }
+
                 Section("OutBuild Core CLI") {
                     LabeledContent("Executable") {
                         Text(cliPath)
@@ -31,11 +43,7 @@ struct SettingsView: View {
                             .textSelection(.enabled)
                     }
                     LabeledContent("Status") {
-                        StatusPill(
-                            label: cliAvailable ? "AVAILABLE" : "MISSING",
-                            icon: cliAvailable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                            tint: cliAvailable ? OutBuildTheme.verified : OutBuildTheme.halted
-                        )
+                        StatusDotLabel(status: cliAvailable ? "ACTIVE" : "OFFLINE")
                     }
                 }
             }
@@ -46,12 +54,12 @@ struct SettingsView: View {
 
             VStack(spacing: 14) {
                 OutwardFrameMark(size: 56, animated: true, showTile: true)
-                Text("OutBuild Desktop")
+                Text("OutBuild")
                     .font(.title3.weight(.semibold))
-                Text("Machined Graphite v3.1 · Signal Aurora · Protocol outbuild/v1")
+                Text("\(appVersion) · Machined Graphite v3.1 · Liquid Glass")
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
-                HStack(spacing: 16) {
+                HStack(spacing: 18) {
                     Link("outbuild.dev", destination: URL(string: "https://outbuild.dev")!)
                     Link("docs.outbuild.dev", destination: URL(string: "https://docs.outbuild.dev")!)
                     Link("GitHub", destination: URL(string: "https://github.com/DhanushSantosh/OutBuild")!)
@@ -63,6 +71,6 @@ struct SettingsView: View {
                 Label("About", systemImage: "info.circle")
             }
         }
-        .frame(width: 460, height: 300)
+        .frame(width: 470, height: 340)
     }
 }

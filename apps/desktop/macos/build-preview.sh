@@ -51,8 +51,8 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>OutBuild</string>
     <key>CFBundleExecutable</key><string>OutBuildDesktop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.2.0</string>
-    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleShortVersionString</key><string>0.3.0</string>
+    <key>CFBundleVersion</key><string>3</string>
     <key>CFBundleIconFile</key><string>OutBuild</string>
     <key>CFBundleIconName</key><string>OutBuild</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

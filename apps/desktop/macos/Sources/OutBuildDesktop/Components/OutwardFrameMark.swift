@@ -1,17 +1,19 @@
+import AppKit
 import SwiftUI
 
-/// Canonical 32x32 "Outward Frame" OutBuild brand mark with Signal Aurora gradient.
-/// Supports a serene 14-second ambient color shift that automatically freezes when Reduce Motion is enabled.
+/// Canonical 32x32 "Outward Frame" OutBuild brand mark.
+/// Supports full Signal Aurora color (with 14s Reduce-Motion-aware shift) and a clean monochrome template for macOS Menu Bar.
 struct OutwardFrameMark: View {
-    var size: CGFloat = 28
+    var size: CGFloat = 24
     var animated: Bool = true
     var showTile: Bool = true
+    var monochrome: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if animated && !reduceMotion {
+        if animated && !monochrome && !reduceMotion {
             TimelineView(.periodic(from: .now, by: 1.0 / 20.0)) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 14.0) / 14.0
                 markContent(phase: phase)
@@ -31,36 +33,39 @@ struct OutwardFrameMark: View {
         ]
 
         return ZStack {
-            if showTile {
-                RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+            if showTile && !monochrome {
+                RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
                     .fill(dark ? Color(red: 0.075, green: 0.075, blue: 0.090) : Color.white)
                     .overlay(
-                        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                            .strokeBorder(OutBuildTheme.hairlineStrong, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
+                            .strokeBorder(OutBuildTheme.hairlineStrong, lineWidth: 0.75)
                     )
             }
 
             Canvas { ctx, canvasSize in
                 let scale = min(canvasSize.width, canvasSize.height) / 32.0
-                var frame = OutwardFramePaths.enclosurePath()
-                frame = frame.applying(CGAffineTransform(scaleX: scale, y: scale))
+                let frame = OutwardFramePaths.enclosurePath()
+                    .applying(CGAffineTransform(scaleX: scale, y: scale))
+                let quadrant = OutwardFramePaths.quadrantPath()
+                    .applying(CGAffineTransform(scaleX: scale, y: scale))
 
-                var quadrant = OutwardFramePaths.quadrantPath()
-                quadrant = quadrant.applying(CGAffineTransform(scaleX: scale, y: scale))
-
-                let ink = dark
-                    ? Color(red: 0.957, green: 0.957, blue: 0.961)
-                    : Color(red: 0.035, green: 0.035, blue: 0.043)
-
-                ctx.fill(frame, with: .color(ink))
-                ctx.fill(
-                    quadrant,
-                    with: .linearGradient(
-                        Gradient(colors: gradColors),
-                        startPoint: CGPoint(x: 18 * scale, y: 6 * scale),
-                        endPoint: CGPoint(x: 26 * scale, y: 14 * scale)
+                if monochrome {
+                    ctx.fill(frame, with: .color(.primary))
+                    ctx.fill(quadrant, with: .color(.primary))
+                } else {
+                    let ink = dark
+                        ? Color(red: 0.957, green: 0.957, blue: 0.961)
+                        : Color(red: 0.035, green: 0.035, blue: 0.043)
+                    ctx.fill(frame, with: .color(ink))
+                    ctx.fill(
+                        quadrant,
+                        with: .linearGradient(
+                            Gradient(colors: gradColors),
+                            startPoint: CGPoint(x: 18 * scale, y: 6 * scale),
+                            endPoint: CGPoint(x: 26 * scale, y: 14 * scale)
+                        )
                     )
-                )
+                }
             }
         }
         .frame(width: size, height: size)
@@ -99,12 +104,43 @@ struct OutwardFrameMark: View {
             blue: a.2 + (b.2 - a.2) * frac
         )
     }
+
+    /// Renders an authentic macOS template NSImage for MenuBarExtra.
+    /// Optically scaled to 14.5pt inside an 18pt canvas to match native macOS status items.
+    @MainActor
+    static func menuBarTemplateImage(badgeDot: Bool) -> NSImage {
+        let size = NSSize(width: badgeDot ? 23 : 18, height: 18)
+        let image = NSImage(size: size, flipped: true) { _ in
+            let glyphSize: CGFloat = 14.5
+            let scale = glyphSize / 20.0
+            let originOffset = (18.0 - glyphSize) / 2.0
+            var transform = AffineTransform.identity
+            transform.translate(x: originOffset - 6.0 * scale, y: originOffset - 6.0 * scale)
+            transform.scale(scale)
+
+            NSColor.labelColor.setFill()
+            let framePath = NSBezierPath(cgPath: OutwardFramePaths.enclosurePath().cgPath)
+            framePath.transform(using: transform)
+            framePath.fill()
+
+            let quadrantPath = NSBezierPath(cgPath: OutwardFramePaths.quadrantPath().cgPath)
+            quadrantPath.transform(using: transform)
+            quadrantPath.fill()
+
+            if badgeDot {
+                let dotRect = NSRect(x: 18.0, y: 2.5, width: 4.25, height: 4.25)
+                NSBezierPath(ovalIn: dotRect).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 }
 
 private enum OutwardFramePaths {
     static func enclosurePath() -> Path {
         var p = Path()
-        // Outer machined O (270° continuous rounded-square frame: x 6..23, y 9..26, outer r 4.5, inner r 1.2)
         p.move(to: CGPoint(x: 15.5, y: 9))
         p.addLine(to: CGPoint(x: 10.5, y: 9))
         p.addArc(center: CGPoint(x: 10.5, y: 13.5), radius: 4.5, startAngle: .degrees(-90), endAngle: .degrees(180), clockwise: true)
@@ -127,7 +163,6 @@ private enum OutwardFramePaths {
 
     static func quadrantPath() -> Path {
         var p = Path()
-        // Detached upper-right cantilevered quadrant: x 18.5..26, y 6..13.5
         p.move(to: CGPoint(x: 18.5, y: 6))
         p.addLine(to: CGPoint(x: 21.5, y: 6))
         p.addArc(center: CGPoint(x: 21.5, y: 10.5), radius: 4.5, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
@@ -141,82 +176,132 @@ private enum OutwardFramePaths {
     }
 }
 
-/// Reusable semantic status pill with icon + label (color-independent accessibility).
-struct StatusPill: View {
-    let label: String
-    let icon: String
-    let tint: Color
-
-    @Environment(\.colorSchemeContrast) private var contrast
+/// Restrained Linear/Things-style status indicator: crisp 6.5pt dot + quiet label.
+struct StatusDotLabel: View {
+    let status: String
+    var showLabel: Bool = true
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .semibold))
-            Text(label)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+        HStack(spacing: 6) {
+            Circle()
+                .fill(OutBuildTheme.statusColor(status))
+                .frame(width: 6.5, height: 6.5)
+            if showLabel {
+                Text(formattedLabel)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
         }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(tint.opacity(contrast == .increased ? 0.22 : 0.13), in: Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(tint.opacity(contrast == .increased ? 0.65 : 0.28), lineWidth: 1)
-        )
     }
 
-    static func forStatus(_ status: String) -> StatusPill {
-        switch status.uppercased() {
-        case "ACTIVE", "VERIFIED", "COMPLETED", "APPROVED", "ACCEPTED", "LOCAL":
-            return StatusPill(label: status, icon: "checkmark.circle.fill", tint: OutBuildTheme.verified)
-        case "IN_PROGRESS", "RUNNING", "CLAIMED", "DELIVERED":
-            return StatusPill(label: status, icon: "bolt.circle.fill", tint: OutBuildTheme.signal)
-        case "PENDING", "REVIEW", "OFFERED", "OPEN", "AWAITING":
-            return StatusPill(label: status, icon: "clock.fill", tint: OutBuildTheme.caution)
-        case "BLOCKED", "REJECTED", "CANCELLED", "REVOKED", "SUSPENDED", "OFFLINE":
-            return StatusPill(label: status, icon: "exclamationmark.triangle.fill", tint: OutBuildTheme.halted)
-        default:
-            return StatusPill(label: status, icon: "circle.fill", tint: .secondary)
-        }
+    private var formattedLabel: String {
+        status.replacingOccurrences(of: "_", with: " ").capitalized
     }
 }
 
-/// Monospace identifier/hash row with one-click copy action.
-struct MonospaceCopyRow: View {
-    let title: String
-    let value: String
-    let onCopy: (String, String) -> Void
+/// Crisp monospace chip for declared lease resource paths, tags, or key fingerprints.
+struct ScopeChip: View {
+    let text: String
+    var icon: String? = nil
+    var tint: Color = .secondary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
+        HStack(spacing: 4) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(tint)
+            }
+            Text(text)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(.primary.opacity(0.86))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+        )
+    }
+}
+
+/// Clean key-value metadata row with optional 1-click copy.
+struct MetadataFieldRow: View {
+    let label: String
+    let value: String
+    var monospaced: Bool = false
+    var onCopy: ((String, String) -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label)
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                Text(value)
-                    .font(.system(.caption, design: .monospaced))
-                    .monospacedDigit()
-                    .textSelection(.enabled)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: 110, alignment: .leading)
+
+            Text(value)
+                .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 12.5))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onCopy {
                 Button {
-                    onCopy(value, title)
+                    onCopy(value, label)
                 } label: {
                     Image(systemName: "doc.on.doc")
-                        .font(.caption)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
-                .help("Copy \(title)")
-                .accessibilityLabel("Copy \(title)")
+                .buttonStyle(.plain)
+                .help("Copy \(label)")
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(OutBuildTheme.base, in: RoundedRectangle(cornerRadius: OutBuildTheme.instrumentRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: OutBuildTheme.instrumentRadius, style: .continuous)
-                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
-            )
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// Horizontal wrapping chip flow for declared resource scopes and tags.
+struct ChipFlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x + size.width > maxWidth && x > 0 {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: min(maxWidth, x), height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x + size.width > bounds.maxX && x > bounds.minX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
         }
     }
 }

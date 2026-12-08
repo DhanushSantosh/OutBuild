@@ -36,4 +36,35 @@ final class ClientTransportTests: XCTestCase {
             XCTAssertEqual(error.localizedDescription, "Could not verify")
         }
     }
+
+    @MainActor
+    func testTerminalCommandUsesAbsoluteCLIAndPreservesArguments() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OutBuild Review's " + UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let executable = directory.appendingPathComponent("outbuild")
+        try "#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$@\"\n".write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        let profile = LocalProfile(name: "fixture:reviewer", actor: "reviewer", project_root: directory.path)
+        let reason = "It's ready $test"
+        let command = ManagedProcessController.shellCommandString(
+            project: directory, profile: profile, command: ["approval", "grant", "--reason", reason],
+            executable: executable
+        )
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-fc", command]
+        process.environment = ["PATH": "/usr/bin:/bin"]
+        let stdout = Pipe()
+        process.standardOutput = stdout
+        try process.run()
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+
+        XCTAssertEqual(process.terminationStatus, 0)
+        XCTAssertEqual(String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), [
+            directory.path, "--project", directory.path, "--profile", profile.name, "approval", "grant", "--reason", reason
+        ])
+    }
 }

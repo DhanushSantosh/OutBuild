@@ -188,11 +188,7 @@ final class ManagedProcessController: ObservableObject {
     /// Launches an interactive CLI session or local elevated signer cleanly in Terminal.app
     /// using the exact installed CLI, project path, and selected profile.
     static func openInTerminal(project: URL, profile: LocalProfile?, command: [String]) {
-        let cliPath = OutBuildClient.installedCLI.path
-        var argv = [cliPath, "--project", project.path]
-        if let profile { argv += ["--profile", profile.name] }
-        argv += command
-        let shellLine = "cd \(shellQuote(project.path)) && " + argv.map(shellQuote).joined(separator: " ")
+        let shellLine = shellCommandString(project: project, profile: profile, command: command)
 
         let script = """
         tell application "Terminal"
@@ -206,11 +202,16 @@ final class ManagedProcessController: ObservableObject {
         try? proc.run()
     }
 
-    static func shellCommandString(project: URL, profile: LocalProfile?, command: [String]) -> String {
-        var argv = ["ob", "--project", project.path]
+    static func shellCommandString(
+        project: URL,
+        profile: LocalProfile?,
+        command: [String],
+        executable: URL = OutBuildClient.installedCLI
+    ) -> String {
+        var argv = [executable.path, "--project", project.path]
         if let profile { argv += ["--profile", profile.name] }
         argv += command
-        return argv.map(shellQuote).joined(separator: " ")
+        return "cd \(shellQuote(project.path)) && " + argv.map(shellQuote).joined(separator: " ")
     }
 
     private static func shellQuote(_ value: String) -> String {

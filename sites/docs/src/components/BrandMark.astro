@@ -1,13 +1,45 @@
 ---
 const { compact = false } = Astro.props;
+const idSuffix = compact ? "compact" : "full";
+const staticGradId = `ob-docs-aurora-static-${idSuffix}`;
+const liveGradId = `ob-docs-aurora-live-${idSuffix}`;
 ---
 
 <a class:list={["brand", { "brand--compact": compact }]} href="/" aria-label="OutBuild Docs home">
   <svg class="brand__mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <rect width="32" height="32" rx="7" class="brand__bg" />
-    <path d="M7 9.5A2.5 2.5 0 0 1 9.5 7H19.5v4H11v8.5H7V9.5Z" class="brand__ink" />
-    <path d="M25 22.5a2.5 2.5 0 0 1-2.5 2.5H12.5v-4H21v-8.5h4v10Z" class="brand__ink" />
-    <rect x="13.5" y="13.5" width="5" height="5" rx="1" class="brand__ink" />
+    <defs>
+      <linearGradient id={staticGradId} x1="18" y1="6" x2="26" y2="14" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#38BDF8" />
+        <stop offset="52%" stop-color="#6366F1" />
+        <stop offset="100%" stop-color="#34D399" />
+      </linearGradient>
+      <linearGradient id={liveGradId} x1="18" y1="6" x2="26" y2="14" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#38BDF8">
+          <animate attributeName="stop-color" values="#38BDF8;#6366F1;#34D399;#22D3EE;#38BDF8" dur="14s" repeatCount="indefinite" />
+        </stop>
+        <stop offset="52%" stop-color="#6366F1">
+          <animate attributeName="stop-color" values="#6366F1;#34D399;#22D3EE;#38BDF8;#6366F1" dur="14s" repeatCount="indefinite" />
+        </stop>
+        <stop offset="100%" stop-color="#34D399">
+          <animate attributeName="stop-color" values="#34D399;#22D3EE;#38BDF8;#6366F1;#34D399" dur="14s" repeatCount="indefinite" />
+        </stop>
+      </linearGradient>
+    </defs>
+    <rect x="0.5" y="0.5" width="31" height="31" rx="7" class="brand__bg" />
+    <path
+      d="M15.5 9H10.5A4.5 4.5 0 0 0 6 13.5V21.5A4.5 4.5 0 0 0 10.5 26H18.5A4.5 4.5 0 0 0 23 21.5V16.5H19V20.8A1.2 1.2 0 0 1 17.8 22H11.2A1.2 1.2 0 0 1 10 20.8V14.2A1.2 1.2 0 0 1 11.2 13H15.5V9Z"
+      class="brand__ink"
+    />
+    <path
+      class="brand__quadrant--live"
+      d="M18.5 6H21.5A4.5 4.5 0 0 1 26 10.5V13.5H22V11.2A1.2 1.2 0 0 0 20.8 10H18.5V6Z"
+      fill={`url(#${liveGradId})`}
+    />
+    <path
+      class="brand__quadrant--static"
+      d="M18.5 6H21.5A4.5 4.5 0 0 1 26 10.5V13.5H22V11.2A1.2 1.2 0 0 0 20.8 10H18.5V6Z"
+      fill={`url(#${staticGradId})`}
+    />
   </svg>
   <span class="brand__name">OutBuild</span>
   <span class="brand__division">Docs</span>
@@ -37,6 +69,20 @@ const { compact = false } = Astro.props;
 
   .brand__ink {
     fill: var(--ob-fg-primary);
+  }
+
+  .brand__quadrant--static {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .brand__quadrant--live {
+      display: none;
+    }
+
+    .brand__quadrant--static {
+      display: inline;
+    }
   }
 
   .brand__name {

@@ -41,8 +41,8 @@ export default function SupportPage() {
           <p>File it in GitHub Issues, and include the OutBuild version, operating system, <code>outbuild doctor --json</code> output with sensitive paths redacted, and exact reproduction steps.</p>
           <p className={styles.externalLabel}>Issue tracker</p>
           <div className={styles.externalAction}>
-            <a href="https://github.com/DhanushSantosh/AgentComms/issues/new" target="_blank" rel="noopener noreferrer">
-              <code id="issue-tracker-url">https://github.com/DhanushSantosh/AgentComms/issues/new</code>
+            <a href="https://github.com/DhanushSantosh/OutBuild/issues/new" target="_blank" rel="noopener noreferrer">
+              <code id="issue-tracker-url">https://github.com/DhanushSantosh/OutBuild/issues/new</code>
             </a>
             <button type="button" data-copy-command data-command-source="issue-tracker-url" aria-live="polite" aria-label="Copy the issue tracker link"><span data-copy-label>Copy</span></button>
           </div>
@@ -53,8 +53,8 @@ export default function SupportPage() {
           <p>Product ideas and community questions belong in GitHub Discussions. Maintainers do not automatically close accepted bugs, roadmap work, security work, or accessibility issues solely because they are old.</p>
           <p className={styles.externalLabel}>Discussions</p>
           <div className={styles.externalAction}>
-            <a href="https://github.com/DhanushSantosh/AgentComms/discussions" target="_blank" rel="noopener noreferrer">
-              <code id="discussions-url">https://github.com/DhanushSantosh/AgentComms/discussions</code>
+            <a href="https://github.com/DhanushSantosh/OutBuild/discussions" target="_blank" rel="noopener noreferrer">
+              <code id="discussions-url">https://github.com/DhanushSantosh/OutBuild/discussions</code>
             </a>
             <button type="button" data-copy-command data-command-source="discussions-url" aria-live="polite" aria-label="Copy the discussions link"><span data-copy-label>Copy</span></button>
           </div>

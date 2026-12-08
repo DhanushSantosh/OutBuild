@@ -6,11 +6,13 @@ import { Resvg } from "@resvg/resvg-js";
 const ogFontsDir = resolve(process.cwd(), "og-fonts");
 
 const canvas = "#09090B";
-const surface = "#111114";
-const border = "#27272A";
+const surface = "#131317";
+const border = "rgba(255, 255, 255, 0.12)";
 const primary = "#F4F4F5";
 const secondary = "#A1A1AA";
-const muted = "#71717A";
+const muted = "#7E7E87";
+const signal = "#38BDF8";
+const auroraBar = "linear-gradient(90deg, #38BDF8 0%, #6366F1 52%, #34D399 100%)";
 
 const docsHost = new URL(process.env.DOCS_SITE_URL ?? "https://docs.outbuild.dev").host;
 
@@ -43,9 +45,24 @@ export async function renderOgImage(title: string, kicker: string): Promise<Buff
           justifyContent: "space-between",
           background: canvas,
           padding: "64px 76px",
-          fontFamily: "Manrope"
+          fontFamily: "Manrope",
+          position: "relative"
         },
         children: [
+          {
+            type: "div",
+            props: {
+              style: {
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: "4px",
+                background: auroraBar,
+                display: "flex"
+              }
+            }
+          },
           {
             type: "div",
             props: {
@@ -64,10 +81,44 @@ export async function renderOgImage(title: string, kicker: string): Promise<Buff
                           viewBox: "0 0 32 32",
                           fill: "none",
                           children: [
-                            { type: "rect", props: { width: "32", height: "32", rx: "7", fill: surface, stroke: border, strokeWidth: "1" } },
-                            { type: "path", props: { d: "M7 9.5A2.5 2.5 0 0 1 9.5 7H19.5v4H11v8.5H7V9.5Z", fill: primary } },
-                            { type: "path", props: { d: "M25 22.5a2.5 2.5 0 0 1-2.5 2.5H12.5v-4H21v-8.5h4v10Z", fill: primary } },
-                            { type: "rect", props: { x: "13.5", y: "13.5", width: "5", height: "5", rx: "1", fill: primary } }
+                            {
+                              type: "defs",
+                              props: {
+                                children: [
+                                  {
+                                    type: "linearGradient",
+                                    props: {
+                                      id: "ob-docs-og-aurora",
+                                      x1: "18",
+                                      y1: "6",
+                                      x2: "26",
+                                      y2: "14",
+                                      gradientUnits: "userSpaceOnUse",
+                                      children: [
+                                        { type: "stop", props: { offset: "0%", stopColor: "#38BDF8" } },
+                                        { type: "stop", props: { offset: "52%", stopColor: "#6366F1" } },
+                                        { type: "stop", props: { offset: "100%", stopColor: "#34D399" } }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            { type: "rect", props: { x: "0.5", y: "0.5", width: "31", height: "31", rx: "7", fill: surface, stroke: border, strokeWidth: "1" } },
+                            {
+                              type: "path",
+                              props: {
+                                d: "M15.5 9H10.5A4.5 4.5 0 0 0 6 13.5V21.5A4.5 4.5 0 0 0 10.5 26H18.5A4.5 4.5 0 0 0 23 21.5V16.5H19V20.8A1.2 1.2 0 0 1 17.8 22H11.2A1.2 1.2 0 0 1 10 20.8V14.2A1.2 1.2 0 0 1 11.2 13H15.5V9Z",
+                                fill: primary
+                              }
+                            },
+                            {
+                              type: "path",
+                              props: {
+                                d: "M18.5 6H21.5A4.5 4.5 0 0 1 26 10.5V13.5H22V11.2A1.2 1.2 0 0 0 20.8 10H18.5V6Z",
+                                fill: "url(#ob-docs-og-aurora)"
+                              }
+                            }
                           ]
                         }
                       },
@@ -97,7 +148,7 @@ export async function renderOgImage(title: string, kicker: string): Promise<Buff
                   type: "span",
                   props: {
                     style: {
-                      color: secondary,
+                      color: signal,
                       fontSize: "20px",
                       fontWeight: 700,
                       letterSpacing: "0.08em",

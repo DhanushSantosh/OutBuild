@@ -1,7 +1,7 @@
 {
   "name": "OutBuild",
   "short_name": "OutBuild",
-  "description": "Better software. Built together. The open-source, local-first agentic engineering workspace for humans and concurrent coding agents.",
+  "description": "Better software. Built together. The open-source, local-first agentic engineering workspace for you and your concurrent coding agents.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

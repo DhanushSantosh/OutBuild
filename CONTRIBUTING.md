@@ -29,7 +29,7 @@ Source builds are for trying what's on `dev` before it's released, or for runnin
 Build the current development branch:
 
 ```sh
-git clone https://github.com/DhanushSantosh/AgentComms.git OutBuild
+git clone https://github.com/DhanushSantosh/OutBuild.git OutBuild
 cd OutBuild
 git switch dev
 version="$(git describe --tags --abbrev=0 | sed 's/^v//')-dev"

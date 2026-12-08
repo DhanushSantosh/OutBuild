@@ -28,24 +28,29 @@
  */
 :root {
   color-scheme: light;
-  --ob-bg-canvas: #ffffff;
-  --ob-bg-subtle: #fafafa;
-  --ob-bg-surface: #f4f4f5;
-  --ob-bg-elevated: #ececef;
-  --ob-bg-well: #09090b;
+  --ob-bg-canvas: #f6f5f0;
+  --ob-bg-subtle: #efece4;
+  --ob-bg-surface: #faf9f5;
+  --ob-bg-elevated: #ffffff;
+  --ob-bg-well: #0e1014;
 
-  --ob-fg-primary: #09090b;
-  --ob-fg-secondary: #52525b;
-  --ob-fg-muted: #686873;
-  --ob-fg-inverse: #fafafa;
+  --ob-fg-primary: #1a1916;
+  --ob-fg-secondary: #5c5952;
+  --ob-fg-muted: #6c6960;
+  --ob-fg-inverse: #f6f5f0;
 
-  --ob-border-hairline: rgba(9, 9, 11, 0.08);
-  --ob-border-default: rgba(9, 9, 11, 0.13);
-  --ob-border-strong: rgba(9, 9, 11, 0.24);
+  --ob-border-hairline: rgba(26, 25, 22, 0.11);
+  --ob-border-default: rgba(26, 25, 22, 0.17);
+  --ob-border-strong: rgba(26, 25, 22, 0.3);
 
-  --ob-action-bg: #09090b;
-  --ob-action-fg: #fafafa;
-  --ob-action-hover: #27272a;
+  --ob-ember: #0284c7;
+  --ob-aurora-cyan: #0284c7;
+  --ob-aurora-indigo: #4f46e5;
+  --ob-aurora-emerald: #059669;
+  --ob-aurora-gradient: linear-gradient(135deg, #0284c7 0%, #4f46e5 52%, #059669 100%);
+  --ob-action-bg: #1a1916;
+  --ob-action-fg: #f6f5f0;
+  --ob-action-hover: #2e2c27;
 
   --ob-active: #047857;
   --ob-active-soft: rgba(4, 120, 87, 0.09);
@@ -111,19 +116,24 @@
   color-scheme: dark;
   --ob-bg-canvas: #09090b;
   --ob-bg-subtle: #0d0d10;
-  --ob-bg-surface: #111114;
-  --ob-bg-elevated: #17171b;
+  --ob-bg-surface: #131317;
+  --ob-bg-elevated: #1a1a20;
   --ob-bg-well: #060608;
 
   --ob-fg-primary: #f4f4f5;
   --ob-fg-secondary: #a1a1aa;
-  --ob-fg-muted: #8a8a94;
+  --ob-fg-muted: #82828b;
   --ob-fg-inverse: #09090b;
 
-  --ob-border-hairline: rgba(255, 255, 255, 0.07);
-  --ob-border-default: rgba(255, 255, 255, 0.11);
-  --ob-border-strong: rgba(255, 255, 255, 0.19);
+  --ob-border-hairline: rgba(255, 255, 255, 0.08);
+  --ob-border-default: rgba(255, 255, 255, 0.13);
+  --ob-border-strong: rgba(255, 255, 255, 0.24);
 
+  --ob-ember: #38bdf8;
+  --ob-aurora-cyan: #38bdf8;
+  --ob-aurora-indigo: #6366f1;
+  --ob-aurora-emerald: #34d399;
+  --ob-aurora-gradient: linear-gradient(135deg, #38bdf8 0%, #6366f1 52%, #34d399 100%);
   --ob-action-bg: #f4f4f5;
   --ob-action-fg: #09090b;
   --ob-action-hover: #ffffff;

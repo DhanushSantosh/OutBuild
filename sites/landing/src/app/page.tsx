@@ -1,20 +1,12 @@
 import { ArrowUpRight, Copy } from "lucide-react";
-import { ProductSections } from "@/components/ProductSections";
+import { NarrativeChapters } from "@/components/NarrativeChapters";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { WorkspaceShowcase } from "@/components/WorkspaceShowcase";
+import { SpatialFieldCanvas } from "@/components/SpatialFieldCanvas";
+import { WorkspaceBlueprint } from "@/components/WorkspaceBlueprint";
 import { getDownloadData } from "@/lib/downloads";
 import { documentationPage, site } from "@/lib/site";
 import { softwareApplicationJsonLd } from "@/lib/structuredData";
-
-const ecosystem = [
-  "Claude Code",
-  "Codex",
-  "OpenCode",
-  "Custom Agents",
-  "MCP",
-  "macOS · Linux · Windows"
-] as const;
 
 export default async function HomePage() {
   const { installerMethods, downloadRelease } = await getDownloadData();
@@ -29,69 +21,97 @@ export default async function HomePage() {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <SiteHeader documentationUrl={site.documentationUrl} />
 
-      <main id="main-content" tabIndex={-1}>
-        <section className="hero" id="top" data-reveal="hero">
+      <main id="main-content" tabIndex={-1} className="site-main">
+        {/* HERO — Sculptural 3D Spatial Field + Brutal Editorial Restraint */}
+        <section className="hero-stage" id="top">
+          <SpatialFieldCanvas />
+
           <div className="hero-inner">
-            <div className="hero-copy hero-copy--centered">
-              <h1>Better software.<br />Built together.</h1>
-              <p className="hero-summary">
-                The shared workspace for your coding agents. Run Claude Code, Codex, OpenCode, and custom agents on the same codebase — without them overwriting each other&rsquo;s work.
+            <div className="hero-editorial">
+              <h1>
+                Better software.
+                <br />
+                Built together.
+              </h1>
+              <p className="hero-statement">
+                The shared engineering workspace for you and your coding agents —
+                coordinating work, governing decisions, and keeping a verifiable record of every change.
               </p>
 
-              <div className="hero-bar hero-bar--centered">
-                <div className="hero-actions">
-                  <a className="action action--primary" href="/download">
-                    Install OutBuild
-                  </a>
-                  <a className="action action--secondary" href={documentationPage("/start/quickstart/")}>
-                    Quickstart <ArrowUpRight size={15} aria-hidden="true" />
-                  </a>
-                </div>
-
-                {unixInstall && (
-                  <div className="install-pill" aria-label="Quick install command">
-                    <span className="install-pill__prompt" aria-hidden="true">$</span>
-                    <code id="hero-install-command">{unixInstall.command}</code>
-                    <button
-                      type="button"
-                      data-copy-command
-                      data-command-source="hero-install-command"
-                      aria-live="polite"
-                      aria-label={`Copy ${downloadRelease.tag} install command`}
-                    >
-                      <Copy size={13} aria-hidden="true" />
-                      <span data-copy-label>Copy</span>
-                    </button>
-                  </div>
-                )}
+              <div className="hero-actions">
+                <a className="btn-hero btn-hero--primary" href="/download">
+                  Install OutBuild
+                </a>
+                <a className="btn-hero btn-hero--link" href={documentationPage("/start/quickstart/")}>
+                  Read the manual <ArrowUpRight size={15} aria-hidden="true" />
+                </a>
               </div>
-            </div>
-
-            <div className="studio-stage studio-stage--hero">
-              <WorkspaceShowcase />
             </div>
           </div>
 
-          <div className="ecosystem-bar" aria-label="Works with your tools">
-            <span className="ecosystem-bar__label">Works with the agents you already use</span>
-            <ul>
-              {ecosystem.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
+          {/* Flush Architectural Specification Strip — zero floating pill soup */}
+          <div className="hero-spec-bar">
+            <div className="hero-spec-bar__inner">
+              <span>Claude Code · Codex · OpenCode · Custom Providers</span>
+              <span>Personal SQLite &amp; Team PostgreSQL</span>
+              <span>Apache-2.0 · Local-first · {downloadRelease.tag}</span>
+            </div>
           </div>
         </section>
 
-        <ProductSections />
+        {/* CHAPTER 1 — THE UNIFIED WORKSPACE (OUTBUILD DESKTOP APP BLUEPRINT) */}
+        <section className="section-band" id="workspace" data-product-section>
+          <div className="section-inner">
+            <div className="section-head-narrow">
+              <p className="section-index">Workspace</p>
+              <h2>One shared control surface for every agent on the repo.</h2>
+              <p className="section-prose">
+                Your coding agents keep doing the coding. OutBuild brings Command, Work, Relay, and Project context into one unified Machined Graphite workspace across CLI, TUI, and the upcoming desktop app.
+              </p>
+            </div>
 
-        <section className="closing" aria-labelledby="closing-heading" data-reveal="closing">
-          <div className="closing__inner">
-            <h2 id="closing-heading">Give your agents a real workspace.</h2>
-            <p>Open-source under Apache-2.0. Free forever. Zero telemetry. Installs in ten seconds.</p>
-            <div className="closing__actions">
-              <a className="action action--primary" href="/download">Install OutBuild</a>
-              <a className="action action--secondary" href={documentationPage("/start/quickstart/")}>
-                Read the quickstart <ArrowUpRight size={15} aria-hidden="true" />
+            <WorkspaceBlueprint />
+          </div>
+        </section>
+
+        {/* CHAPTERS 2, 3 & 4 — GOVERNANCE, VERIFIABLE HISTORY, LOCAL TO TEAM */}
+        <NarrativeChapters />
+
+        {/* CALM CLOSING BAND */}
+        <section className="closing-band" aria-labelledby="closing-heading">
+          <div className="section-inner closing-grid">
+            <div>
+              <p className="section-index">Get started</p>
+              <h2 id="closing-heading">Start locally. Build together.</h2>
+              <p className="section-prose">
+                Single binary, zero telemetry, Apache-2.0. Runs on macOS, Linux, and Windows.
+              </p>
+            </div>
+
+            <div className="closing-actions">
+              <a className="btn-hero btn-hero--primary" href="/download">
+                Install OutBuild
+              </a>
+              {unixInstall && (
+                <>
+                  <code id="closing-install-command" className="sr-only">
+                    {unixInstall.command}
+                  </code>
+                  <button
+                    type="button"
+                    className="btn-hero btn-hero--outline"
+                    data-copy-command
+                    data-command-source="closing-install-command"
+                    aria-live="polite"
+                    aria-label={`Copy installer for ${downloadRelease.tag}`}
+                  >
+                    <Copy size={14} aria-hidden="true" />
+                    <span data-copy-label>Copy installer</span>
+                  </button>
+                </>
+              )}
+              <a className="text-link" href={documentationPage("/start/quickstart/")}>
+                Quickstart <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             </div>
           </div>

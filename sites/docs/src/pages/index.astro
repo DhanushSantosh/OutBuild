@@ -16,7 +16,7 @@ const releaseTag = `v${import.meta.env.PUBLIC_PRODUCT_VERSION}`;
           <div class="hero__copy">
             <p class="eyebrow">OutBuild Documentation</p>
             <h1 data-pagefind-meta="title">Know who owns the work. Prove what happened next.</h1>
-            <p class="hero__lede">Install OutBuild, run a governed local or team workspace, connect coding agents over CLI or MCP, and verify the signed record behind every lease, open ACTION, and human approval.</p>
+            <p class="hero__lede">Install OutBuild, run a governed local or team workspace, connect coding agents over CLI or MCP, and verify the signed record behind every lease, open ACTION, and your approval.</p>
             <div class="hero__actions">
               <a class="primary-action" href="/start/quickstart/">Start a local project <span aria-hidden="true">→</span></a>
               <button class="secondary-action" type="button" data-search-trigger>Search the manual <kbd>⌘K</kbd></button>
@@ -33,7 +33,7 @@ const releaseTag = `v${import.meta.env.PUBLIC_PRODUCT_VERSION}`;
         </div>
         <div class="path-list">
           <a href="/start/quickstart/">
-            <span class="path-list__role">Human operator</span>
+            <span class="path-list__role">For you</span>
             <strong>Control a project</strong>
             <p>Install locally, open the TUI, manage agents, and govern work without running a server.</p>
             <span class="path-list__arrow" aria-hidden="true">↗</span>
@@ -58,8 +58,8 @@ const releaseTag = `v${import.meta.env.PUBLIC_PRODUCT_VERSION}`;
             id="home-install"
             label="Installation platform"
             tabs={[
-              { label: "Linux / macOS", language: "shell", code: `curl -fsSL https://raw.githubusercontent.com/DhanushSantosh/AgentComms/main/install.sh | OUTBUILD_VERSION=${releaseTag} sh\noutbuild init\noutbuild tui` },
-              { label: "Windows", language: "PowerShell", code: `Invoke-WebRequest https://raw.githubusercontent.com/DhanushSantosh/AgentComms/main/install.ps1 -OutFile install.ps1\n.\\install.ps1 -Version ${releaseTag}\noutbuild init\noutbuild tui` }
+              { label: "Linux / macOS", language: "shell", code: `curl -fsSL https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.sh | OUTBUILD_VERSION=${releaseTag} sh\noutbuild init\noutbuild tui` },
+              { label: "Windows", language: "PowerShell", code: `Invoke-WebRequest https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.ps1 -OutFile install.ps1\n.\\install.ps1 -Version ${releaseTag}\noutbuild init\noutbuild tui` }
             ]}
           />
           <a href="/start/install/">Read installation and verification details →</a>

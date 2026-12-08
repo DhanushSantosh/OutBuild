@@ -24,7 +24,7 @@ const organizationJsonLd = {
   name: "OutBuild",
   url: Astro.site?.toString(),
   logo: new URL("/icon-512.png", Astro.site).toString(),
-  sameAs: ["https://github.com/DhanushSantosh/AgentComms"]
+  sameAs: ["https://github.com/DhanushSantosh/OutBuild"]
 };
 ---
 
@@ -34,7 +34,8 @@ const organizationJsonLd = {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#09090B" />
+    <meta name="theme-color" content="#F6F5F0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href={canonical} />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

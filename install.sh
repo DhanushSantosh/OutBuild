@@ -2,7 +2,7 @@
 set -eu
 VERSION="${OUTBUILD_VERSION:-}"
 INSTALL_DIR="${OUTBUILD_INSTALL_DIR:-$HOME/.local/bin}"
-REPO="DhanushSantosh/AgentComms"
+REPO="DhanushSantosh/OutBuild"
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$' || { echo "OUTBUILD_VERSION must name an exact release (for example v0.6.0)" >&2; exit 1; }

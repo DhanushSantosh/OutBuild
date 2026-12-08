@@ -24,7 +24,7 @@ the release signature. See [Verify a release](/security/releases/).
 ## Linux and macOS
 
 ```sh
-curl -fsSL "https://raw.githubusercontent.com/DhanushSantosh/AgentComms/main/install.sh" | OUTBUILD_VERSION={{LATEST_TAG}} sh
+curl -fsSL "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.sh" | OUTBUILD_VERSION={{LATEST_TAG}} sh
 ```
 
 The default destination is `~/.local/bin/outbuild`. On macOS, the default install adds `~/.local/bin` to interactive zsh's PATH when needed. Open a new Terminal window. For another shell or a custom directory, add the install directory to that shell's PATH.
@@ -32,7 +32,7 @@ The default destination is `~/.local/bin/outbuild`. On macOS, the default instal
 ## Windows PowerShell
 
 ```powershell
-Invoke-WebRequest "https://raw.githubusercontent.com/DhanushSantosh/AgentComms/main/install.ps1" -OutFile install.ps1
+Invoke-WebRequest "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.ps1" -OutFile install.ps1
 .\install.ps1 -Version {{LATEST_TAG}}
 ```
 
@@ -47,7 +47,7 @@ outbuild version
 ob version
 ```
 
-The current release installer also places `ob`, a shorter synonym for `outbuild` (`ob version` and `ob tui` work identically). The commands in these docs use the full name for clarity. If you manually replace a Windows dev binary instead of running the installer, keep `ob.cmd` beside `outbuild.exe` or recreate it as described in [Build from source](https://github.com/DhanushSantosh/AgentComms/blob/dev/CONTRIBUTING.md#build-from-source).
+The current release installer also places `ob`, a shorter synonym for `outbuild` (`ob version` and `ob tui` work identically). The commands in these docs use the full name for clarity. If you manually replace a Windows dev binary instead of running the installer, keep `ob.cmd` beside `outbuild.exe` or recreate it as described in [Build from source](https://github.com/DhanushSantosh/OutBuild/blob/dev/CONTRIBUTING.md#build-from-source).
 
 Installation preserves the previous binary as `outbuild.previous` or `outbuild.exe.previous`. Release assets are checked against SHA-256 and a Sigstore bundle before replacement. Running the installer again upgrades in place; once installed, running `outbuild update` is the faster way to pick up a new release than re-running the installer -- it checks first and prompts before installing, or pass `--yes` to skip the prompt.
 
@@ -57,7 +57,7 @@ For a project already initialized with OutBuild, use `outbuild project upgrade p
 
 ## Installing a different release
 
-Standalone installers deliberately do not resolve mutable `stable` or `preview` channels — the commands above always target one exact, protected tag. To install another OutBuild release, pick its tag from the [release page](https://github.com/DhanushSantosh/AgentComms/releases) and substitute it for `{{LATEST_TAG}}` in either command above.
+Standalone installers deliberately do not resolve mutable `stable` or `preview` channels — the commands above always target one exact, protected tag. To install another OutBuild release, pick its tag from the [release page](https://github.com/DhanushSantosh/OutBuild/releases) and substitute it for `{{LATEST_TAG}}` in either command above.
 
 ## Build from source
 
@@ -69,4 +69,4 @@ go build -ldflags "-X github.com/DhanushSantosh/OutBuild/internal/app.Version=$v
 ./bin/outbuild version
 ```
 
-`./bin/outbuild` comes from your current checkout. For a signed build, use the release installer above. For Windows PowerShell build commands and the optional `ob.cmd` shim, see [CONTRIBUTING.md](https://github.com/DhanushSantosh/AgentComms/blob/dev/CONTRIBUTING.md#build-from-source).
+`./bin/outbuild` comes from your current checkout. For a signed build, use the release installer above. For Windows PowerShell build commands and the optional `ob.cmd` shim, see [CONTRIBUTING.md](https://github.com/DhanushSantosh/OutBuild/blob/dev/CONTRIBUTING.md#build-from-source).

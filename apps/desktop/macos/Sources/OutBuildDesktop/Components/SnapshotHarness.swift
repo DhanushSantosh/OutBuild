@@ -28,17 +28,18 @@ enum OutBuildSnapshotHarness {
         window.setContentSize(NSSize(width: 1280, height: 800))
         window.displayIfNeeded()
 
-        let captures: [(String, WorkspaceSection, Bool, Bool)] = [
-            ("01-inbox", .inbox, false, false),
-            ("02-work", .work, false, false),
-            ("03-work-inspector", .work, true, false),
-            ("04-invocations", .invocations, false, false),
-            ("05-documents", .documents, false, false),
-            ("06-activity", .activity, true, false),
-            ("07-agents", .agents, false, false),
-            ("08-approvals", .approvals, false, false),
-            ("09-project", .project, false, false),
-            ("10-command-palette", .work, false, true)
+        let captures: [(String, Bool, WorkspaceSection, Bool, Bool)] = [
+            ("00-projects-hub", true, .inbox, false, false),
+            ("01-inbox", false, .inbox, false, false),
+            ("02-work", false, .work, false, false),
+            ("03-work-inspector", false, .work, true, false),
+            ("04-invocations", false, .invocations, false, false),
+            ("05-documents", false, .documents, false, false),
+            ("06-activity", false, .activity, true, false),
+            ("07-agents", false, .agents, false, false),
+            ("08-approvals", false, .approvals, false, false),
+            ("09-project", false, .project, false, false),
+            ("10-command-palette", false, .work, false, true)
         ]
 
         let appearances: [(String, NSAppearance.Name)] = [
@@ -51,7 +52,8 @@ enum OutBuildSnapshotHarness {
             NSApp.appearance = appearance
             window.appearance = appearance
             try? await Task.sleep(for: .milliseconds(350))
-            for (slug, sec, inspector, palette) in captures {
+            for (slug, showHub, sec, inspector, palette) in captures {
+                workspace.showProjectsHub = showHub
                 workspace.section = sec
                 workspace.showInspector = inspector
                 workspace.showCommandPalette = palette

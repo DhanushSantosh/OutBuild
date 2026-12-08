@@ -118,6 +118,9 @@ final class Workspace: ObservableObject {
     @Published private(set) var lastRefreshedAt: Date?
     @Published private(set) var lastReceipt: Receipt?
     @Published private(set) var recentProjects: [URL] = []
+    @Published private(set) var knownProjects: [DiscoveredProject] = []
+    @Published private(set) var projectProbes: [String: ProjectSummaryProbe] = [:]
+    @Published private(set) var loadingProjects = false
 
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false
@@ -126,6 +129,7 @@ final class Workspace: ObservableObject {
     let processController = ManagedProcessController()
 
     // Navigation, Selection, Sheets & Inspector
+    @Published var showProjectsHub = false
     @Published var section: WorkspaceSection = .inbox
     @Published var searchQuery = ""
     @Published var showInspector = false
@@ -364,6 +368,26 @@ final class Workspace: ObservableObject {
     var commandPaletteItems: [CommandPaletteItem] {
         var items: [CommandPaletteItem] = []
 
+        // Global Projects
+        let availableCount = knownProjects.filter(\.existsOnDisk).count
+        let missingCount = knownProjects.count - availableCount
+        let projectsSummary = missingCount > 0
+            ? "\(availableCount) available · \(missingCount) missing"
+            : "\(availableCount) \(availableCount == 1 ? "project" : "projects") on this Mac"
+        items.append(CommandPaletteItem(id: "proj:hub", category: "Projects", title: "All OutBuild Projects", subtitle: projectsSummary, icon: "square.grid.2x2", shortcut: "⌘0", destination: .showProjectsHub))
+        for item in knownProjects where item.existsOnDisk {
+            let isCurrent = item.id == project?.path
+            items.append(CommandPaletteItem(
+                id: "proj:\(item.id)",
+                category: "Projects",
+                title: isCurrent ? "\(item.name) (Current)" : "Switch to \(item.name)",
+                subtitle: item.compactPath,
+                icon: isCurrent ? "checkmark.circle" : "folder",
+                shortcut: nil,
+                destination: .switchProject(item.url)
+            ))
+        }
+
         // Create & Operations
         if project != nil {
             items.append(CommandPaletteItem(id: "act:compose", category: "Create", title: "Compose Message", subtitle: "Post FYI, ACTION, CONTRACT, BLOCKER, or DECISION", icon: "square.and.pencil", shortcut: "⌘N", destination: .composeMessage))
@@ -446,6 +470,7 @@ final class Workspace: ObservableObject {
     func open(_ selection: URL) async {
         guard !busy else { return }
         stopStreams()
+        showProjectsHub = false
         let standardized = selection.standardizedFileURL.resolvingSymlinksInPath()
         resetProjectState(for: standardized)
         recordRecentProject(standardized)
@@ -454,6 +479,78 @@ final class Workspace: ObservableObject {
 
     func openInteractive(_ selection: URL) async {
         await open(selection)
+        Task { await refreshKnownProjects() }
+    }
+
+    /// Passive global discovery of all OutBuild-enabled projects via `outbuild profile list --json`,
+    /// merged with locally opened recent directories.
+    /// Strictly passive: inspects only static `.outbuild/config.json` metadata on disk and never
+    /// launches, opens, or migrates unopened projects.
+    func refreshKnownProjects() async {
+        loadingProjects = true
+        defer { loadingProjects = false }
+
+        let globalResult = await OutBuildSystemClient.fetchGlobalProfiles()
+        let activeProfileName = globalResult?.active
+        let allRecords = Array((globalResult?.profiles ?? [:]).values)
+
+        var byPath: [String: (url: URL, projectID: String?, profiles: [GlobalProfileRecord], registered: Bool, isDefault: Bool)] = [:]
+        for record in allRecords {
+            let url = URL(fileURLWithPath: record.project_root, isDirectory: true)
+                .standardizedFileURL.resolvingSymlinksInPath()
+            let key = url.path
+            var entry = byPath[key] ?? (url: url, projectID: record.project_id, profiles: [], registered: true, isDefault: false)
+            entry.profiles.append(record)
+            if entry.projectID == nil { entry.projectID = record.project_id }
+            if record.name == activeProfileName { entry.isDefault = true }
+            byPath[key] = entry
+        }
+
+        for recent in recentProjects where !Self.isTransientTempPath(recent) {
+            let url = recent.standardizedFileURL.resolvingSymlinksInPath()
+            if byPath[url.path] == nil {
+                byPath[url.path] = (url: url, projectID: nil, profiles: [], registered: false, isDefault: false)
+            }
+        }
+
+        let fm = FileManager.default
+        let discovered = byPath.values.map { item -> DiscoveredProject in
+            var isDir: ObjCBool = false
+            let exists = fm.fileExists(atPath: item.url.path, isDirectory: &isDir) && isDir.boolValue
+            let passive = exists ? OutBuildSystemClient.inspectPassiveConfig(at: item.url) : (hasConfig: false, config: nil)
+            return DiscoveredProject(
+                id: item.url.path,
+                url: item.url,
+                name: item.url.lastPathComponent,
+                projectID: item.projectID ?? passive.config?.project_id,
+                profiles: item.profiles.sorted { $0.actor.localizedCaseInsensitiveCompare($1.actor) == .orderedAscending },
+                existsOnDisk: exists,
+                hasOutBuildConfig: passive.hasConfig,
+                runtimeMode: passive.config?.runtime_mode,
+                authorityURL: passive.config?.authority_url,
+                owner: passive.config?.owner,
+                schemaVersion: passive.config?.schema_version,
+                isRegistered: item.registered,
+                isDefaultActive: item.isDefault
+            )
+        }.sorted { lhs, rhs in
+            if lhs.id == project?.path { return true }
+            if rhs.id == project?.path { return false }
+            if lhs.isRegistered != rhs.isRegistered { return lhs.isRegistered }
+            if lhs.isDefaultActive != rhs.isDefaultActive { return lhs.isDefaultActive }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+
+        knownProjects = discovered
+    }
+
+    func removeRecentProject(_ url: URL) {
+        let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
+        let updated = recentProjects.filter { $0.standardizedFileURL.resolvingSymlinksInPath().path != standardized.path }
+        recentProjects = updated
+        projectProbes.removeValue(forKey: standardized.path)
+        UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
+        knownProjects.removeAll { !$0.isRegistered && $0.id == standardized.path }
     }
 
     func selectProfile(_ id: String) async {
@@ -487,12 +584,45 @@ final class Workspace: ObservableObject {
                 URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path
                     == client.project.path
             }.sorted { $0.actor < $1.actor }
+            recordOpenedProjectTelemetry(for: client.project, status: stateValue, openActions: openActions)
             hydrateFullControlPlane(using: client)
         } catch {
             self.error = error.localizedDescription
             status = nil
             actions = [:]
+            recordFailedProjectTelemetry(for: client.project, errorMessage: error.localizedDescription)
         }
+    }
+
+    private func recordOpenedProjectTelemetry(for url: URL, status: ProjectStatus, openActions: [String: OpenAction]) {
+        let pendingActions = openActions.values.filter { $0.status == "PENDING" }.count
+        let pendingApprovalCount = status.approvals.values.filter { $0.status == "PENDING" }.count
+        let activeTasks = status.tasks.values.filter {
+            !$0.archived && $0.status != "COMPLETED" && $0.status != "CANCELLED"
+        }.count
+        projectProbes[url.path] = ProjectSummaryProbe(
+            verified: status.integrity.verified,
+            connectivity: status.integrity.connectivity,
+            eventCount: status.integrity.event_count,
+            openActionCount: pendingActions,
+            pendingApprovalCount: pendingApprovalCount,
+            activeTaskCount: activeTasks,
+            agentCount: status.agents.count,
+            errorMessage: nil
+        )
+    }
+
+    private func recordFailedProjectTelemetry(for url: URL, errorMessage: String) {
+        projectProbes[url.path] = ProjectSummaryProbe(
+            verified: false,
+            connectivity: "OFFLINE",
+            eventCount: 0,
+            openActionCount: 0,
+            pendingApprovalCount: 0,
+            activeTaskCount: 0,
+            agentCount: 0,
+            errorMessage: errorMessage
+        )
     }
 
     private func hydrateFullControlPlane(using activeClient: OutBuildClient) {
@@ -1026,27 +1156,40 @@ final class Workspace: ObservableObject {
 
     func jump(to destination: CommandDestination) {
         switch destination {
+        case .showProjectsHub:
+            showProjectsHub = true
+            Task { await refreshKnownProjects() }
+        case .switchProject(let url):
+            Task { await openInteractive(url) }
         case .section(let sec):
+            showProjectsHub = false
             section = sec
         case .inbox(let id):
+            showProjectsHub = false
             section = .inbox
             selectedInboxID = id
         case .task(let id):
+            showProjectsHub = false
             section = .work
             selectedTaskID = id
         case .invocation(let id):
+            showProjectsHub = false
             section = .invocations
             selectedInvocationID = id
         case .document(let id):
+            showProjectsHub = false
             section = .documents
             selectedDocumentID = id
         case .agent(let id):
+            showProjectsHub = false
             section = .agents
             selectedAgentID = id
         case .runtime(let id):
+            showProjectsHub = false
             section = .agents
             selectedRuntimeID = id
         case .approval(let id):
+            showProjectsHub = false
             section = .approvals
             selectedApprovalID = id
         case .profile(let id):
@@ -1068,11 +1211,17 @@ final class Workspace: ObservableObject {
         case .revealInFinder:
             revealProjectInFinder()
         case .refresh:
-            Task { await refresh() }
+            if showProjectsHub || project == nil {
+                Task { await refreshKnownProjects() }
+            } else {
+                Task { await refresh() }
+            }
         case .verifyHistory:
+            showProjectsHub = false
             section = .activity
             Task { await verify() }
         case .runDoctor:
+            showProjectsHub = false
             section = .project
             Task { await runDoctor(fix: false) }
         case .toggleInspector:
@@ -1150,16 +1299,38 @@ final class Workspace: ObservableObject {
         error = nil
     }
 
+    private static func isTransientTempPath(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .standardizedFileURL.resolvingSymlinksInPath().path
+        return path.hasPrefix("/var/folders/")
+            || path.hasPrefix("/private/var/folders/")
+            || path.hasPrefix("/tmp/")
+            || path.hasPrefix("/private/tmp/")
+            || path.hasPrefix(tempRoot)
+    }
+
     private func loadRecentProjects() {
         let paths = UserDefaults.standard.stringArray(forKey: Self.recentProjectsKey) ?? []
-        recentProjects = paths
-            .map { URL(fileURLWithPath: $0, isDirectory: true) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        let filtered = paths
+            .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath() }
+            .filter { FileManager.default.fileExists(atPath: $0.path) && !Self.isTransientTempPath($0) }
+        var deduped: [URL] = []
+        var seen = Set<String>()
+        for item in filtered where seen.insert(item.path).inserted {
+            deduped.append(item)
+        }
+        recentProjects = deduped
+        if deduped.map(\.path) != paths {
+            UserDefaults.standard.set(deduped.map(\.path), forKey: Self.recentProjectsKey)
+        }
     }
 
     private func recordRecentProject(_ url: URL) {
-        var updated = recentProjects.filter { $0.path != url.path }
-        updated.insert(url, at: 0)
+        let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard !Self.isTransientTempPath(standardized) else { return }
+        var updated = recentProjects.filter { $0.path != standardized.path }
+        updated.insert(standardized, at: 0)
         if updated.count > 8 { updated = Array(updated.prefix(8)) }
         recentProjects = updated
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)

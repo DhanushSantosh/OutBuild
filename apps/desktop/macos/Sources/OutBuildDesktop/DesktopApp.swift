@@ -106,6 +106,11 @@ private struct OutBuildCommands: Commands {
         }
 
         CommandMenu("Workspace") {
+            Button("All Projects") {
+                Task { @MainActor in workspace.jump(to: .showProjectsHub) }
+            }
+            .keyboardShortcut("0", modifiers: .command)
+
             Button("Command Palette…") {
                 Task { @MainActor in
                     withAnimation(.easeOut(duration: 0.14)) {
@@ -134,21 +139,21 @@ private struct OutBuildCommands: Commands {
 
             Divider()
 
-            Button("Inbox") { Task { @MainActor in workspace.section = .inbox } }
+            Button("Inbox") { Task { @MainActor in workspace.jump(to: .section(.inbox)) } }
                 .keyboardShortcut("1", modifiers: .command)
-            Button("Work") { Task { @MainActor in workspace.section = .work } }
+            Button("Work") { Task { @MainActor in workspace.jump(to: .section(.work)) } }
                 .keyboardShortcut("2", modifiers: .command)
-            Button("Invocations") { Task { @MainActor in workspace.section = .invocations } }
+            Button("Invocations") { Task { @MainActor in workspace.jump(to: .section(.invocations)) } }
                 .keyboardShortcut("3", modifiers: .command)
-            Button("Documents") { Task { @MainActor in workspace.section = .documents } }
+            Button("Documents") { Task { @MainActor in workspace.jump(to: .section(.documents)) } }
                 .keyboardShortcut("4", modifiers: .command)
-            Button("Activity") { Task { @MainActor in workspace.section = .activity } }
+            Button("Activity") { Task { @MainActor in workspace.jump(to: .section(.activity)) } }
                 .keyboardShortcut("5", modifiers: .command)
-            Button("Agents & Runtimes") { Task { @MainActor in workspace.section = .agents } }
+            Button("Agents & Runtimes") { Task { @MainActor in workspace.jump(to: .section(.agents)) } }
                 .keyboardShortcut("6", modifiers: .command)
-            Button("Approvals") { Task { @MainActor in workspace.section = .approvals } }
+            Button("Approvals") { Task { @MainActor in workspace.jump(to: .section(.approvals)) } }
                 .keyboardShortcut("7", modifiers: .command)
-            Button("Project") { Task { @MainActor in workspace.section = .project } }
+            Button("Project") { Task { @MainActor in workspace.jump(to: .section(.project)) } }
                 .keyboardShortcut("8", modifiers: .command)
         }
     }
@@ -156,7 +161,7 @@ private struct OutBuildCommands: Commands {
 
 private extension Workspace {
     func triggerPrimaryCreate() {
-        guard project != nil else {
+        guard project != nil && !showProjectsHub else {
             activeSheet = .initProject
             return
         }
@@ -175,12 +180,18 @@ private extension Workspace {
 
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
+    @State private var showProjectPopover = false
     @State private var showProfilePopover = false
 
     private var sectionBinding: Binding<WorkspaceSection?> {
         Binding(
-            get: { workspace.section },
-            set: { workspace.section = $0 ?? .inbox }
+            get: { workspace.showProjectsHub ? nil : workspace.section },
+            set: { newValue in
+                if let sec = newValue {
+                    workspace.showProjectsHub = false
+                    workspace.section = sec
+                }
+            }
         )
     }
 
@@ -195,7 +206,7 @@ struct WorkspaceRootView: View {
                             .inspectorColumnWidth(min: 260, ideal: 300, max: 360)
                     }
             }
-            .navigationTitle(workspace.project?.lastPathComponent ?? "OutBuild")
+            .navigationTitle(windowTitle)
             .navigationSubtitle(subtitleText)
             .toolbarTitleMenu { titleProjectMenu }
             .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Filter")
@@ -220,11 +231,23 @@ struct WorkspaceRootView: View {
                workspace.project == nil {
                 await workspace.openInteractive(URL(fileURLWithPath: directory, isDirectory: true))
             }
+            await workspace.refreshKnownProjects()
             await OutBuildSnapshotHarness.runIfRequested(workspace: workspace)
         }
     }
 
+    private var windowTitle: String {
+        if workspace.showProjectsHub || workspace.project == nil {
+            return "Projects"
+        }
+        return workspace.project?.lastPathComponent ?? "OutBuild"
+    }
+
     private var subtitleText: String {
+        if workspace.showProjectsHub || workspace.project == nil {
+            let count = workspace.knownProjects.count
+            return count == 0 ? "OutBuild" : "\(count) OutBuild \(count == 1 ? "project" : "projects")"
+        }
         guard let status = workspace.status else { return "" }
         let verified = status.integrity.verified ? "Verified" : "Unverified"
         return "\(verified) · \(status.integrity.event_count) events"
@@ -251,10 +274,179 @@ struct WorkspaceRootView: View {
             }
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 250)
+        .navigationSplitViewColumnWidth(min: 195, ideal: 220, max: 260)
+        .safeAreaInset(edge: .top) {
+            sidebarProjectHeader
+        }
         .safeAreaInset(edge: .bottom) {
             sidebarFooter
         }
+    }
+
+    /// Always-visible global Project Switcher at the top of the floating Liquid Glass sidebar (Linear / Xcode standard).
+    private var sidebarProjectHeader: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button {
+                    showProjectPopover.toggle()
+                    Task { await workspace.refreshKnownProjects() }
+                } label: {
+                    HStack(spacing: 8) {
+                        OutwardFrameMark(size: 18, showTile: true)
+                        Text(workspace.project?.lastPathComponent ?? "All Projects")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showProjectPopover, arrowEdge: .bottom) {
+                    projectSwitcherPopover
+                }
+                .help("Switch OutBuild Project")
+
+                Button {
+                    workspace.jump(to: .showProjectsHub)
+                } label: {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(workspace.showProjectsHub || workspace.project == nil ? OutBuildTheme.signal : .secondary)
+                        .frame(width: 26, height: 26)
+                        .background(
+                            (workspace.showProjectsHub || workspace.project == nil) ? OutBuildTheme.selectionFill : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("All Projects (⌘0)")
+                .accessibilityLabel("All Projects")
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 6)
+            .padding(.bottom, 8)
+
+            Divider().overlay(OutBuildTheme.hairline)
+        }
+    }
+
+    private var projectSwitcherPopover: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("OutBuild Projects")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+
+            if workspace.knownProjects.isEmpty {
+                Text("No registered projects found yet.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            } else {
+                ForEach(workspace.knownProjects) { item in
+                    let isCurrent = item.id == workspace.project?.path
+                    Button {
+                        showProjectPopover = false
+                        if item.existsOnDisk {
+                            if isCurrent {
+                                workspace.showProjectsHub = false
+                            } else {
+                                Task { await workspace.openInteractive(item.url) }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: isCurrent ? "checkmark" : "folder")
+                                .font(.system(size: 11.5, weight: isCurrent ? .semibold : .regular))
+                                .foregroundStyle(isCurrent ? OutBuildTheme.signal : .secondary)
+                                .frame(width: 16)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.name)
+                                    .font(.system(size: 12.5, weight: isCurrent ? .semibold : .regular))
+                                    .foregroundStyle(item.existsOnDisk ? .primary : .tertiary)
+                                    .lineLimit(1)
+                                Text(item.compactPath)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer(minLength: 4)
+                            if !item.existsOnDisk {
+                                Text("Missing")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(OutBuildTheme.halted)
+                            } else if let probe = workspace.projectProbes[item.id], probe.isOffline {
+                                Text("Offline")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(OutBuildTheme.halted)
+                            } else if let probe = workspace.projectProbes[item.id], probe.attentionCount > 0 {
+                                Text("\(probe.attentionCount)")
+                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(OutBuildTheme.signal)
+                            } else if let mode = item.runtimeModeLabel {
+                                Text(mode)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(isCurrent ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!item.existsOnDisk)
+                }
+            }
+
+            Divider().overlay(OutBuildTheme.hairline).padding(.vertical, 4)
+
+            popoverActionRow(title: "All Projects…", shortcut: "⌘0", icon: "square.grid.2x2") {
+                showProjectPopover = false
+                workspace.jump(to: .showProjectsHub)
+            }
+            popoverActionRow(title: "Open Folder…", shortcut: "⌘O", icon: "folder") {
+                showProjectPopover = false
+                workspace.chooseProject()
+            }
+            popoverActionRow(title: "Initialize New Project…", shortcut: "⌘⇧N", icon: "folder.badge.plus") {
+                showProjectPopover = false
+                workspace.activeSheet = .initProject
+            }
+        }
+        .padding(8)
+        .frame(width: 280)
+    }
+
+    private func popoverActionRow(title: String, shortcut: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+                Text(title)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(shortcut)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func sidebarRow(_ item: WorkspaceSection, badge: Int) -> some View {
@@ -368,20 +560,26 @@ struct WorkspaceRootView: View {
 
     @ViewBuilder
     private var titleProjectMenu: some View {
-        if !workspace.recentProjects.isEmpty {
-            Section("Recent Projects") {
-                ForEach(workspace.recentProjects, id: \.path) { url in
+        if !workspace.knownProjects.isEmpty {
+            Section("OutBuild Projects") {
+                ForEach(workspace.knownProjects.filter(\.existsOnDisk)) { item in
                     Button {
-                        Task { await workspace.openInteractive(url) }
+                        Task { await workspace.openInteractive(item.url) }
                     } label: {
                         Label(
-                            url.lastPathComponent,
-                            systemImage: url.path == workspace.project?.path ? "checkmark" : "folder"
+                            item.name,
+                            systemImage: item.id == workspace.project?.path ? "checkmark" : "folder"
                         )
                     }
                 }
             }
             Divider()
+        }
+
+        Button {
+            workspace.jump(to: .showProjectsHub)
+        } label: {
+            Label("All Projects…", systemImage: "square.grid.2x2")
         }
 
         Button {
@@ -414,7 +612,7 @@ struct WorkspaceRootView: View {
             ToolbarSpacer(.flexible, placement: .primaryAction)
         }
 
-        if workspace.project != nil {
+        if workspace.project != nil && !workspace.showProjectsHub {
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     workspace.triggerPrimaryCreate()
@@ -440,9 +638,13 @@ struct WorkspaceRootView: View {
             .help("Command Palette (⌘K)")
 
             Button {
-                Task { await workspace.refresh() }
+                if workspace.showProjectsHub || workspace.project == nil {
+                    Task { await workspace.refreshKnownProjects() }
+                } else {
+                    Task { await workspace.refresh() }
+                }
             } label: {
-                if workspace.busy || workspace.hydratingDetails {
+                if workspace.busy || workspace.hydratingDetails || workspace.loadingProjects {
                     ProgressView()
                         .controlSize(.small)
                         .frame(width: 16, height: 16)
@@ -450,11 +652,11 @@ struct WorkspaceRootView: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
             }
-            .disabled(workspace.project == nil || workspace.busy)
+            .disabled(workspace.busy)
             .help("Refresh (⌘R)")
         }
 
-        if workspace.project != nil {
+        if workspace.project != nil && !workspace.showProjectsHub {
             if #available(macOS 26.0, *) {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }
@@ -501,14 +703,16 @@ struct WorkspaceRootView: View {
     private var mainStage: some View {
         ZStack(alignment: .bottom) {
             Group {
-                if let status = workspace.status {
+                if workspace.showProjectsHub || workspace.project == nil {
+                    ProjectsHubView(workspace: workspace)
+                } else if let status = workspace.status {
                     VStack(spacing: 0) {
                         if let error = workspace.error {
                             errorBanner(error)
                         }
                         activeView(status)
                     }
-                } else if workspace.project != nil {
+                } else {
                     VStack(spacing: 12) {
                         if let error = workspace.error {
                             Image(systemName: "exclamationmark.triangle")
@@ -519,8 +723,12 @@ struct WorkspaceRootView: View {
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: 420)
-                            Button("Retry") { Task { await workspace.refresh() } }
-                                .outbuildGlassButton(prominent: true)
+                            HStack(spacing: 10) {
+                                Button("All Projects") { workspace.jump(to: .showProjectsHub) }
+                                Button("Retry") { Task { await workspace.refresh() } }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(OutBuildTheme.signal)
+                            }
                         } else {
                             ProgressView("Loading workspace…")
                                 .foregroundStyle(.secondary)
@@ -528,8 +736,6 @@ struct WorkspaceRootView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(OutBuildTheme.windowCanvas)
-                } else {
-                    WelcomeView(workspace: workspace)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

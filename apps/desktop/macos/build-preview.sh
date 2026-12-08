@@ -19,10 +19,17 @@ if [ -e "$bundle" ] || [ -e "$archive" ]; then
     exit 1
 fi
 
-swift build --package-path "$package" -c release
+sdk_version=$(xcrun --show-sdk-version 2>/dev/null || echo 15.0)
+swift build --package-path "$package" -c release \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk_version"
 products=$(swift build --package-path "$package" -c release --show-bin-path)
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 install -m 0755 "$products/OutBuildDesktop" "$bundle/Contents/MacOS/OutBuildDesktop"
+if command -v xcrun >/dev/null 2>&1; then
+    xcrun vtool -set-build-version macos 15.0 "$sdk_version" \
+        -replace -output "$bundle/Contents/MacOS/OutBuildDesktop" \
+        "$bundle/Contents/MacOS/OutBuildDesktop" >/dev/null 2>&1 || true
+fi
 
 if [ -f "$package/Resources/AppIcon.icns" ]; then
     install -m 0644 "$package/Resources/AppIcon.icns" "$bundle/Contents/Resources/OutBuild.icns"
@@ -51,8 +58,8 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>OutBuild</string>
     <key>CFBundleExecutable</key><string>OutBuildDesktop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.3.0</string>
-    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>0.4.0</string>
+    <key>CFBundleVersion</key><string>4</string>
     <key>CFBundleIconFile</key><string>OutBuild</string>
     <key>CFBundleIconName</key><string>OutBuild</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>

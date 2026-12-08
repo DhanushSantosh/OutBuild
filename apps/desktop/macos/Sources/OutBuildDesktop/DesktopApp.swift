@@ -3,8 +3,7 @@ import SwiftUI
 
 @main
 struct DesktopApp: App {
-    // Plain immutable reference: avoids invalidating the entire App/Scene graph
-    // (including Main Menu & MenuBarExtra) on every Workspace state publish.
+    // Immutable reference: prevents workspace publishes from invalidating the entire App/Scene graph.
     private let workspace = Workspace()
 
     @AppStorage("dev.outbuild.desktop.appearance")
@@ -19,8 +18,7 @@ struct DesktopApp: App {
         OutBuildTheme.AppearancePreference(rawValue: appearanceRaw)?.colorScheme
     }
 
-    /// Idempotent binding for MenuBarExtra(isInserted:) to prevent macOS 26/27 KVO write-back
-    /// from writing unchanged values to UserDefaults and causing an infinite AppGraph loop.
+    /// Idempotent binding breaks macOS 26/27 MenuBarExtra KVO write-back to UserDefaults.
     private var menuBarInsertedBinding: Binding<Bool> {
         Binding(
             get: { showMenuBar },
@@ -34,10 +32,10 @@ struct DesktopApp: App {
     var body: some Scene {
         Window("OutBuild", id: "main") {
             WorkspaceRootView(workspace: workspace)
-                .frame(minWidth: 880, minHeight: 560)
+                .frame(minWidth: 920, minHeight: 600)
                 .preferredColorScheme(preferredScheme)
         }
-        .defaultSize(width: 1240, height: 780)
+        .defaultSize(width: 1280, height: 800)
         .windowBackgroundDragBehavior(.enabled)
         .commands {
             OutBuildCommands(workspace: workspace)
@@ -85,16 +83,24 @@ private struct OutBuildCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .newItem) {
             Button("Open OutBuild Project…") {
-                Task { @MainActor in
-                    workspace.chooseProject()
-                }
+                Task { @MainActor in workspace.chooseProject() }
             }
             .keyboardShortcut("o", modifiers: .command)
 
+            Button("Initialize New Project…") {
+                Task { @MainActor in workspace.activeSheet = .initProject }
+            }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+
+            Divider()
+
+            Button("New Item in Current Section") {
+                Task { @MainActor in workspace.triggerPrimaryCreate() }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+
             Button("Reveal Project in Finder") {
-                Task { @MainActor in
-                    workspace.revealProjectInFinder()
-                }
+                Task { @MainActor in workspace.revealProjectInFinder() }
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
         }
@@ -102,66 +108,74 @@ private struct OutBuildCommands: Commands {
         CommandMenu("Workspace") {
             Button("Command Palette…") {
                 Task { @MainActor in
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    withAnimation(.easeOut(duration: 0.14)) {
                         workspace.showCommandPalette.toggle()
                     }
                 }
             }
             .keyboardShortcut("k", modifiers: .command)
 
+            Button("Toggle Inspector") {
+                Task { @MainActor in workspace.showInspector.toggle() }
+            }
+            .keyboardShortcut("i", modifiers: .command)
+
             Divider()
 
             Button("Refresh") {
-                Task { @MainActor in
-                    await workspace.refresh()
-                }
+                Task { @MainActor in await workspace.refresh() }
             }
             .keyboardShortcut("r", modifiers: .command)
 
             Button("Verify Signed History") {
-                Task { @MainActor in
-                    workspace.jump(to: .verifyHistory)
-                }
+                Task { @MainActor in workspace.jump(to: .verifyHistory) }
             }
             .keyboardShortcut("v", modifiers: [.command, .shift])
 
             Divider()
 
-            Button("Inbox") {
-                Task { @MainActor in workspace.section = .inbox }
-            }
-            .keyboardShortcut("1", modifiers: .command)
+            Button("Inbox") { Task { @MainActor in workspace.section = .inbox } }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("Work") { Task { @MainActor in workspace.section = .work } }
+                .keyboardShortcut("2", modifiers: .command)
+            Button("Invocations") { Task { @MainActor in workspace.section = .invocations } }
+                .keyboardShortcut("3", modifiers: .command)
+            Button("Documents") { Task { @MainActor in workspace.section = .documents } }
+                .keyboardShortcut("4", modifiers: .command)
+            Button("Activity") { Task { @MainActor in workspace.section = .activity } }
+                .keyboardShortcut("5", modifiers: .command)
+            Button("Agents & Runtimes") { Task { @MainActor in workspace.section = .agents } }
+                .keyboardShortcut("6", modifiers: .command)
+            Button("Approvals") { Task { @MainActor in workspace.section = .approvals } }
+                .keyboardShortcut("7", modifiers: .command)
+            Button("Project") { Task { @MainActor in workspace.section = .project } }
+                .keyboardShortcut("8", modifiers: .command)
+        }
+    }
+}
 
-            Button("Work") {
-                Task { @MainActor in workspace.section = .work }
-            }
-            .keyboardShortcut("2", modifiers: .command)
-
-            Button("Documents") {
-                Task { @MainActor in workspace.section = .documents }
-            }
-            .keyboardShortcut("3", modifiers: .command)
-
-            Button("Team") {
-                Task { @MainActor in workspace.section = .team }
-            }
-            .keyboardShortcut("4", modifiers: .command)
-
-            Button("Approvals") {
-                Task { @MainActor in workspace.section = .approvals }
-            }
-            .keyboardShortcut("5", modifiers: .command)
-
-            Button("Timeline") {
-                Task { @MainActor in workspace.section = .timeline }
-            }
-            .keyboardShortcut("6", modifiers: .command)
+private extension Workspace {
+    func triggerPrimaryCreate() {
+        guard project != nil else {
+            activeSheet = .initProject
+            return
+        }
+        switch section {
+        case .inbox: activeSheet = .composeMessage()
+        case .work: activeSheet = .createTask
+        case .invocations: activeSheet = .requestInvocation()
+        case .documents: activeSheet = .createDocument
+        case .activity: Task { await verify() }
+        case .agents: activeSheet = .registerAgent
+        case .approvals: activeSheet = .requestApproval
+        case .project: activeSheet = .setEnv()
         }
     }
 }
 
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
+    @State private var showProfilePopover = false
 
     private var sectionBinding: Binding<WorkspaceSection?> {
         Binding(
@@ -176,26 +190,37 @@ struct WorkspaceRootView: View {
                 sidebar
             } detail: {
                 mainStage
+                    .inspector(isPresented: $workspace.showInspector) {
+                        InspectorPanelView(workspace: workspace)
+                            .inspectorColumnWidth(min: 260, ideal: 300, max: 360)
+                    }
             }
             .navigationTitle(workspace.project?.lastPathComponent ?? "OutBuild")
             .navigationSubtitle(subtitleText)
             .toolbarTitleMenu { titleProjectMenu }
             .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Filter")
-            .outbuildMinimizedSearch()
+            .outbuildSearchToolbar()
             .toolbar { toolbarContent }
 
             if workspace.showCommandPalette {
                 CommandPaletteView(workspace: workspace, isPresented: $workspace.showCommandPalette)
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                     .zIndex(20)
             }
         }
-        .animation(.easeOut(duration: 0.16), value: workspace.showCommandPalette)
+        .animation(.easeOut(duration: 0.14), value: workspace.showCommandPalette)
+        .sheet(item: $workspace.activeSheet) { sheet in
+            WorkspaceSheetRouter(workspace: workspace, sheet: sheet)
+        }
+        .sheet(item: $workspace.elevatedRequest) { req in
+            ElevatedConfirmationSheet(workspace: workspace, request: req)
+        }
         .task {
             if let directory = ProcessInfo.processInfo.environment["OUTBUILD_DESKTOP_PROJECT"],
                workspace.project == nil {
                 await workspace.openInteractive(URL(fileURLWithPath: directory, isDirectory: true))
             }
+            await OutBuildSnapshotHarness.runIfRequested(workspace: workspace)
         }
     }
 
@@ -205,26 +230,30 @@ struct WorkspaceRootView: View {
         return "\(verified) · \(status.integrity.event_count) events"
     }
 
-    // MARK: - Native Liquid Glass Sidebar (Zero Opaque Background Overrides)
+    // MARK: - Native Floating Liquid Glass Sidebar (Zero Custom Background Overrides)
 
     private var sidebar: some View {
         List(selection: sectionBinding) {
-            Section("Focus") {
-                sidebarRow(.inbox, badge: workspace.totalAttentionCount)
-                sidebarRow(.work, badge: 0)
+            // Primary focus group — no header (Linear / Things 3 rhythm)
+            sidebarRow(.inbox, badge: workspace.totalAttentionCount)
+            sidebarRow(.work, badge: 0)
+            sidebarRow(.invocations, badge: workspace.openInvocationCount)
+
+            Section("Knowledge") {
+                sidebarRow(.documents, badge: 0)
+                sidebarRow(.activity, badge: 0)
             }
 
-            Section("Workspace") {
-                sidebarRow(.documents, badge: 0)
-                sidebarRow(.team, badge: 0)
+            Section("Control Plane") {
+                sidebarRow(.agents, badge: 0)
                 sidebarRow(.approvals, badge: workspace.pendingApprovals.count)
-                sidebarRow(.timeline, badge: 0)
+                sidebarRow(.project, badge: 0)
             }
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 260)
+        .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 250)
         .safeAreaInset(edge: .bottom) {
-            identityPillFooter
+            sidebarFooter
         }
     }
 
@@ -234,74 +263,108 @@ struct WorkspaceRootView: View {
             .tag(item)
     }
 
-    /// Clean, tactile identity switcher at the foot of the native Liquid Glass sidebar.
-    /// Uses a quiet adaptive fill rather than a second glass layer to avoid glass-on-glass stacking.
-    private var identityPillFooter: some View {
+    /// Clean, native identity switcher at the foot of the floating Liquid Glass sidebar.
+    /// Uses a Button + Popover so custom icon & two-line typography never get flattened by NSPopUpButton.
+    private var sidebarFooter: some View {
         Group {
             if workspace.project != nil {
-                Menu {
+                VStack(spacing: 0) {
+                    Divider().overlay(OutBuildTheme.hairline)
                     Button {
-                        Task { await workspace.selectProfile("") }
+                        showProfilePopover.toggle()
                     } label: {
-                        Label("Read-Only View", systemImage: workspace.isReadOnly ? "checkmark" : "eye")
-                    }
-                    if !workspace.profiles.isEmpty {
-                        Divider()
-                        ForEach(workspace.profiles) { profile in
-                            Button {
-                                Task { await workspace.selectProfile(profile.id) }
-                            } label: {
-                                Label(
-                                    profile.actor,
-                                    systemImage: workspace.selectedProfile?.id == profile.id ? "checkmark" : "key.fill"
-                                )
+                        HStack(spacing: 9) {
+                            OutwardFrameMark(size: 20, showTile: true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(workspace.currentActor)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Text(workspace.isReadOnly ? "Read-only" : "Signing active")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(workspace.isReadOnly ? Color.secondary : OutBuildTheme.verified)
+                                    .lineLimit(1)
                             }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(.tertiary)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
                     }
-                } label: {
-                    HStack(spacing: 9) {
-                        OutwardFrameMark(size: 20, animated: false, showTile: true)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(workspace.currentActor)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Text(workspace.isReadOnly ? "Read-only · Click to sign" : "Signed profile active")
-                                .font(.system(size: 10))
-                                .foregroundStyle(workspace.isReadOnly ? Color.secondary : OutBuildTheme.signal)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                    .buttonStyle(.plain)
+                    .disabled(workspace.busy)
+                    .popover(isPresented: $showProfilePopover, arrowEdge: .top) {
+                        profileSwitcherPopover
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .disabled(workspace.busy)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
-                .padding(.top, 4)
             }
         }
     }
 
-    // MARK: - Native Titlebar Project Switcher
+    private var profileSwitcherPopover: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Signing Identity")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+
+            profileChoiceRow(title: "Read-Only View", subtitle: "Browse without writes", active: workspace.isReadOnly, icon: "eye") {
+                showProfilePopover = false
+                Task { await workspace.selectProfile("") }
+            }
+
+            if !workspace.profiles.isEmpty {
+                Divider().overlay(OutBuildTheme.hairline).padding(.vertical, 4)
+                ForEach(workspace.profiles) { profile in
+                    profileChoiceRow(
+                        title: profile.actor,
+                        subtitle: profile.name,
+                        active: workspace.selectedProfile?.id == profile.id,
+                        icon: "key"
+                    ) {
+                        showProfilePopover = false
+                        Task { await workspace.selectProfile(profile.id) }
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .frame(width: 240)
+    }
+
+    private func profileChoiceRow(title: String, subtitle: String, active: Bool, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: active ? "checkmark" : icon)
+                    .font(.system(size: 11.5, weight: active ? .semibold : .regular))
+                    .foregroundStyle(active ? OutBuildTheme.signal : .secondary)
+                    .frame(width: 16)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 12.5, weight: active ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(active ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Titlebar Project Switcher
 
     @ViewBuilder
     private var titleProjectMenu: some View {
@@ -324,10 +387,17 @@ struct WorkspaceRootView: View {
         Button {
             workspace.chooseProject()
         } label: {
-            Label("Open Another Project…", systemImage: "folder.badge.plus")
+            Label("Open Project…", systemImage: "folder")
+        }
+
+        Button {
+            workspace.activeSheet = .initProject
+        } label: {
+            Label("Initialize New Project…", systemImage: "folder.badge.plus")
         }
 
         if workspace.project != nil {
+            Divider()
             Button {
                 workspace.revealProjectInFinder()
             } label: {
@@ -336,17 +406,32 @@ struct WorkspaceRootView: View {
         }
     }
 
-    // MARK: - Minimal Whisper-Quiet Toolbar (Only 2 Utility Controls + Minimized Search)
+    // MARK: - Native Grouped Liquid Glass Toolbar (Apple Landmarks / Apple Mail Pattern)
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if #available(macOS 26.0, *) {
-            ToolbarSpacer(.flexible)
+            ToolbarSpacer(.flexible, placement: .primaryAction)
         }
 
-        ToolbarItemGroup(placement: .automatic) {
+        if workspace.project != nil {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    workspace.triggerPrimaryCreate()
+                } label: {
+                    Label(primaryCreateLabel, systemImage: primaryCreateSymbol)
+                }
+                .help("\(primaryCreateLabel) (⌘N)")
+            }
+
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+        }
+
+        ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                withAnimation(.easeOut(duration: 0.16)) {
+                withAnimation(.easeOut(duration: 0.14)) {
                     workspace.showCommandPalette.toggle()
                 }
             } label: {
@@ -366,7 +451,48 @@ struct WorkspaceRootView: View {
                 }
             }
             .disabled(workspace.project == nil || workspace.busy)
-            .help("Refresh Workspace (⌘R)")
+            .help("Refresh (⌘R)")
+        }
+
+        if workspace.project != nil {
+            if #available(macOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    workspace.showInspector.toggle()
+                } label: {
+                    Label("Inspector", systemImage: "sidebar.right")
+                }
+                .help("Toggle Inspector (⌘I)")
+            }
+        }
+    }
+
+    private var primaryCreateLabel: String {
+        switch workspace.section {
+        case .inbox: return "Compose Message"
+        case .work: return "New Task"
+        case .invocations: return "Request Invocation"
+        case .documents: return "New Document"
+        case .activity: return "Verify Signed History"
+        case .agents: return "Register Principal"
+        case .approvals: return "Request Approval"
+        case .project: return "Add Environment Variable"
+        }
+    }
+
+    private var primaryCreateSymbol: String {
+        switch workspace.section {
+        case .inbox: return "square.and.pencil"
+        case .work: return "plus"
+        case .invocations: return "plus"
+        case .documents: return "doc.badge.plus"
+        case .activity: return "checkmark.seal"
+        case .agents: return "person.badge.plus"
+        case .approvals: return "plus.circle"
+        case .project: return "plus"
         }
     }
 
@@ -376,40 +502,32 @@ struct WorkspaceRootView: View {
         ZStack(alignment: .bottom) {
             Group {
                 if let status = workspace.status {
-                    ZStack(alignment: .top) {
-                        OutBuildAmbientHorizon()
-
-                        VStack(spacing: 0) {
-                            if let error = workspace.error {
-                                errorStrip(error)
-                            }
-                            activeView(status)
+                    VStack(spacing: 0) {
+                        if let error = workspace.error {
+                            errorBanner(error)
                         }
+                        activeView(status)
                     }
                 } else if workspace.project != nil {
-                    ZStack {
-                        OutBuildAmbientHorizon()
+                    VStack(spacing: 12) {
                         if let error = workspace.error {
-                            VStack(spacing: 12) {
-                                Image(systemName: "exclamationmark.triangle")
-                                    .font(.title2)
-                                    .foregroundStyle(OutBuildTheme.halted)
-                                Text(error)
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                    .frame(maxWidth: 420)
-                                Button("Retry") { Task { await workspace.refresh() } }
-                                    .outbuildGlassButton(prominent: true)
-                            }
-                            .padding(32)
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.title2)
+                                .foregroundStyle(OutBuildTheme.halted)
+                            Text(error)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 420)
+                            Button("Retry") { Task { await workspace.refresh() } }
+                                .outbuildGlassButton(prominent: true)
                         } else {
                             ProgressView("Loading workspace…")
-                                .controlSize(.regular)
                                 .foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(OutBuildTheme.windowCanvas)
                 } else {
                     WelcomeView(workspace: workspace)
                 }
@@ -417,8 +535,8 @@ struct WorkspaceRootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let notice = workspace.notice {
-                HStack(spacing: 9) {
-                    Image(systemName: "checkmark.seal.fill")
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(OutBuildTheme.verified)
                     Text(notice)
                         .font(.system(size: 12.5, weight: .medium))
@@ -434,15 +552,15 @@ struct WorkspaceRootView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .outbuildGlassCapsule(interactive: false)
-                .padding(.bottom, 18)
+                .outbuildFloatingGlassCapsule()
+                .padding(.bottom, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.22), value: workspace.notice)
+        .animation(.snappy(duration: 0.2), value: workspace.notice)
     }
 
-    private func errorStrip(_ message: String) -> some View {
+    private func errorBanner(_ message: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(OutBuildTheme.halted)
@@ -458,8 +576,8 @@ struct WorkspaceRootView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(OutBuildTheme.halted.opacity(0.12))
+        .padding(.vertical, 8)
+        .background(OutBuildTheme.halted.opacity(0.11))
     }
 
     @ViewBuilder
@@ -469,14 +587,18 @@ struct WorkspaceRootView: View {
             InboxView(workspace: workspace)
         case .work:
             WorkView(workspace: workspace)
+        case .invocations:
+            InvocationsView(workspace: workspace)
         case .documents:
             DocumentsView(workspace: workspace)
-        case .team:
+        case .activity:
+            HistoryView(workspace: workspace, status: status)
+        case .agents:
             TeamView(workspace: workspace)
         case .approvals:
             ApprovalsView(workspace: workspace)
-        case .timeline:
-            HistoryView(workspace: workspace, status: status)
+        case .project:
+            ProjectOpsView(workspace: workspace)
         }
     }
 }

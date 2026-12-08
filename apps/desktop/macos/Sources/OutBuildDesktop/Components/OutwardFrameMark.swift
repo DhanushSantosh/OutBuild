@@ -2,43 +2,25 @@ import AppKit
 import SwiftUI
 
 /// Canonical 32x32 "Outward Frame" OutBuild brand mark.
-/// Supports full Signal Aurora color (with 14s Reduce-Motion-aware shift) and a clean monochrome template for macOS Menu Bar.
+/// Supports Signal Aurora color and cached monochrome template NSImages for macOS MenuBarExtra.
 struct OutwardFrameMark: View {
     var size: CGFloat = 24
-    var animated: Bool = true
     var showTile: Bool = true
     var monochrome: Bool = false
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if animated && !monochrome && !reduceMotion {
-            TimelineView(.periodic(from: .now, by: 1.0 / 20.0)) { context in
-                let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 14.0) / 14.0
-                markContent(phase: phase)
-            }
-        } else {
-            markContent(phase: 0)
-        }
-    }
-
-    private func markContent(phase: Double) -> some View {
         let dark = colorScheme == .dark
-        let stops = dark ? darkStops : lightStops
-        let gradColors = [
-            interpolate(stops: stops, pos: phase * 4.0),
-            interpolate(stops: stops, pos: phase * 4.0 + 1.0),
-            interpolate(stops: stops, pos: phase * 4.0 + 2.0)
-        ]
+        let stops = dark ? darkGradient : lightGradient
 
-        return ZStack {
+        ZStack {
             if showTile && !monochrome {
                 RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
-                    .fill(dark ? Color(red: 0.075, green: 0.075, blue: 0.090) : Color.white)
+                    .fill(dark ? Color(red: 0.09, green: 0.09, blue: 0.105) : Color.white)
                     .overlay(
                         RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
-                            .strokeBorder(OutBuildTheme.hairlineStrong, lineWidth: 0.75)
+                            .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
                     )
             }
 
@@ -55,12 +37,12 @@ struct OutwardFrameMark: View {
                 } else {
                     let ink = dark
                         ? Color(red: 0.957, green: 0.957, blue: 0.961)
-                        : Color(red: 0.035, green: 0.035, blue: 0.043)
+                        : Color(red: 0.045, green: 0.045, blue: 0.055)
                     ctx.fill(frame, with: .color(ink))
                     ctx.fill(
                         quadrant,
                         with: .linearGradient(
-                            Gradient(colors: gradColors),
+                            Gradient(colors: stops),
                             startPoint: CGPoint(x: 18 * scale, y: 6 * scale),
                             endPoint: CGPoint(x: 26 * scale, y: 14 * scale)
                         )
@@ -72,42 +54,24 @@ struct OutwardFrameMark: View {
         .accessibilityHidden(true)
     }
 
-    private var darkStops: [(Double, Double, Double)] {
+    private var darkGradient: [Color] {
         [
-            (0.220, 0.741, 0.973), // #38BDF8
-            (0.388, 0.400, 0.945), // #6366F1
-            (0.204, 0.827, 0.600), // #34D399
-            (0.133, 0.827, 0.933)  // #22D3EE
+            Color(red: 0.220, green: 0.741, blue: 0.973),
+            Color(red: 0.388, green: 0.400, blue: 0.945),
+            Color(red: 0.204, green: 0.827, blue: 0.600)
         ]
     }
 
-    private var lightStops: [(Double, Double, Double)] {
+    private var lightGradient: [Color] {
         [
-            (0.008, 0.518, 0.780), // #0284C7
-            (0.310, 0.275, 0.898), // #4F46E5
-            (0.020, 0.588, 0.412), // #059669
-            (0.031, 0.569, 0.698)  // #0891B2
+            Color(red: 0.008, green: 0.518, blue: 0.780),
+            Color(red: 0.310, green: 0.275, blue: 0.898),
+            Color(red: 0.020, green: 0.588, blue: 0.412)
         ]
-    }
-
-    private func interpolate(stops: [(Double, Double, Double)], pos: Double) -> Color {
-        let count = stops.count
-        let wrapped = pos.truncatingRemainder(dividingBy: Double(count))
-        let positive = wrapped < 0 ? wrapped + Double(count) : wrapped
-        let idx = Int(floor(positive))
-        let frac = positive - Double(idx)
-        let a = stops[idx % count]
-        let b = stops[(idx + 1) % count]
-        return Color(
-            red: a.0 + (b.0 - a.0) * frac,
-            green: a.1 + (b.1 - a.1) * frac,
-            blue: a.2 + (b.2 - a.2) * frac
-        )
     }
 
     /// Cached macOS template NSImages for MenuBarExtra.
-    /// Returning stable singleton instances prevents SwiftUI's MenuBarExtraHost from re-calling
-    /// NSStatusBarButton.setImage on every graph update.
+    /// Stable singletons avoid SwiftUI MenuBarExtraHost re-setting NSStatusBarButton images.
     @MainActor private static let cachedPlainMenuBarImage: NSImage = renderMenuBarTemplateImage(badgeDot: false)
     @MainActor private static let cachedBadgeMenuBarImage: NSImage = renderMenuBarTemplateImage(badgeDot: true)
 
@@ -185,73 +149,22 @@ private enum OutwardFramePaths {
     }
 }
 
-/// Restrained Linear/Things-style status indicator: crisp 6.5pt dot + quiet label.
-struct StatusDotLabel: View {
-    let status: String
-    var showLabel: Bool = true
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(OutBuildTheme.statusColor(status))
-                .frame(width: 6.5, height: 6.5)
-            if showLabel {
-                Text(formattedLabel)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var formattedLabel: String {
-        status.replacingOccurrences(of: "_", with: " ").capitalized
-    }
-}
-
-/// Crisp monospace chip for declared lease resource paths, tags, or key fingerprints.
-struct ScopeChip: View {
-    let text: String
-    var icon: String? = nil
-    var tint: Color = .secondary
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(tint)
-            }
-            Text(text)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.primary.opacity(0.86))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
-        .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
-        )
-    }
-}
-
-/// Clean key-value metadata row with optional 1-click copy.
-struct MetadataFieldRow: View {
+/// Clean macOS Inspector key-value row (used exclusively inside `.inspector` and compact tables).
+struct InspectorRow: View {
     let label: String
     let value: String
     var monospaced: Bool = false
     var onCopy: ((String, String) -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
-                .font(.system(size: 12))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
-                .frame(width: 110, alignment: .leading)
+                .frame(width: 82, alignment: .leading)
 
             Text(value)
-                .font(monospaced ? .system(size: 12, design: .monospaced) : .system(size: 12.5))
+                .font(monospaced ? .system(size: 11.5, design: .monospaced) : .system(size: 12))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
@@ -262,55 +175,41 @@ struct MetadataFieldRow: View {
                     onCopy(value, label)
                 } label: {
                     Image(systemName: "doc.on.doc")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
                 .help("Copy \(label)")
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2.5)
     }
 }
 
-/// Horizontal wrapping chip flow for declared resource scopes and tags.
-struct ChipFlowLayout: Layout {
-    var spacing: CGFloat = 6
+/// Quiet Title-Case group heading matching Things 3 and Linear rhythm.
+struct GroupHeaderRow: View {
+    let title: String
+    let count: Int
+    var symbol: String? = nil
+    var tint: Color = .secondary
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x + size.width > maxWidth && x > 0 {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
+    var body: some View {
+        HStack(spacing: 7) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(tint)
             }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.primary.opacity(0.88))
+            Text("\(count)")
+                .font(.system(size: 11.5).monospacedDigit())
+                .foregroundStyle(.tertiary)
+            Spacer()
         }
-        return CGSize(width: min(maxWidth, x), height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x + size.width > bounds.maxX && x > bounds.minX {
-                x = bounds.minX
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
+        .padding(.horizontal, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 5)
     }
 }

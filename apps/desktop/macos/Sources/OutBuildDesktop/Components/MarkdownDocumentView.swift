@@ -1,232 +1,236 @@
 import SwiftUI
 
-/// Clean native macOS editorial Markdown renderer for governed documents & message bodies.
-/// Renders headings, fenced code blocks (with 1-click copy), bullet lists, quotes, and inline Markdown cleanly.
+/// Clean editorial SwiftUI Markdown renderer (Apple Notes / Craft / Linear reading rhythm).
 struct MarkdownDocumentView: View {
-    let source: String
-    var onCopy: ((String, String) -> Void)? = nil
-
-    private enum Block: Identifiable {
-        case heading(id: Int, level: Int, text: String)
-        case paragraph(id: Int, text: String)
-        case bullet(id: Int, text: String)
-        case quote(id: Int, text: String)
-        case code(id: Int, language: String, content: String)
-        case rule(id: Int)
-
-        var id: Int {
-            switch self {
-            case .heading(let id, _, _),
-                 .paragraph(let id, _),
-                 .bullet(let id, _),
-                 .quote(let id, _),
-                 .code(let id, _, _),
-                 .rule(let id):
-                return id
-            }
-        }
-    }
+    let markdown: String
+    var onCopyCode: ((String) -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(parseBlocks(source)) { block in
-                switch block {
-                case .heading(_, let level, let text):
-                    Text(inlineMarkdown(text))
-                        .font(headingFont(level))
-                        .foregroundStyle(.primary)
-                        .padding(.top, level == 1 ? 8 : 12)
-                        .textSelection(.enabled)
-
-                case .paragraph(_, let text):
-                    Text(inlineMarkdown(text))
-                        .font(.system(size: 13.5))
-                        .lineSpacing(4.5)
-                        .foregroundStyle(.primary.opacity(0.9))
-                        .textSelection(.enabled)
-
-                case .bullet(_, let text):
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(OutBuildTheme.signal)
-                        Text(inlineMarkdown(text))
-                            .font(.system(size: 13.5))
-                            .lineSpacing(4)
-                            .foregroundStyle(.primary.opacity(0.9))
-                            .textSelection(.enabled)
-                    }
-                    .padding(.leading, 4)
-
-                case .quote(_, let text):
-                    HStack(alignment: .top, spacing: 10) {
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(OutBuildTheme.signal.opacity(0.6))
-                            .frame(width: 2.5)
-                        Text(inlineMarkdown(text))
-                            .font(.system(size: 13))
-                            .lineSpacing(4)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                    .padding(.vertical, 4)
-
-                case .code(_, let language, let content):
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack {
-                            Text(language.isEmpty ? "code" : language)
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            if let onCopy {
-                                Button {
-                                    onCopy(content, "code snippet")
-                                } label: {
-                                    Label("Copy", systemImage: "doc.on.doc")
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(OutBuildTheme.subtleFill)
-
-                        Divider().overlay(OutBuildTheme.hairline)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            Text(content)
-                                .font(.system(size: 12, design: .monospaced))
-                                .lineSpacing(3.5)
-                                .foregroundStyle(.primary.opacity(0.92))
-                                .textSelection(.enabled)
-                                .padding(12)
-                        }
-                    }
-                    .background(OutBuildTheme.listCanvas, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
-                    )
-                    .padding(.vertical, 4)
-
-                case .rule:
-                    Divider()
-                        .overlay(OutBuildTheme.hairline)
-                        .padding(.vertical, 6)
-                }
+        VStack(alignment: .leading, spacing: 11) {
+            ForEach(Array(parseBlocks(markdown).enumerated()), id: \.offset) { _, block in
+                blockView(block)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+    }
+
+    private enum Block {
+        case heading(level: Int, text: String)
+        case paragraph(String)
+        case bullet(String)
+        case numbered(prefix: String, text: String)
+        case quote(String)
+        case code(language: String, content: String)
+        case divider
+    }
+
+    @ViewBuilder
+    private func blockView(_ block: Block) -> some View {
+        switch block {
+        case .heading(let level, let text):
+            inlineText(text)
+                .font(headingFont(level))
+                .foregroundStyle(.primary)
+                .padding(.top, level == 1 ? 12 : 8)
+                .padding(.bottom, 2)
+
+        case .paragraph(let text):
+            inlineText(text)
+                .font(.system(size: 13.5))
+                .lineSpacing(4.5)
+                .foregroundStyle(.primary.opacity(0.92))
+
+        case .bullet(let text):
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Text("•")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                inlineText(text)
+                    .font(.system(size: 13.5))
+                    .lineSpacing(4)
+                    .foregroundStyle(.primary.opacity(0.92))
+            }
+            .padding(.leading, 4)
+
+        case .numbered(let prefix, let text):
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(prefix)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 20, alignment: .trailing)
+                inlineText(text)
+                    .font(.system(size: 13.5))
+                    .lineSpacing(4)
+                    .foregroundStyle(.primary.opacity(0.92))
+            }
+
+        case .quote(let text):
+            HStack(spacing: 12) {
+                Capsule()
+                    .fill(OutBuildTheme.hairlineStrong)
+                    .frame(width: 2.5)
+                inlineText(text)
+                    .font(.system(size: 13.5))
+                    .lineSpacing(4)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
+
+        case .code(let language, let content):
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(language.isEmpty ? "Code" : language)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                    Spacer()
+                    if let onCopyCode {
+                        Button {
+                            onCopyCode(content)
+                        } label: {
+                            Label("Copy", systemImage: "doc.on.doc")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+
+                Divider().overlay(OutBuildTheme.hairline)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(content)
+                        .font(.system(size: 12, design: .monospaced))
+                        .lineSpacing(3.5)
+                        .foregroundStyle(.primary.opacity(0.9))
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+            )
+
+        case .divider:
+            Divider()
+                .overlay(OutBuildTheme.hairline)
+                .padding(.vertical, 6)
+        }
     }
 
     private func headingFont(_ level: Int) -> Font {
         switch level {
         case 1: return .system(size: 20, weight: .semibold)
-        case 2: return .system(size: 16, weight: .semibold)
-        default: return .system(size: 14, weight: .semibold)
+        case 2: return .system(size: 16.5, weight: .semibold)
+        case 3: return .system(size: 14.5, weight: .semibold)
+        default: return .system(size: 13.5, weight: .semibold)
         }
     }
 
-    private func inlineMarkdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(text)
+    private func inlineText(_ raw: String) -> Text {
+        if let attributed = try? AttributedString(
+            markdown: raw,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            return Text(attributed)
+        }
+        return Text(raw)
     }
 
-    private func parseBlocks(_ text: String) -> [Block] {
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        var result: [Block] = []
-        var nextID = 0
+    private func parseBlocks(_ source: String) -> [Block] {
+        let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var blocks: [Block] = []
+        var paragraphBuffer: [String] = []
         var inCode = false
         var codeLang = ""
-        var codeLines: [String] = []
-        var paraLines: [String] = []
+        var codeBuffer: [String] = []
 
         func flushParagraph() {
-            let joined = paraLines.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !joined.isEmpty {
-                result.append(.paragraph(id: nextID, text: joined))
-                nextID += 1
-            }
-            paraLines.removeAll()
+            let joined = paragraphBuffer.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !joined.isEmpty { blocks.append(.paragraph(joined)) }
+            paragraphBuffer.removeAll()
         }
 
-        for raw in lines {
-            let trimmed = raw.trimmingCharacters(in: .whitespaces)
-
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 if inCode {
-                    result.append(.code(id: nextID, language: codeLang, content: codeLines.joined(separator: "\n")))
-                    nextID += 1
-                    codeLines.removeAll()
+                    blocks.append(.code(language: codeLang, content: codeBuffer.joined(separator: "\n")))
+                    codeBuffer.removeAll()
                     codeLang = ""
                     inCode = false
                 } else {
                     flushParagraph()
-                    codeLang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                     inCode = true
+                    codeLang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                 }
                 continue
             }
-
             if inCode {
-                codeLines.append(raw)
+                codeBuffer.append(line)
                 continue
             }
-
             if trimmed.isEmpty {
                 flushParagraph()
                 continue
             }
-
-            if trimmed == "---" || trimmed == "***" {
+            if trimmed == "---" || trimmed == "***" || trimmed == "___" {
                 flushParagraph()
-                result.append(.rule(id: nextID))
-                nextID += 1
+                blocks.append(.divider)
                 continue
             }
-
-            if trimmed.hasPrefix("### ") {
+            if let heading = parseHeading(trimmed) {
                 flushParagraph()
-                result.append(.heading(id: nextID, level: 3, text: String(trimmed.dropFirst(4))))
-                nextID += 1
+                blocks.append(heading)
                 continue
             }
-            if trimmed.hasPrefix("## ") {
+            if trimmed.hasPrefix("> ") || trimmed == ">" {
                 flushParagraph()
-                result.append(.heading(id: nextID, level: 2, text: String(trimmed.dropFirst(3))))
-                nextID += 1
+                blocks.append(.quote(String(trimmed.dropFirst(trimmed == ">" ? 1 : 2))))
                 continue
             }
-            if trimmed.hasPrefix("# ") {
+            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("• ") {
                 flushParagraph()
-                result.append(.heading(id: nextID, level: 1, text: String(trimmed.dropFirst(2))))
-                nextID += 1
+                blocks.append(.bullet(String(trimmed.dropFirst(2))))
                 continue
             }
-
-            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+            if let numbered = parseNumbered(trimmed) {
                 flushParagraph()
-                result.append(.bullet(id: nextID, text: String(trimmed.dropFirst(2))))
-                nextID += 1
+                blocks.append(numbered)
                 continue
             }
-
-            if trimmed.hasPrefix("> ") {
-                flushParagraph()
-                result.append(.quote(id: nextID, text: String(trimmed.dropFirst(2))))
-                nextID += 1
-                continue
-            }
-
-            paraLines.append(trimmed)
+            paragraphBuffer.append(trimmed)
         }
 
-        if inCode && !codeLines.isEmpty {
-            result.append(.code(id: nextID, language: codeLang, content: codeLines.joined(separator: "\n")))
+        if inCode {
+            blocks.append(.code(language: codeLang, content: codeBuffer.joined(separator: "\n")))
+        } else {
+            flushParagraph()
         }
-        flushParagraph()
-        return result
+        return blocks
+    }
+
+    private func parseHeading(_ line: String) -> Block? {
+        var hashes = 0
+        for ch in line {
+            if ch == "#" { hashes += 1 } else { break }
+        }
+        guard hashes >= 1 && hashes <= 6 else { return nil }
+        let rest = line.dropFirst(hashes)
+        guard rest.first == " " else { return nil }
+        return .heading(level: hashes, text: rest.trimmingCharacters(in: .whitespaces))
+    }
+
+    private func parseNumbered(_ line: String) -> Block? {
+        guard let dotIdx = line.firstIndex(of: ".") else { return nil }
+        let prefix = line[..<dotIdx]
+        guard !prefix.isEmpty, prefix.allSatisfy(\.isNumber) else { return nil }
+        let after = line.index(after: dotIdx)
+        guard after < line.endIndex, line[after] == " " else { return nil }
+        return .numbered(prefix: "\(prefix).", text: String(line[line.index(after: after)...]).trimmingCharacters(in: .whitespaces))
     }
 }

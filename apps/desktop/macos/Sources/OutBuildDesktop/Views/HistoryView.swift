@@ -1,228 +1,212 @@
 import SwiftUI
 
+/// Full-width signed audit console (`history`, live `watch`, and cryptographic `verify`).
+/// Event receipts and JSON payloads display cleanly in the native right-hand `.inspector` (`⌘I`).
 struct HistoryView: View {
+    enum Mode: String, CaseIterable, Identifiable {
+        case signed = "Signed History"
+        case live = "Live Watch"
+        var id: String { rawValue }
+    }
+
     @ObservedObject var workspace: Workspace
     let status: ProjectStatus
 
-    private var entries: [HistoryEntry] {
-        let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return workspace.historyEntries }
-        return workspace.historyEntries.filter {
-            $0.event.type.localizedCaseInsensitiveContains(q)
-                || $0.event.actor.localizedCaseInsensitiveContains(q)
-                || ($0.event.entity_id?.localizedCaseInsensitiveContains(q) ?? false)
-                || String($0.event.sequence).contains(q)
-        }
-    }
+    @State private var mode: Mode = .signed
+    @State private var actorFilter = ""
 
-    private var selectedEntry: HistoryEntry? {
-        if let id = workspace.selectedHistoryID, let found = entries.first(where: { $0.id == id }) {
-            return found
+    private var filteredEntries: [HistoryEntry] {
+        let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return workspace.historyEntries.filter { entry in
+            if !actorFilter.isEmpty && entry.event.actor != actorFilter { return false }
+            guard !q.isEmpty else { return true }
+            return entry.event.type.localizedCaseInsensitiveContains(q)
+                || entry.event.actor.localizedCaseInsensitiveContains(q)
+                || (entry.event.entity_id ?? "").localizedCaseInsensitiveContains(q)
+                || "#\(entry.event.sequence)".contains(q)
         }
-        return entries.first
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            integrityStrip
-            Divider().overlay(OutBuildTheme.hairline)
-
-            HSplitView {
-                listPane
-                    .frame(minWidth: 280, idealWidth: 340, maxWidth: 420)
-
-                detailPane
-                    .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .background(OutBuildTheme.readingCanvas)
-    }
-
-    private var integrityStrip: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 8) {
-                Image(systemName: chainVerified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(chainVerified ? OutBuildTheme.verified : OutBuildTheme.halted)
-                Text(chainVerified ? "Signed Chain Verified" : "Integrity Attention")
-                    .font(.system(size: 13, weight: .semibold))
-                Text("·")
-                    .foregroundStyle(.tertiary)
-                Text("\(status.integrity.event_count) events · \(status.integrity.connectivity)")
-                    .font(.system(size: 12, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-
-            if let v = workspace.verification {
-                ScopeChip(text: "head \(String(v.head.prefix(12)))", icon: "number", tint: OutBuildTheme.verified)
-            }
-
-            Spacer()
-
-            Button {
-                Task { await workspace.verify() }
-            } label: {
-                Label("Verify Chain", systemImage: "checkmark.shield")
-            }
-            .outbuildGlassButton(prominent: false)
-            .controlSize(.small)
-            .disabled(workspace.busy)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .background(OutBuildTheme.listCanvas)
-    }
-
-    private var chainVerified: Bool {
-        workspace.verification?.verified ?? status.integrity.verified
-    }
-
-    private var listPane: some View {
-        Group {
-            if entries.isEmpty {
-                ContentUnavailableView(
-                    workspace.hydratingDetails ? "Loading signed events…" : "No events in view",
-                    systemImage: "clock.arrow.circlepath"
+            // Header strip with chain integrity status, filter, and Verify action
+            HStack(spacing: 12) {
+                QuietFilterTabs(
+                    options: Mode.allCases,
+                    selection: $mode,
+                    label: \.rawValue,
+                    count: {
+                        $0 == .signed ? workspace.historyEntries.count : workspace.liveStreamEvents.count
+                    }
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(entries) { entry in
-                            eventRow(entry, selected: selectedEntry?.id == entry.id)
-                        }
-                    }
-                    .padding(8)
-                }
-                .outbuildScrollEdge()
-            }
-        }
-        .background(OutBuildTheme.listCanvas)
-    }
-
-    private func eventRow(_ entry: HistoryEntry, selected: Bool) -> some View {
-        Button {
-            workspace.selectedHistoryID = entry.id
-        } label: {
-            HStack(alignment: .center, spacing: 10) {
-                Text("#\(entry.event.sequence)")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(OutBuildTheme.signal)
-                    .frame(width: 40, alignment: .trailing)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.event.type)
-                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(entry.event.actor)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        if let entity = entry.event.entity_id, !entity.isEmpty {
-                            Text("·")
-                                .foregroundStyle(.tertiary)
-                            Text(entity)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
 
                 Spacer()
 
-                Text(OutBuildDates.relative(entry.date))
-                    .font(.system(size: 10, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                if mode == .signed {
+                    Picker("Actor", selection: $actorFilter) {
+                        Text("All Actors").tag("")
+                        ForEach(workspace.allAgents) { agent in
+                            Text(agent.display_name).tag(agent.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 130)
+                    .controlSize(.small)
+
+                    Button {
+                        Task { await workspace.verify() }
+                    } label: {
+                        Label(
+                            workspace.verification?.verified == true ? "Chain Verified" : "Verify Chain",
+                            systemImage: workspace.verification?.verified == true ? "checkmark.seal.fill" : "checkmark.seal"
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                    .outbuildGlassButton(prominent: false)
+                    .controlSize(.small)
+                    .disabled(workspace.busy)
+                } else {
+                    Button {
+                        workspace.toggleWatchStream()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(workspace.watchActive ? OutBuildTheme.verified : Color.secondary.opacity(0.4))
+                                .frame(width: 6.5, height: 6.5)
+                            Text(workspace.watchActive ? "Stop Watch" : "Start Live Watch")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                    }
+                    .outbuildGlassButton(prominent: !workspace.watchActive)
+                    .controlSize(.small)
+                }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                selected ? OutBuildTheme.selectionFill : Color.clear,
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .contentShape(Rectangle())
+            .padding(.horizontal, 28)
+            .padding(.vertical, 10)
+
+            Divider().overlay(OutBuildTheme.hairline)
+
+            if let v = workspace.verification {
+                HStack(spacing: 8) {
+                    Image(systemName: v.verified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(v.verified ? OutBuildTheme.verified : OutBuildTheme.halted)
+                    Text(v.verified ? "Cryptographic chain verified · \(v.events) signed events" : "Verification failed")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("head \(String(v.head.prefix(16)))…")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 7)
+                .background((v.verified ? OutBuildTheme.verified : OutBuildTheme.halted).opacity(0.08))
+                Divider().overlay(OutBuildTheme.hairline)
+            }
+
+            if mode == .signed {
+                signedHistoryList
+            } else {
+                liveWatchConsole
+            }
         }
-        .buttonStyle(.plain)
+        .background(OutBuildTheme.windowCanvas)
     }
 
     @ViewBuilder
-    private var detailPane: some View {
-        if let entry = selectedEntry {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            ScopeChip(text: "EVENT #\(entry.event.sequence)", icon: "link", tint: OutBuildTheme.signal)
-                            if entry.receipt?.signature != nil {
-                                ScopeChip(text: "ED25519 SIGNED", icon: "checkmark.seal.fill", tint: OutBuildTheme.verified)
-                            }
-                        }
-
-                        Text(entry.event.type)
-                            .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                            .textSelection(.enabled)
-
-                        if let date = entry.date {
-                            Text(date.formatted(date: .long, time: .standard))
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Divider().overlay(OutBuildTheme.hairline)
-
-                    VStack(spacing: 2) {
-                        MetadataFieldRow(label: "Event ID", value: entry.event.id, monospaced: true, onCopy: workspace.copyToClipboard)
-                        MetadataFieldRow(label: "Signed By", value: entry.event.actor, monospaced: true)
-                        if let entity = entry.event.entity_id, !entity.isEmpty {
-                            MetadataFieldRow(label: "Entity", value: entity, monospaced: true, onCopy: workspace.copyToClipboard)
-                        }
-                        if let fp = entry.event.actor_key_fingerprint {
-                            MetadataFieldRow(label: "Actor Key", value: fp, monospaced: true, onCopy: workspace.copyToClipboard)
-                        }
-                        if let hash = entry.event.hash {
-                            MetadataFieldRow(label: "Event SHA-256", value: hash, monospaced: true, onCopy: workspace.copyToClipboard)
-                        }
-                        if let authKey = entry.receipt?.key_fingerprint {
-                            MetadataFieldRow(label: "Authority Key", value: authKey, monospaced: true, onCopy: workspace.copyToClipboard)
-                        }
-                        if let sig = entry.receipt?.signature {
-                            MetadataFieldRow(label: "Signature", value: sig, monospaced: true, onCopy: workspace.copyToClipboard)
-                        }
-                    }
-
-                    if let v = workspace.verification {
-                        Divider().overlay(OutBuildTheme.hairline)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("VERIFIED CHAIN HEAD")
-                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                .tracking(0.9)
-                                .foregroundStyle(OutBuildTheme.verified)
-                            MetadataFieldRow(label: "Events Checked", value: "\(v.events)", monospaced: true)
-                            MetadataFieldRow(label: "Head Hash", value: v.head, monospaced: true, onCopy: workspace.copyToClipboard)
-                        }
-                    }
-                }
-                .frame(maxWidth: 700, alignment: .leading)
-                .padding(.horizontal, 32)
-                .padding(.vertical, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .background(OutBuildTheme.readingCanvas)
-            .outbuildScrollEdge()
-        } else {
+    private var signedHistoryList: some View {
+        if filteredEntries.isEmpty {
             ContentUnavailableView(
-                "Select an event",
-                systemImage: "clock.arrow.circlepath",
-                description: Text("Inspect cryptographic hashes, signing keys, and authority receipts.")
+                "No Matching Events",
+                systemImage: "waveform.path.ecg",
+                description: Text("Signed events from this project's tamper-evident log appear here.")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(OutBuildTheme.readingCanvas)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(filteredEntries) { entry in
+                        let selected = workspace.selectedHistoryID == entry.id
+                        HStack(spacing: 12) {
+                            Text("#\(entry.event.sequence)")
+                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 48, alignment: .trailing)
+
+                            Text(entry.event.type)
+                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.primary)
+                                .frame(width: 175, alignment: .leading)
+                                .lineLimit(1)
+
+                            Text(entry.event.entity_id ?? "—")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Text(entry.event.actor)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 100, alignment: .trailing)
+                                .lineLimit(1)
+
+                            Text(OutBuildDates.shortStamp(entry.date))
+                                .font(.system(size: 11).monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 28)
+                        .frame(height: 34)
+                        .background(selected ? OutBuildTheme.selectionFill : Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            workspace.selectedHistoryID = entry.id
+                            workspace.showInspector = true
+                        }
+                        Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .outbuildScrollEdge(.top)
+        }
+    }
+
+    @ViewBuilder
+    private var liveWatchConsole: some View {
+        if workspace.liveStreamEvents.isEmpty {
+            ContentUnavailableView(
+                workspace.watchActive ? "Listening for Events…" : "Live Watch Inactive",
+                systemImage: "dot.radiowaves.left.and.right",
+                description: Text("Start Live Watch to stream real-time events from `outbuild watch`.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(workspace.liveStreamEvents) { item in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(item.timestamp.formatted(date: .omitted, time: .standard))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 68, alignment: .leading)
+                            Text(item.stream)
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(OutBuildTheme.signal)
+                                .frame(width: 72, alignment: .leading)
+                            Text(item.line)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(.primary.opacity(0.9))
+                                .textSelection(.enabled)
+                        }
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 3)
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+            .outbuildScrollEdge(.top)
         }
     }
 }

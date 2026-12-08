@@ -1,9 +1,21 @@
 import SwiftUI
 
+/// Apple Notes / Craft inspired 3-column reading & authoring workspace covering
+/// Governed Documents, Local Drafts, and Verified Artifacts.
 struct DocumentsView: View {
-    @ObservedObject var workspace: Workspace
+    enum Mode: String, CaseIterable, Identifiable {
+        case docs = "Docs"
+        case drafts = "Drafts"
+        case artifacts = "Artifacts"
+        var id: String { rawValue }
+    }
 
-    private var docs: [GovernedDocument] {
+    @ObservedObject var workspace: Workspace
+    @State private var mode: Mode = .docs
+    @State private var notifyDocID: String?
+    @State private var supersedeDocID: String?
+
+    private var filteredDocs: [GovernedDocument] {
         let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return workspace.allDocuments }
         return workspace.allDocuments.filter {
@@ -14,178 +26,431 @@ struct DocumentsView: View {
     }
 
     private var selectedDoc: GovernedDocument? {
-        if let id = workspace.selectedDocumentID, let found = docs.first(where: { $0.id == id }) {
+        if let id = workspace.selectedDocumentID, let found = filteredDocs.first(where: { $0.id == id }) {
             return found
         }
-        return docs.first
+        return filteredDocs.first
+    }
+
+    private var selectedDraft: LocalDraft? {
+        if let id = workspace.selectedDraftID, let found = workspace.drafts.first(where: { $0.id == id }) {
+            return found
+        }
+        return workspace.drafts.first
+    }
+
+    private var selectedArtifact: DetailedArtifact? {
+        if let id = workspace.selectedArtifactID, let found = workspace.allArtifacts.first(where: { $0.id == id }) {
+            return found
+        }
+        return workspace.allArtifacts.first
     }
 
     var body: some View {
-        HSplitView {
-            listPane
-                .frame(minWidth: 260, idealWidth: 310, maxWidth: 400)
-
-            detailPane
-                .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(OutBuildTheme.readingCanvas)
-    }
-
-    private var listPane: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("GOVERNED DOCUMENTS")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .tracking(0.9)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(docs.count)")
-                    .font(.system(size: 11, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+        HStack(spacing: 0) {
+            listColumn
+                .frame(width: 295)
 
             Divider().overlay(OutBuildTheme.hairline)
 
-            if docs.isEmpty {
-                ContentUnavailableView(
-                    "No governed documents",
-                    systemImage: "doc.text",
-                    description: Text("Project specs, handoffs, and design records appear here.")
-                )
+            detailCanvas
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(docs) { doc in
-                            docRow(doc, selected: selectedDoc?.id == doc.id)
-                        }
-                    }
-                    .padding(8)
-                }
-                .outbuildScrollEdge()
-            }
         }
-        .background(OutBuildTheme.listCanvas)
+        .background(OutBuildTheme.editorialCanvas)
+        .sheet(item: Binding(
+            get: { notifyDocID.map(DocIDBox.init) },
+            set: { notifyDocID = $0?.id }
+        )) { box in
+            NotifyDocumentSheet(workspace: workspace, docID: box.id)
+        }
+        .sheet(item: Binding(
+            get: { supersedeDocID.map(DocIDBox.init) },
+            set: { supersedeDocID = $0?.id }
+        )) { box in
+            SupersedeDocumentSheet(workspace: workspace, docID: box.id)
+        }
     }
 
-    private func docRow(_ doc: GovernedDocument, selected: Bool) -> some View {
-        Button {
-            workspace.selectedDocumentID = doc.id
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(doc.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer()
-                }
-                HStack(spacing: 6) {
-                    Text(doc.id)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    if let v = doc.version {
-                        Text("v\(v)")
-                            .font(.system(size: 10, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(.tertiary)
+    // MARK: - List Column
+
+    private var listColumn: some View {
+        VStack(spacing: 0) {
+            HStack {
+                QuietFilterTabs(
+                    options: Mode.allCases,
+                    selection: $mode,
+                    label: \.rawValue,
+                    count: {
+                        switch $0 {
+                        case .docs: return workspace.allDocuments.count
+                        case .drafts: return workspace.drafts.count
+                        case .artifacts: return workspace.allArtifacts.count
+                        }
                     }
-                    Text(OutBuildDates.relative(doc.updatedDate))
-                        .font(.system(size: 10, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                )
+                Spacer()
+                Button {
+                    switch mode {
+                    case .docs: workspace.activeSheet = .createDocument
+                    case .drafts: workspace.activeSheet = .saveDraft()
+                    case .artifacts: workspace.addArtifactFromPanel()
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .medium))
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("New \(mode.rawValue.dropLast())")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                selected ? OutBuildTheme.selectionFill : Color.clear,
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .contentShape(Rectangle())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+
+            Divider().overlay(OutBuildTheme.hairline)
+
+            switch mode {
+            case .docs:
+                docsList
+            case .drafts:
+                draftsList
+            case .artifacts:
+                artifactsList
+            }
         }
-        .buttonStyle(.plain)
+        .background(OutBuildTheme.windowCanvas)
     }
 
     @ViewBuilder
-    private var detailPane: some View {
-        if let doc = selectedDoc {
+    private var docsList: some View {
+        if filteredDocs.isEmpty {
+            ContentUnavailableView("No Documents", systemImage: "doc.text", description: Text("Create a governed spec with ⌘N."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            ScopeChip(text: doc.id, icon: "doc.text", tint: OutBuildTheme.signal)
-                            if let v = doc.version {
-                                ScopeChip(text: "v\(v)")
+                LazyVStack(spacing: 1) {
+                    ForEach(filteredDocs) { doc in
+                        let selected = selectedDoc?.id == doc.id
+                        Button {
+                            workspace.selectedDocumentID = doc.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(doc.title)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("v\(doc.version ?? 1)")
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                HStack {
+                                    Text(doc.id)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(OutBuildDates.shortStamp(doc.updatedDate))
+                                        .font(.system(size: 10.5).monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
                             }
-                            if let seq = doc.updated_sequence ?? doc.created_sequence {
-                                ScopeChip(text: "seq #\(seq)")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+            .outbuildScrollEdge(.top)
+        }
+    }
+
+    @ViewBuilder
+    private var draftsList: some View {
+        if workspace.drafts.isEmpty {
+            ContentUnavailableView("No Local Drafts", systemImage: "note.text", description: Text("Save a local scratch draft before publishing."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 1) {
+                    ForEach(workspace.drafts) { draft in
+                        let selected = selectedDraft?.id == draft.id
+                        Button {
+                            workspace.selectedDraftID = draft.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(draft.id)
+                                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(draft.kind)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(OutBuildDates.shortStamp(draft.updatedDate))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var artifactsList: some View {
+        if workspace.allArtifacts.isEmpty {
+            ContentUnavailableView("No Artifacts", systemImage: "shippingbox", description: Text("Add a file artifact to track its SHA-256 integrity."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 1) {
+                    ForEach(workspace.allArtifacts) { art in
+                        let selected = selectedArtifact?.id == art.id
+                        Button {
+                            workspace.selectedArtifactID = art.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(art.name)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(art.formattedSize)
+                                        .font(.system(size: 10.5).monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+                                Text(String(art.sha256.prefix(16)) + "…")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    // MARK: - Editorial Reading Canvas
+
+    @ViewBuilder
+    private var detailCanvas: some View {
+        switch mode {
+        case .docs:
+            if let doc = selectedDoc {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text("Version \(doc.version ?? 1)")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                if let author = doc.author {
+                                    Text("·").foregroundStyle(.tertiary)
+                                    Text(author).font(.system(size: 12)).foregroundStyle(.secondary)
+                                }
+                                if let date = doc.updatedDate {
+                                    Text("·").foregroundStyle(.tertiary)
+                                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Edit") { workspace.activeSheet = .editDocument(id: doc.id) }
+                                    .controlSize(.small)
+                                Menu {
+                                    Button("Notify Recipients…") { notifyDocID = doc.id }
+                                    Button("Supersede Document…") { supersedeDocID = doc.id }
+                                    Divider()
+                                    Button("Copy Markdown") { workspace.copyToClipboard(doc.cleanBody, label: doc.title) }
+                                    Button("Inspect Provenance") { workspace.showInspector = true }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                            }
+
+                            Text(doc.title)
+                                .font(.system(size: 22, weight: .semibold))
+                                .textSelection(.enabled)
+                        }
+
+                        Divider().overlay(OutBuildTheme.hairline)
+
+                        MarkdownDocumentView(markdown: doc.cleanBody) { code in
+                            workspace.copyToClipboard(code, label: "code")
+                        }
+                    }
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(.horizontal, 44)
+                    .padding(.vertical, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .outbuildScrollEdge(.top)
+            } else {
+                ContentUnavailableView("Select a Document", systemImage: "doc.text")
+            }
+
+        case .drafts:
+            if let draft = selectedDraft {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(draft.id)
+                                    .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                                Text("Local \(draft.kind) draft · Non-authoritative")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button {
-                                workspace.copyToClipboard(doc.cleanBody, label: doc.title)
-                            } label: {
-                                Label("Copy Markdown", systemImage: "doc.on.doc")
-                                    .font(.system(size: 11.5))
+                            Button("Edit Draft") { workspace.activeSheet = .saveDraft(existingID: draft.id) }
+                            Button("Delete", role: .destructive) {
+                                Task { _ = await workspace.deleteDraft(id: draft.id) }
                             }
-                            .outbuildGlassButton(prominent: false)
-                            .controlSize(.small)
                         }
-
-                        Text(doc.title)
-                            .font(.system(size: 24, weight: .semibold))
-                            .textSelection(.enabled)
-
-                        HStack(spacing: 10) {
-                            if let author = doc.author {
-                                Label(author, systemImage: "person.crop.circle")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let updated = doc.updatedDate {
-                                Text("·")
-                                    .foregroundStyle(.tertiary)
-                                Text("Updated \(updated.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            }
+                        Divider().overlay(OutBuildTheme.hairline)
+                        MarkdownDocumentView(markdown: draft.editableText) { code in
+                            workspace.copyToClipboard(code, label: "draft")
                         }
                     }
-
-                    if !doc.tagList.isEmpty {
-                        ChipFlowLayout(spacing: 6) {
-                            ForEach(doc.tagList, id: \.self) { tag in
-                                ScopeChip(text: "#\(tag)")
-                            }
-                        }
-                    }
-
-                    Divider().overlay(OutBuildTheme.hairline)
-
-                    MarkdownDocumentView(source: doc.cleanBody, onCopy: workspace.copyToClipboard)
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(.horizontal, 44)
+                    .padding(.vertical, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: 720, alignment: .leading)
-                .padding(.horizontal, 34)
-                .padding(.vertical, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ContentUnavailableView("Select or Create a Draft", systemImage: "note.text")
             }
-            .background(OutBuildTheme.readingCanvas)
-            .outbuildScrollEdge()
-        } else {
-            ContentUnavailableView(
-                "Select a document",
-                systemImage: "doc.text",
-                description: Text("Read governed project specs, architecture records, and handoffs.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(OutBuildTheme.readingCanvas)
+
+        case .artifacts:
+            if let art = selectedArtifact {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(art.name)
+                                    .font(.system(size: 20, weight: .semibold))
+                                Text("\(art.media_type) · \(art.formattedSize)")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Verify Integrity") {
+                                Task { _ = await workspace.verifyArtifact(sha256: art.sha256) }
+                            }
+                            .outbuildGlassButton(prominent: true)
+                        }
+                        Divider().overlay(OutBuildTheme.hairline)
+                        InspectorRow(label: "SHA-256", value: art.sha256, monospaced: true, onCopy: workspace.copyToClipboard)
+                        if let storage = art.storage {
+                            InspectorRow(label: "Storage", value: storage, monospaced: true)
+                        }
+                        if let date = art.createdDate {
+                            InspectorRow(label: "Added", value: date.formatted(date: .abbreviated, time: .shortened))
+                        }
+                    }
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .padding(.horizontal, 44)
+                    .padding(.vertical, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                ContentUnavailableView("No Artifact Selected", systemImage: "shippingbox")
+            }
         }
+    }
+}
+
+private struct DocIDBox: Identifiable { let id: String }
+
+private struct NotifyDocumentSheet: View {
+    @ObservedObject var workspace: Workspace
+    let docID: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var principals = ""
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Notify Principals for \(docID)")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TextField("Comma-separated actor IDs", text: $principals)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Cancel") { dismiss() }
+                Spacer()
+                Button("Send Notification") {
+                    let list = principals.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                    Task {
+                        if await workspace.notifyDocument(id: docID, principals: list) { dismiss() }
+                    }
+                }
+                .outbuildGlassButton(prominent: true)
+                .disabled(principals.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 400)
+    }
+}
+
+private struct SupersedeDocumentSheet: View {
+    @ObservedObject var workspace: Workspace
+    let docID: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var replacementID = ""
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Supersede \(docID)")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TextField("Replacement document ID", text: $replacementID)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Cancel") { dismiss() }
+                Spacer()
+                Button("Supersede") {
+                    Task {
+                        if await workspace.supersedeDocument(id: docID, replacementID: replacementID) { dismiss() }
+                    }
+                }
+                .outbuildGlassButton(prominent: true)
+                .disabled(replacementID.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 400)
     }
 }

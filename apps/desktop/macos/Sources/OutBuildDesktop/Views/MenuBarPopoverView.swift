@@ -1,132 +1,146 @@
-import AppKit
 import SwiftUI
 
-/// Ambient macOS Menu Bar popover showing live OutBuild attention items without switching windows.
+/// Lean, calm macOS Menu Bar popover — zero custom background overrides so native popover translucency shines.
 struct MenuBarPopoverView: View {
     @ObservedObject var workspace: Workspace
     let openMainWindow: () -> Void
 
-    private var urgentItems: [InboxEntry] {
-        Array(workspace.allInboxEntries.filter(\.needsAttention).prefix(5))
+    private var pendingEntries: [InboxEntry] {
+        workspace.allInboxEntries.filter(\.needsAttention)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 9) {
-                OutwardFrameMark(size: 22, animated: false, showTile: true)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                OutwardFrameMark(size: 20, showTile: true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(workspace.project?.lastPathComponent ?? "OutBuild")
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
-                    if let status = workspace.status {
-                        Text("\(workspace.currentActor) · \(status.integrity.event_count) signed events")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("No project open")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(workspace.status?.integrity.verified == true
+                         ? "Verified · \(workspace.currentActor)"
+                         : "No project open")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
-                if let status = workspace.status {
-                    Circle()
-                        .fill(status.integrity.verified ? OutBuildTheme.verified : OutBuildTheme.halted)
-                        .frame(width: 7, height: 7)
+                Button {
+                    Task { await workspace.refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12))
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(workspace.project == nil || workspace.busy)
+                .help("Refresh")
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
             Divider().overlay(OutBuildTheme.hairline)
 
             if workspace.project == nil {
-                Button {
-                    openMainWindow()
-                    workspace.chooseProject()
-                } label: {
-                    Label("Open OutBuild Project…", systemImage: "folder")
-                        .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Open a project to monitor actions, invocations, and approvals.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Button("Open Project…") {
+                        openMainWindow()
+                        workspace.chooseProject()
+                    }
+                    .outbuildGlassButton(prominent: true)
+                    .controlSize(.small)
                 }
-                .outbuildGlassButton(prominent: true)
-            } else if urgentItems.isEmpty {
-                HStack(spacing: 8) {
+                .padding(14)
+            } else if pendingEntries.isEmpty {
+                HStack(spacing: 9) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(OutBuildTheme.verified)
-                    Text("No pending actions or approvals.")
+                    Text("All caught up — no pending actions.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 6)
+                .padding(14)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("NEEDS YOUR ATTENTION")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .tracking(0.8)
+                    Text("Needs Action (\(pendingEntries.count))")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
 
-                    ForEach(urgentItems) { item in
-                        Button {
-                            workspace.jump(to: .inbox(item.id))
-                            openMainWindow()
-                        } label: {
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(OutBuildTheme.signal)
-                                    .frame(width: 6, height: 6)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.title)
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text("\(item.badge) · from \(item.sender)")
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                    ForEach(pendingEntries.prefix(5)) { entry in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(OutBuildTheme.signal)
+                                .frame(width: 6, height: 6)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.title)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .lineLimit(1)
+                                Text("\(entry.sender) · \(entry.kind)")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
-                            .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            Spacer(minLength: 6)
+                            if case .action(let actionID) = entry.target,
+                               let profile = workspace.preferredLocalProfile {
+                                Button("Ack") {
+                                    Task { await workspace.acknowledgeAs(actionID: actionID, profileID: profile.id) }
+                                }
+                                .controlSize(.mini)
+                                .buttonStyle(.bordered)
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            workspace.jump(to: .inbox(entry.id))
+                            openMainWindow()
+                        }
                     }
                 }
+                .padding(.bottom, 6)
             }
 
             Divider().overlay(OutBuildTheme.hairline)
 
-            HStack(spacing: 8) {
-                Button("Open Workspace") {
+            HStack {
+                Button("Open OutBuild") {
                     openMainWindow()
                 }
-                .outbuildGlassButton(prominent: false)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+
+                Spacer()
 
                 if workspace.project != nil {
                     Button {
-                        Task { await workspace.refresh() }
+                        openMainWindow()
+                        workspace.activeSheet = .composeMessage()
                     } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 12))
                     }
-                    .outbuildGlassButton(prominent: false)
-                    .controlSize(.small)
-                    .disabled(workspace.busy)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Compose Message")
                 }
-
-                Spacer()
 
                 Button("Quit") {
                     NSApp.terminate(nil)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11.5))
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
-        .padding(14)
         .frame(width: 310)
     }
 }

@@ -4,10 +4,12 @@ import SwiftUI
 enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
     case inbox = "Inbox"
     case work = "Work"
+    case invocations = "Invocations"
     case documents = "Documents"
-    case team = "Team"
+    case activity = "Activity"
+    case agents = "Agents & Runtimes"
     case approvals = "Approvals"
-    case timeline = "Timeline"
+    case project = "Project"
 
     var id: Self { self }
 
@@ -15,10 +17,12 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .inbox: return "tray"
         case .work: return "checklist"
+        case .invocations: return "bolt.horizontal"
         case .documents: return "doc.text"
-        case .team: return "person.2"
+        case .activity: return "waveform.path.ecg"
+        case .agents: return "cpu"
         case .approvals: return "checkmark.shield"
-        case .timeline: return "clock.arrow.circlepath"
+        case .project: return "slider.horizontal.3"
         }
     }
 
@@ -26,17 +30,53 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .inbox: return "1"
         case .work: return "2"
-        case .documents: return "3"
-        case .team: return "4"
-        case .approvals: return "5"
-        case .timeline: return "6"
+        case .invocations: return "3"
+        case .documents: return "4"
+        case .activity: return "5"
+        case .agents: return "6"
+        case .approvals: return "7"
+        case .project: return "8"
+        }
+    }
+}
+
+enum WorkspaceSheet: Identifiable, Hashable {
+    case composeMessage(replyTo: String? = nil, taskID: String? = nil)
+    case createTask
+    case lockWorktree
+    case requestInvocation(target: String? = nil, taskID: String? = nil)
+    case createDocument
+    case editDocument(id: String)
+    case saveDraft(existingID: String? = nil)
+    case registerAgent
+    case registerRuntime
+    case addProvider
+    case requestApproval
+    case setEnv(key: String? = nil, value: String? = nil)
+    case initProject
+
+    var id: String {
+        switch self {
+        case .composeMessage(let r, let t): return "compose:\(r ?? ""):\(t ?? "")"
+        case .createTask: return "createTask"
+        case .lockWorktree: return "lockWorktree"
+        case .requestInvocation(let tgt, let t): return "requestInvocation:\(tgt ?? ""):\(t ?? "")"
+        case .createDocument: return "createDocument"
+        case .editDocument(let id): return "editDocument:\(id)"
+        case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
+        case .registerAgent: return "registerAgent"
+        case .registerRuntime: return "registerRuntime"
+        case .addProvider: return "addProvider"
+        case .requestApproval: return "requestApproval"
+        case .setEnv(let k, _): return "setEnv:\(k ?? "new")"
+        case .initProject: return "initProject"
         }
     }
 }
 
 @MainActor
 final class Workspace: ObservableObject {
-    // MARK: - Core Contract Properties (Preserved 100% for NativeWorkspaceTests)
+    // MARK: - Core Contract Properties (Preserved 100% for Codex's NativeWorkspaceTests)
 
     @Published private(set) var project: URL?
     @Published private(set) var status: ProjectStatus?
@@ -48,40 +88,74 @@ final class Workspace: ObservableObject {
     @Published private(set) var notice: String?
     @Published private(set) var error: String?
 
-    // MARK: - Enriched Native UX State
+    // MARK: - Full Control-Plane State (All 129 CLI Paths)
 
     @Published private(set) var detailedTasks: [String: DetailedTask] = [:]
+    @Published private(set) var allMessagesMap: [String: InboxMessage] = [:]
     @Published private(set) var inboxMessages: [String: InboxMessage] = [:]
     @Published private(set) var documents: [String: GovernedDocument] = [:]
+    @Published private(set) var drafts: [LocalDraft] = []
+    @Published private(set) var artifacts: [String: DetailedArtifact] = [:]
+    @Published private(set) var invocations: [String: DetailedInvocation] = [:]
+    @Published private(set) var invocationDeliveries: [String: DetailedInvocationDelivery] = [:]
+    @Published private(set) var invocationPolicies: [String: DetailedInvocationPolicy] = [:]
+    @Published private(set) var runtimes: [String: DetailedRuntime] = [:]
+    @Published private(set) var providerListings: [String: ProviderListing] = [:]
     @Published private(set) var detailedAgents: [String: DetailedAgent] = [:]
     @Published private(set) var detailedApprovals: [String: DetailedApproval] = [:]
+    @Published private(set) var envEntries: [String: DetailedEnvEntry] = [:]
+    @Published private(set) var projectSettings: DetailedProjectSettings?
+    @Published private(set) var detailedIntegrity: DetailedIntegrity?
     @Published private(set) var historyEntries: [HistoryEntry] = []
+
+    // On-Demand Diagnostics & System State
+    @Published private(set) var doctorReport: DoctorReport?
+    @Published private(set) var resolvedConfigJSON: String?
+    @Published private(set) var upgradePlanJSON: String?
+    @Published private(set) var agentInstructionsText: String?
+    @Published private(set) var cliVersionString: String = ""
     @Published private(set) var hydratingDetails = false
     @Published private(set) var lastRefreshedAt: Date?
     @Published private(set) var lastReceipt: Receipt?
     @Published private(set) var recentProjects: [URL] = []
 
-    // MARK: - Navigation & Selection State
+    // Live Streams & Managed Processes
+    @Published private(set) var watchActive = false
+    @Published private(set) var invocationListenActive = false
+    @Published private(set) var liveStreamEvents: [LiveStreamEvent] = []
+    let processController = ManagedProcessController()
 
+    // Navigation, Selection, Sheets & Inspector
     @Published var section: WorkspaceSection = .inbox
     @Published var searchQuery = ""
+    @Published var showInspector = false
     @Published var showCommandPalette = false
+    @Published var activeSheet: WorkspaceSheet?
+    @Published var elevatedRequest: ElevatedOperationRequest?
+
     @Published var selectedInboxID: String?
     @Published var selectedTaskID: String?
+    @Published var selectedInvocationID: String?
     @Published var selectedDocumentID: String?
+    @Published var selectedDraftID: String?
+    @Published var selectedArtifactID: String?
     @Published var selectedAgentID: String?
+    @Published var selectedRuntimeID: String?
+    @Published var selectedProviderID: String?
     @Published var selectedApprovalID: String?
     @Published var selectedHistoryID: String?
 
     private static let recentProjectsKey = "dev.outbuild.desktop.recentProjects"
     private static let rememberedProfilesKey = "dev.outbuild.desktop.rememberedProfiles"
     private var hydrationGeneration = 0
+    private var watchTask: Task<Void, Never>?
+    private var invocationListenTask: Task<Void, Never>?
 
     init() {
         loadRecentProjects()
     }
 
-    private var client: OutBuildClient? {
+    var client: OutBuildClient? {
         project.map {
             OutBuildClient(executable: OutBuildClient.installedCLI, project: $0, profile: selectedProfile)
         }
@@ -92,6 +166,10 @@ final class Workspace: ObservableObject {
             && selectedProfile?.actor == status?.acting_as.actor && selectedProfile != nil
     }
 
+    var canMutate: Bool {
+        !busy && project != nil && selectedProfile != nil
+    }
+
     var isReadOnly: Bool {
         selectedProfile == nil
     }
@@ -100,7 +178,6 @@ final class Workspace: ObservableObject {
         selectedProfile?.actor ?? status?.acting_as.actor ?? "OutBuild"
     }
 
-    /// Best local profile to suggest for 1-click unlock when currently in Read-Only mode.
     var preferredLocalProfile: LocalProfile? {
         if let selected = selectedProfile { return selected }
         if let project, let savedID = rememberedProfileID(for: project),
@@ -117,7 +194,7 @@ final class Workspace: ObservableObject {
         return profiles.first
     }
 
-    // MARK: - Rich Sorted Projections
+    // MARK: - Sorted Projections
 
     var pendingActionCount: Int {
         actions.values.filter { $0.status == "PENDING" }.count
@@ -127,203 +204,230 @@ final class Workspace: ObservableObject {
         allApprovals.filter { $0.status == "PENDING" }
     }
 
+    var openInvocationCount: Int {
+        allInvocations.filter { ["QUEUED", "PENDING", "CLAIMED", "RUNNING", "DEFERRED", "WAITING"].contains($0.status.uppercased()) }.count
+    }
+
     var totalAttentionCount: Int {
         pendingActionCount + pendingApprovals.count
     }
 
     var allInboxEntries: [InboxEntry] {
         var entries: [InboxEntry] = []
-        var seenMessageIDs = Set<String>()
+        var seenIDs = Set<String>()
 
-        // 1. Pending approvals surface at top of Inbox attention queue
         for approval in pendingApprovals {
             entries.append(InboxEntry(
                 id: "approval:\(approval.id)",
                 target: .approval(id: approval.id),
-                badge: "\(approval.tier) GATE",
+                kind: "\(approval.tier) APPROVAL",
                 title: approval.action,
                 sender: approval.requester ?? "agent",
-                preview: approval.reason ?? "Requires your explicit sign-off.",
+                preview: approval.reason ?? "Requires explicit sign-off.",
                 status: approval.status,
                 needsAttention: true,
+                isUnread: true,
                 date: approval.createdDate,
                 taskID: nil
             ))
         }
 
-        // 2. Recipient-scoped Open ACTIONs from workspace snapshot (enriched with full inbox body if loaded)
         for (id, action) in actions {
-            seenMessageIDs.insert(id)
-            let full = inboxMessages[id]
+            seenIDs.insert(id)
+            let full = inboxMessages[id] ?? allMessagesMap[id]
+            let pending = action.status == "PENDING"
             entries.append(InboxEntry(
                 id: "action:\(id)",
                 target: .action(id: id),
-                badge: "ACTION",
+                kind: full?.kind ?? "ACTION",
                 title: action.subject,
                 sender: action.from,
                 preview: full?.cleanBody.isEmpty == false ? full!.cleanBody : "Open action addressed to \(currentActor).",
                 status: action.status,
-                needsAttention: action.status == "PENDING",
+                needsAttention: pending,
+                isUnread: pending,
                 date: full?.createdDate,
                 taskID: full?.task_id
             ))
         }
 
-        // 3. Remaining inbox messages (FYI, DECISION, CONTRACT, BLOCKER, historical)
-        for message in inboxMessages.values where !seenMessageIDs.contains(message.id) {
-            let myStatus = message.recipientStatus(for: currentActor)
-            let pending = message.kind == "ACTION" && myStatus == "PENDING"
+        let sourceMessages = inboxMessages.isEmpty ? allMessagesMap : inboxMessages
+        for msg in sourceMessages.values where !seenIDs.contains(msg.id) {
+            seenIDs.insert(msg.id)
+            let recipStatus = msg.recipientStatus(for: currentActor)
+            let attention = (msg.kind == "ACTION" || msg.kind == "BLOCKER" || msg.kind == "CONTRACT" || msg.kind == "DECISION")
+                && (recipStatus == "PENDING" || recipStatus == "UNREAD")
             entries.append(InboxEntry(
-                id: "msg:\(message.id)",
-                target: .message(id: message.id),
-                badge: message.kind,
-                title: message.subject,
-                sender: message.from,
-                preview: message.cleanBody.isEmpty ? "No body attached." : message.cleanBody,
-                status: myStatus,
-                needsAttention: pending,
-                date: message.createdDate,
-                taskID: message.task_id
+                id: "msg:\(msg.id)",
+                target: .message(id: msg.id),
+                kind: msg.kind,
+                title: msg.subject,
+                sender: msg.from,
+                preview: msg.cleanBody.isEmpty ? "No message body." : msg.cleanBody,
+                status: recipStatus,
+                needsAttention: attention,
+                isUnread: recipStatus == "PENDING" || recipStatus == "UNREAD",
+                date: msg.createdDate,
+                taskID: msg.task_id
             ))
         }
 
         return entries.sorted { lhs, rhs in
             if lhs.needsAttention != rhs.needsAttention { return lhs.needsAttention }
-            switch (lhs.date, rhs.date) {
-            case let (l?, r?) where l != r: return l > r
-            default: return lhs.id < rhs.id
-            }
+            return (lhs.date ?? .distantPast) > (rhs.date ?? .distantPast)
         }
     }
 
     var allTasks: [DetailedTask] {
         if !detailedTasks.isEmpty {
-            return detailedTasks.values
-                .filter { !$0.isArchived }
-                .sorted(by: compareTasks)
+            return detailedTasks.values.sorted { ($0.updated_sequence ?? 0) > ($1.updated_sequence ?? 0) }
         }
-        guard let status else { return [] }
-        return status.tasks.values
-            .filter { !$0.archived }
-            .map {
-                DetailedTask(
-                    id: $0.id, title: $0.title, summary: nil, status: $0.status,
-                    owner: $0.owner, repository: nil, branch: nil, worktree: nil,
-                    resources: nil, external_ref: nil, risk: nil, lease_until: nil,
-                    stale_until: nil, created_at: nil, updated_at: nil,
-                    created_sequence: nil, updated_sequence: nil, archived: $0.archived
-                )
-            }
-            .sorted(by: compareTasks)
+        return (status?.tasks.values ?? Dictionary<String, WorkItem>().values).map { item in
+            DetailedTask(
+                id: item.id, title: item.title, summary: nil, status: item.status, owner: item.owner,
+                repository: nil, branch: nil, worktree: nil, resources: nil, external_ref: nil,
+                risk: nil, lease_until: nil, stale_until: nil, handoff_to: nil, offers: nil,
+                completed_at: nil, created_at: nil, updated_at: nil, created_sequence: nil,
+                updated_sequence: nil, archived: item.archived
+            )
+        }.sorted { $0.id < $1.id }
+    }
+
+    var allInvocations: [DetailedInvocation] {
+        invocations.values.sorted { ($0.updated_sequence ?? 0) > ($1.updated_sequence ?? 0) }
+    }
+
+    func deliveries(for invocationID: String) -> [DetailedInvocationDelivery] {
+        invocationDeliveries.values
+            .filter { $0.invocation_id == invocationID }
+            .sorted { $0.attempt < $1.attempt }
     }
 
     var allDocuments: [GovernedDocument] {
-        documents.values.sorted { lhs, rhs in
-            let ls = lhs.updated_sequence ?? lhs.created_sequence ?? 0
-            let rs = rhs.updated_sequence ?? rhs.created_sequence ?? 0
-            if ls != rs { return ls > rs }
-            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-        }
+        documents.values.sorted { ($0.updated_sequence ?? 0) > ($1.updated_sequence ?? 0) }
+    }
+
+    var allArtifacts: [DetailedArtifact] {
+        artifacts.values.sorted { ($0.created_sequence ?? 0) > ($1.created_sequence ?? 0) }
     }
 
     var allAgents: [DetailedAgent] {
         if !detailedAgents.isEmpty {
-            return detailedAgents.values.sorted(by: compareAgents)
+            return detailedAgents.values.sorted { lhs, rhs in
+                if lhs.isHuman != rhs.isHuman { return lhs.isHuman }
+                return lhs.display_name.localizedCaseInsensitiveCompare(rhs.display_name) == .orderedAscending
+            }
         }
-        guard let status else { return [] }
-        return status.agents.map {
+        return (status?.agents ?? [:]).map { key, value in
             DetailedAgent(
-                id: $0.key, display_name: $0.value.display_name, status: $0.value.status,
-                role: nil, principal_type: nil, key_fingerprint: nil,
-                elevated_key_fingerprint: nil, scopes: nil, capabilities: nil,
-                created_at: nil, updated_at: nil
+                id: key, display_name: value.display_name, status: value.status, role: nil,
+                principal_type: nil, public_key: nil, key_fingerprint: nil, elevated_key_fingerprint: nil,
+                scopes: nil, capabilities: nil, created_at: nil, updated_at: nil
             )
-        }.sorted(by: compareAgents)
+        }.sorted { $0.display_name < $1.display_name }
+    }
+
+    var allRuntimes: [DetailedRuntime] {
+        runtimes.values.sorted { ($0.status == "ONLINE" ? 0 : 1, $0.id) < ($1.status == "ONLINE" ? 0 : 1, $1.id) }
+    }
+
+    var allProviders: [ProviderListing] {
+        providerListings.values.sorted { lhs, rhs in
+            if lhs.isBuiltIn != rhs.isBuiltIn { return !lhs.isBuiltIn }
+            return lhs.name < rhs.name
+        }
     }
 
     var allApprovals: [DetailedApproval] {
         if !detailedApprovals.isEmpty {
-            return detailedApprovals.values.sorted(by: compareApprovals)
+            return detailedApprovals.values.sorted { lhs, rhs in
+                if (lhs.status == "PENDING") != (rhs.status == "PENDING") { return lhs.status == "PENDING" }
+                return (lhs.updated_sequence ?? 0) > (rhs.updated_sequence ?? 0)
+            }
         }
-        guard let status else { return [] }
-        return status.approvals.values.map {
+        return (status?.approvals.values ?? Dictionary<String, Approval>().values).map { item in
             DetailedApproval(
-                id: $0.id, tier: $0.tier, action: $0.action, reason: nil, status: $0.status,
-                requester: nil, approver: nil, affected: nil, expires_at: nil,
-                created_at: nil, updated_at: nil, created_sequence: nil, updated_sequence: nil
+                id: item.id, tier: item.tier, action: item.action, subject: nil, subject_digest: nil,
+                reason: nil, status: item.status, requester: nil, approver: nil, affected: nil,
+                expires_at: nil, created_at: nil, updated_at: nil, created_sequence: nil, updated_sequence: nil
             )
-        }.sorted(by: compareApprovals)
+        }.sorted { $0.id < $1.id }
     }
+
+    var allEnvEntries: [DetailedEnvEntry] {
+        envEntries.values.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
+    }
+
+    // MARK: - Command Palette Catalog (`⌘K`)
 
     var commandPaletteItems: [CommandPaletteItem] {
         var items: [CommandPaletteItem] = []
 
-        // Core commands
-        items.append(CommandPaletteItem(id: "cmd:open", category: "Commands", title: "Open OutBuild Project…", subtitle: "Browse for a local repository", icon: "folder", shortcut: "⌘O", destination: .openProject))
+        // Create & Operations
         if project != nil {
-            items.append(CommandPaletteItem(id: "cmd:refresh", category: "Commands", title: "Refresh Workspace", subtitle: "Re-read authority snapshot & timelines", icon: "arrow.clockwise", shortcut: "⌘R", destination: .refresh))
-            items.append(CommandPaletteItem(id: "cmd:verify", category: "Commands", title: "Verify Signed Event Chain", subtitle: "Cryptographically check all signed events", icon: "checkmark.shield", shortcut: "⇧⌘V", destination: .verifyHistory))
-            items.append(CommandPaletteItem(id: "cmd:finder", category: "Commands", title: "Reveal Project in Finder", subtitle: project?.path ?? "", icon: "folder.badge.gearshape", shortcut: "⇧⌘R", destination: .revealInFinder))
+            items.append(CommandPaletteItem(id: "act:compose", category: "Create", title: "Compose Message", subtitle: "Post FYI, ACTION, CONTRACT, BLOCKER, or DECISION", icon: "square.and.pencil", shortcut: "⌘N", destination: .composeMessage))
+            items.append(CommandPaletteItem(id: "act:task", category: "Create", title: "New Task", subtitle: "Create a work item with branch and declared resources", icon: "plus.circle", shortcut: nil, destination: .createTask))
+            items.append(CommandPaletteItem(id: "act:invoke", category: "Create", title: "Request Invocation", subtitle: "Dispatch a bounded instruction to an agent runtime", icon: "paperplane", shortcut: nil, destination: .requestInvocation))
+            items.append(CommandPaletteItem(id: "act:doc", category: "Create", title: "New Governed Document", subtitle: "Author a versioned spec or context document", icon: "doc.badge.plus", shortcut: nil, destination: .createDocument))
+            items.append(CommandPaletteItem(id: "act:approval", category: "Create", title: "Request Approval", subtitle: "Create an Orchestrator or Human governance gate", icon: "checkmark.shield", shortcut: nil, destination: .requestApproval))
         }
 
-        // Profiles
-        if project != nil {
+        // Navigation
+        for sec in WorkspaceSection.allCases {
             items.append(CommandPaletteItem(
-                id: "profile:readonly",
-                category: "Identity",
-                title: "Switch to Read-Only Mode",
-                subtitle: isReadOnly ? "Currently active" : "Detach local signing profile",
-                icon: "eye",
-                shortcut: nil,
-                destination: .profile("")
+                id: "nav:\(sec.rawValue)",
+                category: "Navigate",
+                title: sec.rawValue,
+                subtitle: "Switch section",
+                icon: sec.icon,
+                shortcut: "⌘\(sec.shortcutKey.character)",
+                destination: .section(sec)
             ))
+        }
+
+        // Workspace Commands
+        items.append(CommandPaletteItem(id: "cmd:open", category: "Workspace", title: "Open OutBuild Project…", subtitle: "Attach an existing project directory", icon: "folder", shortcut: "⌘O", destination: .openProject))
+        items.append(CommandPaletteItem(id: "cmd:init", category: "Workspace", title: "Initialize New Project…", subtitle: "Run outbuild init in a folder", icon: "folder.badge.plus", shortcut: "⌘⇧N", destination: .initProject))
+        if project != nil {
+            items.append(CommandPaletteItem(id: "cmd:refresh", category: "Workspace", title: "Refresh Workspace", subtitle: "Reload full control-plane state", icon: "arrow.clockwise", shortcut: "⌘R", destination: .refresh))
+            items.append(CommandPaletteItem(id: "cmd:verify", category: "Workspace", title: "Verify Signed History", subtitle: "Cryptographically verify the event chain", icon: "checkmark.seal", shortcut: "⌘⇧V", destination: .verifyHistory))
+            items.append(CommandPaletteItem(id: "cmd:doctor", category: "Workspace", title: "Run Project Doctor", subtitle: "Check integrity, schema, and configuration health", icon: "stethoscope", shortcut: nil, destination: .runDoctor))
+            items.append(CommandPaletteItem(id: "cmd:inspector", category: "Workspace", title: "Toggle Inspector", subtitle: "Show or hide technical metadata panel", icon: "sidebar.right", shortcut: "⌘I", destination: .toggleInspector))
+            items.append(CommandPaletteItem(id: "cmd:tui", category: "Workspace", title: "Launch OutBuild TUI in Terminal", subtitle: "Open interactive terminal interface", icon: "terminal", shortcut: nil, destination: .launchTUI))
+            items.append(CommandPaletteItem(id: "cmd:finder", category: "Workspace", title: "Reveal Project in Finder", subtitle: project?.path ?? "", icon: "arrow.up.forward.app", shortcut: "⌘⇧R", destination: .revealInFinder))
+        }
+
+        // Identity Profiles
+        if !profiles.isEmpty {
+            items.append(CommandPaletteItem(id: "prof:readonly", category: "Identity", title: "Switch to Read-Only", subtitle: "Browse without an active write identity", icon: "eye", shortcut: nil, destination: .profile("")))
             for profile in profiles {
-                items.append(CommandPaletteItem(
-                    id: "profile:\(profile.id)",
-                    category: "Identity",
-                    title: "Act as \(profile.actor)",
-                    subtitle: selectedProfile?.id == profile.id ? "Active signing profile" : "Enable signed writes with \(profile.actor)",
-                    icon: "key.fill",
-                    shortcut: nil,
-                    destination: .profile(profile.id)
-                ))
+                items.append(CommandPaletteItem(id: "prof:\(profile.id)", category: "Identity", title: "Act as \(profile.actor)", subtitle: profile.name, icon: "key", shortcut: nil, destination: .profile(profile.id)))
             }
         }
 
-        // Sections
-        for sec in WorkspaceSection.allCases {
-            items.append(CommandPaletteItem(id: "sec:\(sec.rawValue)", category: "Navigate", title: sec.rawValue, subtitle: "Jump to \(sec.rawValue)", icon: sec.icon, shortcut: "⌘\(sec.shortcutKey.character)", destination: .section(sec)))
-        }
-
-        // Inbox & Actions
-        for entry in allInboxEntries.prefix(20) {
-            items.append(CommandPaletteItem(id: "in:\(entry.id)", category: "Inbox", title: entry.title, subtitle: "\(entry.badge) · from \(entry.sender)", icon: entry.needsAttention ? "bell.badge.fill" : "envelope", shortcut: nil, destination: .inbox(entry.id)))
-        }
-
-        // Tasks
-        for task in allTasks.prefix(30) {
+        // Live Entities
+        for task in allTasks.prefix(25) {
             items.append(CommandPaletteItem(id: "task:\(task.id)", category: "Work", title: task.title, subtitle: "\(task.status) · \(task.owner ?? "Unassigned")", icon: "checklist", shortcut: nil, destination: .task(task.id)))
         }
-
-        // Documents
-        for doc in allDocuments.prefix(25) {
+        for doc in allDocuments.prefix(20) {
             items.append(CommandPaletteItem(id: "doc:\(doc.id)", category: "Documents", title: doc.title, subtitle: "v\(doc.version ?? 1) · \(doc.id)", icon: "doc.text", shortcut: nil, destination: .document(doc.id)))
         }
-
-        // Team
+        for inv in allInvocations.prefix(15) {
+            items.append(CommandPaletteItem(id: "inv:\(inv.id)", category: "Invocations", title: inv.instruction, subtitle: "\(inv.target) · \(inv.status)", icon: "bolt.horizontal", shortcut: nil, destination: .invocation(inv.id)))
+        }
         for agent in allAgents {
             items.append(CommandPaletteItem(id: "agent:\(agent.id)", category: "Team", title: agent.display_name, subtitle: "\(agent.roleLabel) · \(agent.status)", icon: agent.isHuman ? "person.crop.circle" : "cpu", shortcut: nil, destination: .agent(agent.id)))
         }
 
         // Appearance
         for mode in OutBuildTheme.AppearancePreference.allCases {
-            items.append(CommandPaletteItem(id: "theme:\(mode.rawValue)", category: "Appearance", title: "Theme: \(mode.label)", subtitle: "Switch macOS appearance", icon: "circle.lefthalf.filled", shortcut: nil, destination: .setAppearance(mode)))
+            items.append(CommandPaletteItem(id: "theme:\(mode.rawValue)", category: "Appearance", title: "Appearance: \(mode.label)", subtitle: "Switch macOS theme", icon: "circle.lefthalf.filled", shortcut: nil, destination: .setAppearance(mode)))
         }
 
         return items
     }
 
-    // MARK: - Project & Profile Lifecycle
+    // MARK: - Project & Profile Lifecycle (Preserves Codex's NativeWorkspaceTests Contract)
 
     func chooseProject() {
         let dialog = NSOpenPanel()
@@ -337,16 +441,17 @@ final class Workspace: ObservableObject {
         Task { await openInteractive(selection) }
     }
 
-    /// Strict programmatic entry point (keeps selectedProfile == nil per NativeWorkspaceTests).
+    /// Strict programmatic entry point — keeps selectedProfile == nil per NativeWorkspaceTests.
     func open(_ selection: URL) async {
         guard !busy else { return }
+        stopStreams()
         let standardized = selection.standardizedFileURL.resolvingSymlinksInPath()
         resetProjectState(for: standardized)
         recordRecentProject(standardized)
         await refresh()
     }
 
-    /// User-friendly interactive UI entry point: opens project and auto-selects your remembered or human profile.
+    /// User-facing interactive open — opens project and selects remembered / human / CLI-active profile.
     func openInteractive(_ selection: URL) async {
         await open(selection)
         guard error == nil, selectedProfile == nil, let preferred = preferredLocalProfile else { return }
@@ -382,7 +487,7 @@ final class Workspace: ObservableObject {
                 URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path
                     == client.project.path
             }.sorted { $0.actor < $1.actor }
-            hydrateRichDetails(using: client)
+            hydrateFullControlPlane(using: client)
         } catch {
             self.error = error.localizedDescription
             status = nil
@@ -390,24 +495,37 @@ final class Workspace: ObservableObject {
         }
     }
 
-    private func hydrateRichDetails(using activeClient: OutBuildClient) {
+    private func hydrateFullControlPlane(using activeClient: OutBuildClient) {
         hydrationGeneration += 1
         let generation = hydrationGeneration
         let targetPath = activeClient.project.path
         let targetProfileID = activeClient.profile?.id
         hydratingDetails = true
         Task {
-            let bundle = await activeClient.fetchRichBundle()
+            let bundle = await activeClient.fetchFullHydrationBundle()
             guard self.hydrationGeneration == generation,
                   self.project?.path == targetPath,
                   self.selectedProfile?.id == targetProfileID else {
                 return
             }
-            self.detailedTasks = bundle.tasks
+            if let st = bundle.fullState {
+                self.detailedTasks = st.tasks ?? [:]
+                self.allMessagesMap = st.messages ?? [:]
+                self.documents = st.documents ?? [:]
+                self.artifacts = st.artifacts ?? [:]
+                self.invocations = st.invocations ?? [:]
+                self.invocationDeliveries = st.invocation_deliveries ?? [:]
+                self.invocationPolicies = st.invocation_policies ?? [:]
+                self.runtimes = st.agent_runtimes ?? [:]
+                self.detailedAgents = st.agents ?? [:]
+                self.detailedApprovals = st.approvals ?? [:]
+                self.envEntries = st.env ?? [:]
+                self.projectSettings = st.project_settings
+                self.detailedIntegrity = st.integrity
+            }
             self.inboxMessages = bundle.inboxMessages
-            self.documents = bundle.documents
-            self.detailedAgents = bundle.agents
-            self.detailedApprovals = bundle.approvals
+            self.providerListings = bundle.providerListings
+            self.drafts = bundle.drafts
             self.historyEntries = bundle.history
             self.hydratingDetails = false
             self.ensureInitialSelections()
@@ -416,14 +534,23 @@ final class Workspace: ObservableObject {
 
     private func ensureInitialSelections() {
         if selectedInboxID == nil { selectedInboxID = allInboxEntries.first?.id }
-        if selectedTaskID == nil { selectedTaskID = allTasks.first?.id }
+        if selectedTaskID == nil {
+            selectedTaskID = allTasks.first(where: { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" })?.id ?? allTasks.first?.id
+        }
+        if selectedInvocationID == nil { selectedInvocationID = allInvocations.first?.id }
         if selectedDocumentID == nil {
             selectedDocumentID = allDocuments.first(where: { $0.id == "project-context" })?.id ?? allDocuments.first?.id
         }
+        if selectedDraftID == nil { selectedDraftID = drafts.first?.id }
+        if selectedArtifactID == nil { selectedArtifactID = allArtifacts.first?.id }
         if selectedAgentID == nil { selectedAgentID = allAgents.first?.id }
+        if selectedRuntimeID == nil { selectedRuntimeID = allRuntimes.first?.id }
+        if selectedProviderID == nil { selectedProviderID = allProviders.first?.id }
         if selectedApprovalID == nil { selectedApprovalID = allApprovals.first?.id }
         if selectedHistoryID == nil { selectedHistoryID = historyEntries.first?.id }
     }
+
+    // MARK: - Core Actions (`verify`, `acknowledge`)
 
     func verify() async {
         guard let client, !busy else { return }
@@ -449,7 +576,7 @@ final class Workspace: ObservableObject {
         do {
             let receipt: Receipt = try await client.request(["message", "ack", "--id", id])
             lastReceipt = receipt
-            notice = "Signed by \(receipt.actor) · event #\(receipt.sequence)"
+            notice = "Acknowledged by \(receipt.actor) · #\(receipt.sequence)"
             busy = false
             await refresh()
         } catch {
@@ -458,13 +585,439 @@ final class Workspace: ObservableObject {
         }
     }
 
-    /// 1-click user-friendly flow: activates the chosen profile if currently Read-Only, then signs & acknowledges.
     func acknowledgeAs(actionID: String, profileID: String) async {
         if selectedProfile?.id != profileID {
             await selectProfile(profileID)
         }
         await acknowledge(actionID)
     }
+
+    // MARK: - Generic Mutation Executor
+
+    private func runMutation(_ label: String, requiresProfile: Bool = true, _ work: (OutBuildClient) async throws -> AnyJSON) async -> Bool {
+        guard let client else {
+            error = "Open an OutBuild project first."
+            return false
+        }
+        if requiresProfile && selectedProfile == nil {
+            error = "Select a local signing profile in the sidebar footer to perform writes."
+            return false
+        }
+        busy = true
+        error = nil
+        do {
+            _ = try await work(client)
+            notice = label
+            busy = false
+            await refresh()
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            busy = false
+            return false
+        }
+    }
+
+    // MARK: - Messages Parity
+
+    func postMessage(kind: String, to: [String], subject: String, body: String, taskID: String? = nil, requestApproval: Bool = false, approvalReason: String? = nil) async -> Bool {
+        await runMutation("Posted \(kind) message") { client in
+            try await client.postMessage(kind: kind, to: to, subject: subject, body: body, taskID: taskID, requestApproval: requestApproval, approvalReason: approvalReason)
+        }
+    }
+
+    func respondToMessage(id: String, verb: String, note: String? = nil) async -> Bool {
+        await runMutation("Message \(verb) recorded") { client in
+            try await client.respondToMessage(id: id, verb: verb, note: note)
+        }
+    }
+
+    // MARK: - Tasks Parity
+
+    func createTask(id: String?, title: String, summary: String, branch: String, repository: String, worktree: String, resources: [String], risk: String, externalRef: String) async -> Bool {
+        await runMutation("Created task \(title)") { client in
+            try await client.createTask(id: id, title: title, summary: summary, branch: branch, repository: repository, worktree: worktree, resources: resources, risk: risk, externalRef: externalRef)
+        }
+    }
+
+    func transitionTask(id: String, verb: String, summary: String? = nil) async -> Bool {
+        await runMutation("Task \(verb): \(id)") { client in
+            try await client.transitionTask(id: id, verb: verb, summary: summary)
+        }
+    }
+
+    func claimTask(id: String, worktree: String? = nil) async -> Bool {
+        await runMutation("Claimed task \(id)") { client in
+            try await client.claimTask(id: id, worktree: worktree)
+        }
+    }
+
+    func offerTask(id: String, to actor: String) async -> Bool {
+        await runMutation("Offered \(id) to \(actor)") { client in
+            try await client.offerTask(id: id, to: actor)
+        }
+    }
+
+    func renewTask(id: String, progress: String) async -> Bool {
+        await runMutation("Renewed lease on \(id)") { client in
+            try await client.renewTask(id: id, progress: progress)
+        }
+    }
+
+    func handoffTask(id: String, to actor: String, summary: String, accept: Bool = false) async -> Bool {
+        await runMutation(accept ? "Accepted handoff for \(id)" : "Handed off \(id) to \(actor)") { client in
+            try await client.handoffTask(id: id, to: actor, summary: summary, accept: accept)
+        }
+    }
+
+    func lockWorktree(worktree: String, note: String, duration: String) async -> Bool {
+        await runMutation("Locked worktree \(worktree)") { client in
+            try await client.lockWorktree(worktree: worktree, note: note, duration: duration)
+        }
+    }
+
+    // MARK: - Invocations & Policies Parity
+
+    func requestInvocation(to target: String, instruction: String, expectedResult: String, priority: String, consumerMode: String, taskID: String, runtimeID: String, scopes: [String], expiresIn: String) async -> Bool {
+        await runMutation("Requested invocation for \(target)") { client in
+            try await client.requestInvocation(to: target, instruction: instruction, expectedResult: expectedResult, priority: priority, consumerMode: consumerMode, taskID: taskID, runtimeID: runtimeID, scopes: scopes, expiresIn: expiresIn)
+        }
+    }
+
+    func transitionInvocation(id: String, verb: String, summary: String = "", reason: String = "", runtimeID: String = "", retryIn: String = "") async -> Bool {
+        await runMutation("Invocation \(verb): \(id)") { client in
+            try await client.transitionInvocation(id: id, verb: verb, summary: summary, reason: reason, runtimeID: runtimeID, retryIn: retryIn)
+        }
+    }
+
+    func claimNextInvocation(runtimeID: String? = nil) async -> Bool {
+        await runMutation("Checked next invocation") { client in
+            try await client.nextInvocation(runtimeID: runtimeID, claim: true)
+        }
+    }
+
+    func setInvocationPolicy(agentID: String, mode: String, defaultConsumer: String, trustedActors: [String], allowedScopes: [String], requireHuman: Bool) async -> Bool {
+        await runMutation("Updated invocation policy for \(agentID)") { client in
+            try await client.setInvocationPolicy(agentID: agentID, mode: mode, defaultConsumer: defaultConsumer, trustedActors: trustedActors, allowedScopes: allowedScopes, requireHumanForSensitive: requireHuman)
+        }
+    }
+
+    // MARK: - Documents, Drafts, Artifacts Parity
+
+    func createDocument(id: String, title: String, body: String, tags: [String], notify: [String]) async -> Bool {
+        await runMutation("Created document \(title)") { client in
+            try await client.createDocument(id: id, title: title, body: body, tags: tags, notify: notify)
+        }
+    }
+
+    func updateDocument(id: String, title: String, body: String, baseVersion: Int, tags: [String]) async -> Bool {
+        await runMutation("Updated document \(id)") { client in
+            try await client.updateDocument(id: id, title: title, body: body, baseVersion: baseVersion, tags: tags)
+        }
+    }
+
+    func supersedeDocument(id: String, replacementID: String) async -> Bool {
+        await runMutation("Superseded \(id) with \(replacementID)") { client in
+            try await client.supersedeDocument(id: id, replacementID: replacementID)
+        }
+    }
+
+    func notifyDocument(id: String, principals: [String]) async -> Bool {
+        await runMutation("Notified \(principals.joined(separator: ", "))") { client in
+            try await client.notifyDocument(id: id, principals: principals)
+        }
+    }
+
+    func saveDraft(id: String, kind: String, body: String) async -> Bool {
+        await runMutation("Saved local draft \(id)", requiresProfile: false) { client in
+            try await client.saveDraft(id: id, kind: kind, body: body)
+        }
+    }
+
+    func deleteDraft(id: String) async -> Bool {
+        await runMutation("Deleted draft \(id)", requiresProfile: false) { client in
+            try await client.deleteDraft(id: id)
+        }
+    }
+
+    func addArtifactFromPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Add Artifact to OutBuild"
+        panel.prompt = "Add Artifact"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            _ = await self.runMutation("Added artifact \(url.lastPathComponent)") { client in
+                try await client.addArtifact(path: url.path)
+            }
+        }
+    }
+
+    func verifyArtifact(sha256: String) async -> Bool {
+        await runMutation("Verified artifact \(String(sha256.prefix(12)))", requiresProfile: false) { client in
+            try await client.verifyArtifact(sha256: sha256)
+        }
+    }
+
+    // MARK: - Agents, Runtimes, Providers Parity
+
+    func registerAgent(id: String, displayName: String, role: String, provider: String, principalType: String, scopes: [String], capabilities: [String]) async -> Bool {
+        await runMutation("Registered \(displayName)") { client in
+            try await client.registerAgent(id: id, displayName: displayName, role: role, provider: provider, principalType: principalType, scopes: scopes, capabilities: capabilities)
+        }
+    }
+
+    func renameAgent(id: String, displayName: String) async -> Bool {
+        await runMutation("Renamed \(id) to \(displayName)") { client in
+            try await client.renameAgent(id: id, displayName: displayName)
+        }
+    }
+
+    func suspendAgent(id: String, reason: String) async -> Bool {
+        await runMutation("Suspended \(id)") { client in
+            try await client.suspendAgent(id: id, reason: reason)
+        }
+    }
+
+    func registerRuntime(id: String, agentID: String, kind: String, connector: String, maxConcurrent: Int, scopes: [String]) async -> Bool {
+        await runMutation("Registered runtime \(id)") { client in
+            try await client.registerRuntime(id: id, agentID: agentID, kind: kind, connector: connector, maxConcurrent: maxConcurrent, scopes: scopes)
+        }
+    }
+
+    func runtimeOperation(id: String, verb: String, reason: String = "", health: String = "") async -> Bool {
+        await runMutation("Runtime \(verb): \(id)") { client in
+            try await client.runtimeOperation(id: id, verb: verb, reason: reason, health: health)
+        }
+    }
+
+    func verifyRuntimeAdapter(adapter: String, executable: String) async -> Bool {
+        await runMutation("Verified adapter \(adapter)", requiresProfile: false) { client in
+            try await client.verifyRuntimeAdapter(adapter: adapter, executable: executable)
+        }
+    }
+
+    func addProvider(name: String, displayName: String, description: String) async -> Bool {
+        await runMutation("Added provider \(name)") { client in
+            try await client.addProvider(name: name, displayName: displayName, description: description)
+        }
+    }
+
+    func retireProvider(name: String, reason: String) async -> Bool {
+        await runMutation("Retired provider \(name)") { client in
+            try await client.retireProvider(name: name, reason: reason)
+        }
+    }
+
+    // MARK: - Approvals Parity
+
+    func requestApproval(action: String, tier: String, reason: String, affected: [String], expiresIn: String) async -> Bool {
+        await runMutation("Requested \(tier) approval") { client in
+            try await client.requestApproval(action: action, tier: tier, reason: reason, affected: affected, expiresIn: expiresIn)
+        }
+    }
+
+    func rejectApproval(id: String, reason: String) async -> Bool {
+        await runMutation("Rejected approval \(id)") { client in
+            try await client.rejectApproval(id: id, reason: reason)
+        }
+    }
+
+    // MARK: - Elevated / Privileged Operations (8 Commands — Safe Local-Signer Flow)
+
+    func promptElevated(title: String, summary: String, impact: String, command: [String], destructive: Bool = false) {
+        elevatedRequest = ElevatedOperationRequest(
+            title: title,
+            summary: summary,
+            impact: impact,
+            command: command,
+            destructive: destructive
+        )
+    }
+
+    func executeElevatedDirect(_ req: ElevatedOperationRequest) async -> Bool {
+        let ok = await runMutation("\(req.title) completed") { client in
+            try await client.request(req.command)
+        }
+        if ok { elevatedRequest = nil }
+        return ok
+    }
+
+    func launchElevatedInTerminal(_ req: ElevatedOperationRequest) {
+        guard let project else { return }
+        ManagedProcessController.openInTerminal(project: project, profile: selectedProfile, command: req.command)
+        notice = "Opened local signer in Terminal"
+        elevatedRequest = nil
+    }
+
+    // MARK: - Env, Doctor, Config, Upgrade, Export, Archive, Profiles, Init
+
+    func setEnv(key: String, value: String) async -> Bool {
+        await runMutation("Set env \(key)") { client in
+            try await client.setEnv(key: key, value: value)
+        }
+    }
+
+    func deleteEnv(key: String) async -> Bool {
+        await runMutation("Deleted env \(key)") { client in
+            try await client.deleteEnv(key: key)
+        }
+    }
+
+    func runDoctor(fix: Bool = false) async {
+        guard let client else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            doctorReport = try await client.runDoctor(fix: fix)
+            if fix { notice = "Doctor repair pass completed" }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func loadProjectDiagnostics() async {
+        guard let client else { return }
+        async let doc = try? client.runDoctor(fix: false)
+        async let cfg = try? client.fetchConfig()
+        async let upg = try? client.fetchUpgradePlan()
+        async let inst = try? client.fetchAgentInstructions()
+        async let ver = OutBuildSystemClient.fetchVersion()
+
+        let (d, c, u, i, v) = await (doc, cfg, upg, inst, ver)
+        doctorReport = d
+        resolvedConfigJSON = c?.prettyPrinted
+        upgradePlanJSON = u?.prettyPrinted
+        agentInstructionsText = i?.instructions
+        cliVersionString = v
+    }
+
+    func runProjectUpgrade() async -> Bool {
+        await runMutation("Project upgrade completed") { client in
+            try await client.runProjectUpgrade()
+        }
+    }
+
+    func archiveProject() async -> Bool {
+        await runMutation("Archived completed records") { client in
+            try await client.archiveProject()
+        }
+    }
+
+    func setDefaultCLIProfile(_ name: String) async -> Bool {
+        await runMutation("Default CLI profile set to \(name)", requiresProfile: false) { client in
+            try await client.useProfile(name: name)
+        }
+    }
+
+    func exportProjectWithPanel(format: String) {
+        guard let project else { return }
+        let panel = NSSavePanel()
+        panel.title = "Export OutBuild Project (\(format.uppercased()))"
+        panel.nameFieldStringValue = "\(project.lastPathComponent)-outbuild.\(format == "jsonl" ? "jsonl" : "md")"
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        Task {
+            do {
+                try await OutBuildSystemClient.exportProject(project: project, profile: selectedProfile, format: format, destination: destination)
+                notice = "Exported to \(destination.lastPathComponent)"
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    func initNewProject(at directory: URL, owner: String, mode: String, authorityURL: String) async -> Bool {
+        busy = true
+        error = nil
+        do {
+            _ = try await OutBuildSystemClient.initProject(at: directory, owner: owner, mode: mode, authorityURL: authorityURL)
+            busy = false
+            notice = "Initialized OutBuild project at \(directory.lastPathComponent)"
+            await openInteractive(directory)
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            busy = false
+            return false
+        }
+    }
+
+    func filterHistory(actor: String, grep: String, keyFingerprint: String) async {
+        guard let client else { return }
+        hydratingDetails = true
+        defer { hydratingDetails = false }
+        do {
+            historyEntries = try await client.searchHistory(actor: actor, keyFingerprint: keyFingerprint, grep: grep)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // MARK: - Live Streams (`watch`, `invocation listen`)
+
+    func toggleWatchStream() {
+        if watchActive {
+            watchTask?.cancel()
+            watchTask = nil
+            watchActive = false
+            return
+        }
+        guard let project else { return }
+        watchActive = true
+        watchTask = Task {
+            let stream = OutBuildStreamClient.streamLines(project: project, profile: selectedProfile, command: ["watch"])
+            do {
+                for try await line in stream {
+                    if Task.isCancelled { break }
+                    self.liveStreamEvents.insert(LiveStreamEvent(timestamp: Date(), stream: "watch", line: line), at: 0)
+                    if self.liveStreamEvents.count > 200 { self.liveStreamEvents.removeLast() }
+                }
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+            self.watchActive = false
+        }
+    }
+
+    func toggleInvocationListen() {
+        if invocationListenActive {
+            invocationListenTask?.cancel()
+            invocationListenTask = nil
+            invocationListenActive = false
+            return
+        }
+        guard let project else { return }
+        invocationListenActive = true
+        invocationListenTask = Task {
+            let stream = OutBuildStreamClient.streamLines(project: project, profile: selectedProfile, command: ["invocation", "listen", "--wait", "5m"])
+            do {
+                for try await line in stream {
+                    if Task.isCancelled { break }
+                    self.liveStreamEvents.insert(LiveStreamEvent(timestamp: Date(), stream: "invocation", line: line), at: 0)
+                    if self.liveStreamEvents.count > 200 { self.liveStreamEvents.removeLast() }
+                    await self.refresh()
+                }
+            } catch {
+                if !Task.isCancelled { self.error = error.localizedDescription }
+            }
+            self.invocationListenActive = false
+        }
+    }
+
+    func stopStreams() {
+        watchTask?.cancel()
+        watchTask = nil
+        watchActive = false
+        invocationListenTask?.cancel()
+        invocationListenTask = nil
+        invocationListenActive = false
+        processController.stopAll()
+    }
+
+    // MARK: - Navigation & Utilities
 
     func jump(to destination: CommandDestination) {
         switch destination {
@@ -476,83 +1029,124 @@ final class Workspace: ObservableObject {
         case .task(let id):
             section = .work
             selectedTaskID = id
+        case .invocation(let id):
+            section = .invocations
+            selectedInvocationID = id
         case .document(let id):
             section = .documents
             selectedDocumentID = id
         case .agent(let id):
-            section = .team
+            section = .agents
             selectedAgentID = id
+        case .runtime(let id):
+            section = .agents
+            selectedRuntimeID = id
         case .approval(let id):
             section = .approvals
             selectedApprovalID = id
         case .profile(let id):
             Task { await selectProfile(id) }
+        case .composeMessage:
+            activeSheet = .composeMessage()
+        case .createTask:
+            activeSheet = .createTask
+        case .requestInvocation:
+            activeSheet = .requestInvocation()
+        case .createDocument:
+            activeSheet = .createDocument
+        case .requestApproval:
+            activeSheet = .requestApproval
         case .openProject:
             chooseProject()
+        case .initProject:
+            activeSheet = .initProject
         case .revealInFinder:
             revealProjectInFinder()
         case .refresh:
             Task { await refresh() }
         case .verifyHistory:
-            section = .timeline
+            section = .activity
             Task { await verify() }
-        case .setAppearance(let pref):
-            UserDefaults.standard.set(pref.rawValue, forKey: "dev.outbuild.desktop.appearance")
+        case .runDoctor:
+            section = .project
+            Task { await runDoctor(fix: false) }
+        case .toggleInspector:
+            showInspector.toggle()
+        case .launchTUI:
+            if let project {
+                ManagedProcessController.openInTerminal(project: project, profile: selectedProfile, command: ["tui"])
+                notice = "Opened OutBuild TUI in Terminal"
+            }
+        case .setAppearance(let mode):
+            UserDefaults.standard.set(mode.rawValue, forKey: "dev.outbuild.desktop.appearance")
+            notice = "Appearance: \(mode.label)"
         }
     }
 
-    // MARK: - Helpers
+    func copyToClipboard(_ value: String, label: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+        notice = "Copied \(label)"
+    }
 
     func revealProjectInFinder() {
         guard let project else { return }
         NSWorkspace.shared.activateFileViewerSelecting([project])
     }
 
-    func revealPathInFinder(_ path: String) {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-    }
-
-    func copyToClipboard(_ value: String, label: String) {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(value, forType: .string)
-        notice = "Copied \(label)"
-    }
-
-    func dismissNotice() { notice = nil }
     func dismissError() { error = nil }
+    func dismissNotice() { notice = nil }
 
-    func clearRecentProjects() {
-        recentProjects = []
-        UserDefaults.standard.removeObject(forKey: Self.recentProjectsKey)
-    }
+    // MARK: - Persistence & Reset
 
-    private func resetProjectState(for url: URL) {
-        project = url
+    private func resetProjectState(for standardized: URL) {
+        project = standardized
+        selectedProfile = nil
         status = nil
         actions = [:]
         profiles = []
-        selectedProfile = nil
         verification = nil
-        notice = nil
-        lastReceipt = nil
         detailedTasks = [:]
+        allMessagesMap = [:]
         inboxMessages = [:]
         documents = [:]
+        drafts = []
+        artifacts = [:]
+        invocations = [:]
+        invocationDeliveries = [:]
+        invocationPolicies = [:]
+        runtimes = [:]
+        providerListings = [:]
         detailedAgents = [:]
         detailedApprovals = [:]
+        envEntries = [:]
+        projectSettings = nil
+        detailedIntegrity = nil
         historyEntries = []
+        liveStreamEvents = []
+        doctorReport = nil
+        resolvedConfigJSON = nil
+        upgradePlanJSON = nil
+        agentInstructionsText = nil
+        lastReceipt = nil
         selectedInboxID = nil
         selectedTaskID = nil
+        selectedInvocationID = nil
         selectedDocumentID = nil
+        selectedDraftID = nil
+        selectedArtifactID = nil
         selectedAgentID = nil
+        selectedRuntimeID = nil
+        selectedProviderID = nil
         selectedApprovalID = nil
         selectedHistoryID = nil
+        notice = nil
+        error = nil
     }
 
     private func loadRecentProjects() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.recentProjectsKey) ?? []
-        recentProjects = saved
+        let paths = UserDefaults.standard.stringArray(forKey: Self.recentProjectsKey) ?? []
+        recentProjects = paths
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -566,53 +1160,17 @@ final class Workspace: ObservableObject {
     }
 
     private func rememberedProfileID(for url: URL) -> String? {
-        let dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String]
-        return dict?[url.path]
+        let dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
+        return dict[url.path]
     }
 
     private func rememberProfileID(_ id: String?, for url: URL) {
-        var dict = (UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String]) ?? [:]
+        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
         if let id, !id.isEmpty {
             dict[url.path] = id
         } else {
             dict.removeValue(forKey: url.path)
         }
         UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
-    }
-
-    private func compareTasks(_ lhs: DetailedTask, _ rhs: DetailedTask) -> Bool {
-        let lp = taskRank(lhs.status)
-        let rp = taskRank(rhs.status)
-        if lp != rp { return lp < rp }
-        let lSeq = lhs.updated_sequence ?? lhs.created_sequence ?? 0
-        let rSeq = rhs.updated_sequence ?? rhs.created_sequence ?? 0
-        if lSeq != rSeq { return lSeq > rSeq }
-        return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-    }
-
-    private func taskRank(_ status: String) -> Int {
-        switch status.uppercased() {
-        case "IN_PROGRESS": return 0
-        case "REVIEW": return 1
-        case "BLOCKED": return 2
-        case "OFFERED": return 3
-        case "OPEN": return 4
-        case "COMPLETED": return 5
-        default: return 6
-        }
-    }
-
-    private func compareAgents(_ lhs: DetailedAgent, _ rhs: DetailedAgent) -> Bool {
-        if lhs.isHuman != rhs.isHuman { return lhs.isHuman }
-        if lhs.status != rhs.status { return lhs.status == "ACTIVE" }
-        return lhs.display_name.localizedCaseInsensitiveCompare(rhs.display_name) == .orderedAscending
-    }
-
-    private func compareApprovals(_ lhs: DetailedApproval, _ rhs: DetailedApproval) -> Bool {
-        if lhs.status != rhs.status { return lhs.status == "PENDING" }
-        let lSeq = lhs.updated_sequence ?? lhs.created_sequence ?? 0
-        let rSeq = rhs.updated_sequence ?? rhs.created_sequence ?? 0
-        if lSeq != rSeq { return lSeq > rSeq }
-        return lhs.id < rhs.id
     }
 }

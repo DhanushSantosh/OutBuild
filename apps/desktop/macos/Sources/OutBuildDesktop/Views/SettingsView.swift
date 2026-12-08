@@ -7,16 +7,13 @@ struct SettingsView: View {
     @AppStorage("dev.outbuild.desktop.showMenuBar")
     private var showMenuBar = true
 
-    private var cliPath: String {
-        OutBuildClient.installedCLI.path
-    }
+    @State private var cliVersion = "Checking…"
+    @State private var updateMessage: String?
 
-    private var cliAvailable: Bool {
-        FileManager.default.isExecutableFile(atPath: cliPath)
-    }
-
+    private var cliPath: String { OutBuildClient.installedCLI.path }
+    private var cliAvailable: Bool { FileManager.default.isExecutableFile(atPath: cliPath) }
     private var appVersion: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4.0"
         return "Version \(short)"
     }
 
@@ -43,20 +40,47 @@ struct SettingsView: View {
                             .textSelection(.enabled)
                     }
                     LabeledContent("Status") {
-                        StatusDotLabel(status: cliAvailable ? "ACTIVE" : "OFFLINE")
+                        HStack(spacing: 6) {
+                            StatusGlyph(status: cliAvailable ? "ACTIVE" : "OFFLINE", size: 10)
+                            Text(cliAvailable ? "Connected" : "Missing")
+                                .font(.system(size: 12))
+                        }
+                    }
+                    LabeledContent("CLI Version") {
+                        Text(cliVersion)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Button("Check for CLI Update") {
+                            Task {
+                                do {
+                                    updateMessage = try await OutBuildSystemClient.checkForCLIUpdate()
+                                } catch {
+                                    updateMessage = error.localizedDescription
+                                }
+                            }
+                        }
+                        if let updateMessage {
+                            Text(updateMessage)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
                     }
                 }
             }
             .formStyle(.grouped)
+            .task { cliVersion = await OutBuildSystemClient.fetchVersion() }
             .tabItem {
                 Label("General", systemImage: "gearshape")
             }
 
             VStack(spacing: 14) {
-                OutwardFrameMark(size: 56, animated: true, showTile: true)
+                OutwardFrameMark(size: 56, showTile: true)
                 Text("OutBuild")
                     .font(.title3.weight(.semibold))
-                Text("\(appVersion) · Machined Graphite v3.1 · Liquid Glass")
+                Text("\(appVersion) · Native macOS · Liquid Glass")
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 18) {
@@ -71,6 +95,6 @@ struct SettingsView: View {
                 Label("About", systemImage: "info.circle")
             }
         }
-        .frame(width: 470, height: 340)
+        .frame(width: 480, height: 370)
     }
 }

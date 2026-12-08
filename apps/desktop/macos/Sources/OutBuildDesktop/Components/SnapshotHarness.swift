@@ -1,0 +1,83 @@
+import AppKit
+import SwiftUI
+
+/// Dev-only visual QA snapshot runner triggered exclusively when `OUTBUILD_SNAPSHOT_DIR` is set.
+/// Captures crisp PNG renders of all workspaces in both Light and Dark mode without requiring
+/// Screen Recording TCC permission, enabling pixel-level visual inspection before handoff.
+@MainActor
+enum OutBuildSnapshotHarness {
+    static func runIfRequested(workspace: Workspace) async {
+        guard let outputDir = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_DIR"],
+              !outputDir.isEmpty else { return }
+
+        let dirURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+
+        // Wait until project & full hydration settle (up to 6s)
+        for _ in 0..<30 {
+            if workspace.status != nil && !workspace.busy && !workspace.hydratingDetails { break }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        try? await Task.sleep(for: .milliseconds(350))
+
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) ?? NSApp.windows.first else {
+            NSApp.terminate(nil)
+            return
+        }
+
+        window.setContentSize(NSSize(width: 1280, height: 800))
+        window.displayIfNeeded()
+
+        let captures: [(String, WorkspaceSection, Bool, Bool)] = [
+            ("01-inbox", .inbox, false, false),
+            ("02-work", .work, false, false),
+            ("03-work-inspector", .work, true, false),
+            ("04-invocations", .invocations, false, false),
+            ("05-documents", .documents, false, false),
+            ("06-activity", .activity, true, false),
+            ("07-agents", .agents, false, false),
+            ("08-approvals", .approvals, false, false),
+            ("09-project", .project, false, false),
+            ("10-command-palette", .work, false, true)
+        ]
+
+        let appearances: [(String, NSAppearance.Name)] = [
+            ("dark", .darkAqua),
+            ("light", .aqua)
+        ]
+
+        for (modeLabel, appearanceName) in appearances {
+            let appearance = NSAppearance(named: appearanceName)
+            NSApp.appearance = appearance
+            window.appearance = appearance
+            try? await Task.sleep(for: .milliseconds(350))
+            for (slug, sec, inspector, palette) in captures {
+                workspace.section = sec
+                workspace.showInspector = inspector
+                workspace.showCommandPalette = palette
+                try? await Task.sleep(for: .milliseconds(280))
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                try? await Task.sleep(for: .milliseconds(120))
+
+                if let targetView = window.contentView?.superview ?? window.contentView {
+                    savePNG(of: targetView, to: dirURL.appendingPathComponent("\(modeLabel)-\(slug).png"))
+                }
+            }
+        }
+
+        workspace.showCommandPalette = false
+        workspace.showInspector = false
+        NSApp.terminate(nil)
+    }
+
+    private static func savePNG(of view: NSView, to url: URL) {
+        let bounds = view.bounds
+        guard bounds.width > 0, bounds.height > 0,
+              let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        view.cacheDisplay(in: bounds, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: url)
+        }
+    }
+}

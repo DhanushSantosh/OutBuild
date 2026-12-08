@@ -255,7 +255,7 @@ struct GlassFilterBar<Option: Hashable & Identifiable>: View {
 
     var body: some View {
         if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: 4) {
+            GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 4) {
                     ForEach(options) { option in
                         let selected = option == selection
@@ -271,14 +271,12 @@ struct GlassFilterBar<Option: Hashable & Identifiable>: View {
                         }
                         .buttonStyle(.plain)
                         .glassEffect(
-                            selected ? .regular.tint(OutBuildTheme.signal.opacity(0.28)).interactive() : .identity.interactive(),
+                            selected ? .regular.tint(OutBuildTheme.signal.opacity(0.28)).interactive() : .regular.interactive(),
                             in: .capsule
                         )
                         .glassEffectID(option.id, in: glassNS)
                     }
                 }
-                .padding(3)
-                .glassEffect(.regular, in: .capsule)
             }
         } else {
             HStack(spacing: 2) {

@@ -1,30 +1,11 @@
 import AppKit
 import SwiftUI
 
-private struct FocusedWorkspaceActions {
-    let openProject: () -> Void
-    let refresh: () -> Void
-    let verify: () -> Void
-    let revealInFinder: () -> Void
-    let togglePalette: () -> Void
-    let navigate: (WorkspaceSection) -> Void
-    let hasProject: Bool
-}
-
-private struct FocusedWorkspaceKey: FocusedValueKey {
-    typealias Value = FocusedWorkspaceActions
-}
-
-private extension FocusedValues {
-    var workspaceActions: FocusedWorkspaceActions? {
-        get { self[FocusedWorkspaceKey.self] }
-        set { self[FocusedWorkspaceKey.self] = newValue }
-    }
-}
-
 @main
 struct DesktopApp: App {
-    @StateObject private var workspace = Workspace()
+    // Plain immutable reference: avoids invalidating the entire App/Scene graph
+    // (including Main Menu & MenuBarExtra) on every Workspace state publish.
+    private let workspace = Workspace()
 
     @AppStorage("dev.outbuild.desktop.appearance")
     private var appearanceRaw = OutBuildTheme.AppearancePreference.system.rawValue
@@ -38,6 +19,18 @@ struct DesktopApp: App {
         OutBuildTheme.AppearancePreference(rawValue: appearanceRaw)?.colorScheme
     }
 
+    /// Idempotent binding for MenuBarExtra(isInserted:) to prevent macOS 26/27 KVO write-back
+    /// from writing unchanged values to UserDefaults and causing an infinite AppGraph loop.
+    private var menuBarInsertedBinding: Binding<Bool> {
+        Binding(
+            get: { showMenuBar },
+            set: { newValue in
+                guard newValue != showMenuBar else { return }
+                showMenuBar = newValue
+            }
+        )
+    }
+
     var body: some Scene {
         Window("OutBuild", id: "main") {
             WorkspaceRootView(workspace: workspace)
@@ -47,22 +40,17 @@ struct DesktopApp: App {
         .defaultSize(width: 1240, height: 780)
         .windowBackgroundDragBehavior(.enabled)
         .commands {
-            OutBuildCommands()
+            OutBuildCommands(workspace: workspace)
         }
 
-        MenuBarExtra(isInserted: $showMenuBar) {
+        MenuBarExtra(isInserted: menuBarInsertedBinding) {
             MenuBarPopoverView(workspace: workspace) {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             }
             .preferredColorScheme(preferredScheme)
         } label: {
-            Image(nsImage: OutwardFrameMark.menuBarTemplateImage(badgeDot: workspace.totalAttentionCount > 0))
-                .accessibilityLabel(
-                    workspace.totalAttentionCount > 0
-                        ? "OutBuild (\(workspace.totalAttentionCount) items need attention)"
-                        : "OutBuild"
-                )
+            MenuBarLabelView(workspace: workspace)
         }
         .menuBarExtraStyle(.window)
 
@@ -73,51 +61,101 @@ struct DesktopApp: App {
     }
 }
 
+private struct MenuBarLabelView: View {
+    @ObservedObject var workspace: Workspace
+
+    var body: some View {
+        MenuBarIconView(hasAttention: workspace.totalAttentionCount > 0)
+            .equatable()
+    }
+}
+
+private struct MenuBarIconView: View, Equatable {
+    let hasAttention: Bool
+
+    var body: some View {
+        Image(nsImage: OutwardFrameMark.menuBarTemplateImage(badgeDot: hasAttention))
+            .accessibilityLabel(hasAttention ? "OutBuild (items need attention)" : "OutBuild")
+    }
+}
+
 private struct OutBuildCommands: Commands {
-    @FocusedValue(\.workspaceActions) private var actions
+    let workspace: Workspace
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
             Button("Open OutBuild Project…") {
-                actions?.openProject()
+                Task { @MainActor in
+                    workspace.chooseProject()
+                }
             }
             .keyboardShortcut("o", modifiers: .command)
 
             Button("Reveal Project in Finder") {
-                actions?.revealInFinder()
+                Task { @MainActor in
+                    workspace.revealProjectInFinder()
+                }
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
-            .disabled(actions?.hasProject != true)
         }
 
         CommandMenu("Workspace") {
             Button("Command Palette…") {
-                actions?.togglePalette()
+                Task { @MainActor in
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        workspace.showCommandPalette.toggle()
+                    }
+                }
             }
             .keyboardShortcut("k", modifiers: .command)
 
             Divider()
 
             Button("Refresh") {
-                actions?.refresh()
+                Task { @MainActor in
+                    await workspace.refresh()
+                }
             }
             .keyboardShortcut("r", modifiers: .command)
-            .disabled(actions?.hasProject != true)
 
             Button("Verify Signed History") {
-                actions?.verify()
+                Task { @MainActor in
+                    workspace.jump(to: .verifyHistory)
+                }
             }
             .keyboardShortcut("v", modifiers: [.command, .shift])
-            .disabled(actions?.hasProject != true)
 
             Divider()
 
-            ForEach(WorkspaceSection.allCases) { sec in
-                Button(sec.rawValue) {
-                    actions?.navigate(sec)
-                }
-                .keyboardShortcut(sec.shortcutKey, modifiers: .command)
+            Button("Inbox") {
+                Task { @MainActor in workspace.section = .inbox }
             }
+            .keyboardShortcut("1", modifiers: .command)
+
+            Button("Work") {
+                Task { @MainActor in workspace.section = .work }
+            }
+            .keyboardShortcut("2", modifiers: .command)
+
+            Button("Documents") {
+                Task { @MainActor in workspace.section = .documents }
+            }
+            .keyboardShortcut("3", modifiers: .command)
+
+            Button("Team") {
+                Task { @MainActor in workspace.section = .team }
+            }
+            .keyboardShortcut("4", modifiers: .command)
+
+            Button("Approvals") {
+                Task { @MainActor in workspace.section = .approvals }
+            }
+            .keyboardShortcut("5", modifiers: .command)
+
+            Button("Timeline") {
+                Task { @MainActor in workspace.section = .timeline }
+            }
+            .keyboardShortcut("6", modifiers: .command)
         }
     }
 }
@@ -153,22 +191,6 @@ struct WorkspaceRootView: View {
             }
         }
         .animation(.easeOut(duration: 0.16), value: workspace.showCommandPalette)
-        .focusedSceneValue(
-            \.workspaceActions,
-            FocusedWorkspaceActions(
-                openProject: { workspace.chooseProject() },
-                refresh: { Task { await workspace.refresh() } },
-                verify: { workspace.jump(to: .verifyHistory) },
-                revealInFinder: { workspace.revealProjectInFinder() },
-                togglePalette: {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        workspace.showCommandPalette.toggle()
-                    }
-                },
-                navigate: { workspace.section = $0 },
-                hasProject: workspace.project != nil
-            )
-        )
         .task {
             if let directory = ProcessInfo.processInfo.environment["OUTBUILD_DESKTOP_PROJECT"],
                workspace.project == nil {

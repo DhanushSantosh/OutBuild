@@ -105,10 +105,19 @@ struct OutwardFrameMark: View {
         )
     }
 
-    /// Renders an authentic macOS template NSImage for MenuBarExtra.
-    /// Optically scaled to 14.5pt inside an 18pt canvas to match native macOS status items.
+    /// Cached macOS template NSImages for MenuBarExtra.
+    /// Returning stable singleton instances prevents SwiftUI's MenuBarExtraHost from re-calling
+    /// NSStatusBarButton.setImage on every graph update.
+    @MainActor private static let cachedPlainMenuBarImage: NSImage = renderMenuBarTemplateImage(badgeDot: false)
+    @MainActor private static let cachedBadgeMenuBarImage: NSImage = renderMenuBarTemplateImage(badgeDot: true)
+
     @MainActor
     static func menuBarTemplateImage(badgeDot: Bool) -> NSImage {
+        badgeDot ? cachedBadgeMenuBarImage : cachedPlainMenuBarImage
+    }
+
+    @MainActor
+    private static func renderMenuBarTemplateImage(badgeDot: Bool) -> NSImage {
         let size = NSSize(width: badgeDot ? 23 : 18, height: 18)
         let image = NSImage(size: size, flipped: true) { _ in
             let glyphSize: CGFloat = 14.5

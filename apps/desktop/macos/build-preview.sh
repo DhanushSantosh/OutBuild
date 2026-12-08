@@ -21,8 +21,26 @@ fi
 
 swift build --package-path "$package" -c release
 products=$(swift build --package-path "$package" -c release --show-bin-path)
-mkdir -p "$bundle/Contents/MacOS"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 install -m 0755 "$products/OutBuildDesktop" "$bundle/Contents/MacOS/OutBuildDesktop"
+
+if [ -f "$package/Resources/AppIcon.icns" ]; then
+    install -m 0644 "$package/Resources/AppIcon.icns" "$bundle/Contents/Resources/OutBuild.icns"
+fi
+
+if [ -d "$package/Resources/OutBuild.icon" ] && command -v xcrun >/dev/null 2>&1; then
+    xcrun actool "$package/Resources/OutBuild.icon" \
+        --compile "$bundle/Contents/Resources" \
+        --app-icon OutBuild \
+        --enable-on-demand-resources NO \
+        --development-region en \
+        --target-device mac \
+        --minimum-deployment-target 15.0 \
+        --platform macosx \
+        --output-partial-info-plist "$output/icon-info.plist" >/dev/null
+    rm -f "$output/icon-info.plist"
+fi
+
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,11 +48,15 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleIdentifier</key><string>dev.outbuild.desktop</string>
     <key>CFBundleName</key><string>OutBuild</string>
+    <key>CFBundleDisplayName</key><string>OutBuild</string>
     <key>CFBundleExecutable</key><string>OutBuildDesktop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleIconFile</key><string>OutBuild</string>
+    <key>CFBundleIconName</key><string>OutBuild</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

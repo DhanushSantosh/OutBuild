@@ -178,7 +178,14 @@ struct OutBuildFloatingGlassPanelModifier: ViewModifier {
                 .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
         } else {
             content
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    if reduceTransparency {
+                        shape.fill(OutBuildTheme.windowCanvas)
+                    } else {
+                        shape.fill(.regularMaterial)
+                    }
+                }
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(
@@ -198,7 +205,13 @@ struct OutBuildFloatingGlassCapsuleModifier: ViewModifier {
             content.glassEffect(.regular, in: .capsule)
         } else {
             content
-                .background(.regularMaterial, in: Capsule())
+                .background {
+                    if reduceTransparency {
+                        Capsule().fill(OutBuildTheme.windowCanvas)
+                    } else {
+                        Capsule().fill(.regularMaterial)
+                    }
+                }
                 .overlay(Capsule().strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75))
         }
     }
@@ -211,13 +224,14 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
     @Binding var selection: Option
     let label: (Option) -> String
     var count: ((Option) -> Int?)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(options) { option in
                 let active = option == selection
                 Button {
-                    withAnimation(.easeOut(duration: 0.14)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
                         selection = option
                     }
                 } label: {

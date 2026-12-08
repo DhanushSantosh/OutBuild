@@ -151,7 +151,7 @@ struct ProjectsHubView: View {
         let isCurrent = item.id == workspace.project?.path
         let probe = workspace.projectProbes[item.id]
 
-        return HStack(spacing: 14) {
+        let row = HStack(spacing: 14) {
             OutwardFrameMark(size: 24, showTile: true, monochrome: !item.existsOnDisk)
 
             VStack(alignment: .leading, spacing: 2.5) {
@@ -260,12 +260,23 @@ struct ProjectsHubView: View {
         .frame(height: 58)
         .background(isCurrent ? OutBuildTheme.selectionFill : Color.clear)
         .contentShape(Rectangle())
-        .onTapGesture {
-            guard item.existsOnDisk else { return }
-            if isCurrent {
-                workspace.showProjectsHub = false
+
+        return Group {
+            if item.existsOnDisk {
+                Button {
+                    if isCurrent {
+                        workspace.showProjectsHub = false
+                    } else {
+                        Task { await workspace.openInteractive(item.url) }
+                    }
+                } label: {
+                    row
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.name)
+                .accessibilityHint(item.compactPath)
             } else {
-                Task { await workspace.openInteractive(item.url) }
+                row.accessibilityElement(children: .combine)
             }
         }
         .contextMenu {

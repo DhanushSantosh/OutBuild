@@ -26,7 +26,11 @@ struct WorkspaceSheetRouter: View {
         case .registerAgent:
             RegisterAgentSheet(workspace: workspace)
         case .registerRuntime:
-            RegisterRuntimeSheet(workspace: workspace)
+            RuntimeEditorSheet(workspace: workspace, existing: nil)
+        case .configureRuntime(let id):
+            if let runtime = workspace.runtimes[id] {
+                RuntimeEditorSheet(workspace: workspace, existing: runtime)
+            }
         case .addProvider:
             AddProviderSheet(workspace: workspace)
         case .requestApproval:
@@ -109,8 +113,9 @@ struct ElevatedConfirmationSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Sign in Terminal") {
-                    workspace.launchElevatedInTerminal(request)
-                    dismiss()
+                    Task {
+                        if await workspace.launchElevatedInTerminal(request) { dismiss() }
+                    }
                 }
                 .outbuildGlassButton(prominent: false)
                 .disabled(!workspace.canMutate)
@@ -122,7 +127,14 @@ struct ElevatedConfirmationSheet: View {
                     }
                 }
                 .outbuildGlassButton(prominent: true, tint: request.destructive ? OutBuildTheme.halted : OutBuildTheme.signal)
-                .disabled(workspace.busy || workspace.isReadOnly)
+                .disabled(!workspace.canMutate)
+            }
+
+            if let error = workspace.error {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(.updatesFrequently)
             }
         }
         .padding(22)
@@ -578,50 +590,98 @@ private struct RegisterAgentSheet: View {
     }
 }
 
-private struct RegisterRuntimeSheet: View {
+private struct RuntimeEditorSheet: View {
     @ObservedObject var workspace: Workspace
+    let existing: DetailedRuntime?
     @Environment(\.dismiss) private var dismiss
 
     @State private var id = ""
     @State private var agentID = ""
     @State private var kind = "WORKER"
-    @State private var connector = "codex"
+    @State private var connector = "MANUAL"
     @State private var maxConcurrent = 1
+    @State private var reference = ""
     @State private var scopes = ""
+    @State private var capabilities = ""
+
+    private var action: String { existing == nil ? "Register Runtime" : "Configure Runtime" }
+    private var interactive: Bool { kind == "INTERACTIVE" }
+    private var referenceRequired: Bool { ["LOCAL_PROCESS", "WEBHOOK"].contains(connector) }
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "Register Runtime", subtitle: "Attach a worker or interactive session runtime")
+            SheetHeader(title: action, subtitle: "Set the runtime connector and scopes")
             Form {
                 Section("Runtime") {
-                    TextField("Runtime ID", text: $id)
-                    Picker("Agent", selection: $agentID) {
-                        ForEach(workspace.allAgents) { Text($0.display_name).tag($0.id) }
+                    if existing == nil {
+                        TextField("Runtime ID", text: $id)
+                        Picker("Agent", selection: $agentID) {
+                            ForEach(workspace.allAgents.filter { !$0.isHuman && $0.status == "ACTIVE" }) {
+                                Text($0.display_name).tag($0.id)
+                            }
+                        }
+                    } else {
+                        LabeledContent("Runtime ID", value: id)
                     }
                     Picker("Kind", selection: $kind) {
                         Text("Worker").tag("WORKER")
                         Text("Interactive").tag("INTERACTIVE")
                     }
-                    TextField("Connector (e.g. codex, claude, custom)", text: $connector)
-                    Stepper("Max concurrent: \(maxConcurrent)", value: $maxConcurrent, in: 1...8)
-                    TextField("Scopes (comma-separated, optional)", text: $scopes)
+                    if !interactive {
+                        Picker("Connector", selection: $connector) {
+                            ForEach(["MANUAL", "MCP", "LOCAL_PROCESS", "WEBHOOK", "QUEUE"], id: \.self) {
+                                Text($0 == "LOCAL_PROCESS" ? "Local Process" : $0).tag($0)
+                            }
+                        }
+                        TextField(referenceRequired ? "Configuration reference" : "Configuration reference (optional)",
+                                  text: $reference)
+                        Stepper("Maximum concurrent invocations: \(maxConcurrent)", value: $maxConcurrent, in: 1...100)
+                    }
+                    TextField("Scopes (comma separated)", text: $scopes)
+                    TextField("Capabilities (comma separated)", text: $capabilities)
                 }
             }
             .formStyle(.grouped)
             .onAppear {
-                if agentID.isEmpty { agentID = workspace.allAgents.first?.id ?? "" }
+                if let existing {
+                    id = existing.id
+                    kind = existing.kind
+                    if !interactive { connector = existing.connector }
+                    maxConcurrent = existing.max_concurrent ?? 1
+                    reference = existing.config_reference ?? ""
+                    scopes = (existing.scopes ?? []).joined(separator: ", ")
+                    capabilities = (existing.capabilities ?? []).joined(separator: ", ")
+                } else {
+                    agentID = workspace.allAgents.first(where: { !$0.isHuman && $0.status == "ACTIVE" })?.id ?? ""
+                }
             }
 
-            SheetFooter(primaryLabel: "Register Runtime", disabled: id.isEmpty || agentID.isEmpty || workspace.busy, onCancel: { dismiss() }) {
-                let scopeList = scopes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            SheetFooter(primaryLabel: action, disabled: cannotSubmit, onCancel: { dismiss() }) {
                 Task {
-                    if await workspace.registerRuntime(id: id, agentID: agentID, kind: kind, connector: connector, maxConcurrent: maxConcurrent, scopes: scopeList) {
+                    if await workspace.saveRuntime(
+                        id: id, agentID: existing == nil ? agentID : nil, kind: kind,
+                        connector: interactive ? "INTERACTIVE" : connector, reference: interactive ? "" : reference,
+                        maxConcurrent: interactive ? 1 : maxConcurrent,
+                        scopes: entries(scopes), capabilities: entries(capabilities)
+                    ) {
                         dismiss()
                     }
                 }
             }
         }
-        .frame(width: 480, height: 420)
+        .frame(width: 500, height: 525)
+    }
+
+    private var cannotSubmit: Bool {
+        !workspace.canMutate || id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            (existing == nil && agentID.isEmpty) ||
+            (!interactive && referenceRequired && reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func entries(_ values: String) -> [String] {
+        values.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 }
 

@@ -56,4 +56,33 @@ final class StreamTransportTests: XCTestCase {
         }
         XCTFail("The cancelled stream child is still running")
     }
+
+    @MainActor
+    func testManagedProcessReplacementRetainsFinalOutputAndExitStatus() async throws {
+        let (oldProject, original) = try fixture("printf 'old log\\n'; exec /bin/sleep 20")
+        let (newProject, replacement) = try fixture("printf 'final log' >&2; exit 9")
+        let controller = ManagedProcessController()
+        defer { controller.stopAll() }
+        controller.start(id: "fixture", title: "Original", project: oldProject,
+                         profile: nil, command: ["watch"], executable: original)
+
+        for _ in 0..<40 {
+            if controller.processes.first?.logs.contains("old log") == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(controller.processes.first?.running, true)
+        controller.start(id: "fixture", title: "Replacement", project: newProject,
+                         profile: nil, command: ["watch"], executable: replacement)
+
+        for _ in 0..<40 {
+            if controller.processes.first?.running == false { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let entry = try XCTUnwrap(controller.processes.first)
+        XCTAssertEqual(entry.title, "Replacement")
+        XCTAssertFalse(entry.running)
+        XCTAssertEqual(entry.exitCode, 9)
+        XCTAssertEqual(entry.logs.last, "final log")
+        XCTAssertFalse(entry.logs.contains("old log"))
+    }
 }

@@ -1,12 +1,32 @@
 """Verify that every public CLI command has a desktop access plan."""
+import argparse
 import json
+import subprocess
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent
 ROOT = BACKEND.parents[2]
 
 
+def check_cli(paths, executable):
+    failures = []
+    for path in sorted(paths):
+        command = path.split()[1:]
+        result = subprocess.run(
+            [str(executable), *command, "--help"], capture_output=True, text=True, timeout=15
+        )
+        usage = result.stdout.partition("Usage:\n")[2].splitlines()
+        if result.returncode or not usage or not (usage[0].strip() + " ").startswith(path + " "):
+            failures.append(path)
+    if failures:
+        raise SystemExit("CLI routes missing from the tested binary:\n" + "\n".join(failures))
+    print(f"Installed CLI exposes all {len(paths)} documented paths.")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cli", type=Path, help="also verify every documented route with this CLI binary")
+    arguments = parser.parse_args()
     reference = json.loads((ROOT / "sites/docs/src/generated/reference.json").read_text())
     coverage = json.loads((BACKEND / "coverage.json").read_text())
     if reference["protocol_version"] != coverage["protocol_version"]:
@@ -28,13 +48,15 @@ def main():
         raise SystemExit(1)
 
     for name in coverage["macos_preview"]:
-        if modes.get(name) != "request":
-            raise SystemExit(f"Preview request has no CLI contract: {name}")
+        if name not in modes or modes[name] == "navigation":
+            raise SystemExit(f"Verified macOS operation has no CLI command: {name}")
     print(
         "Desktop access planned for "
         f"{len(expected)} CLI paths, including {len(coverage['macos_preview'])} "
         "commands exercised by the macOS preview."
     )
+    if arguments.cli:
+        check_cli(expected, arguments.cli.resolve())
 
 
 if __name__ == "__main__":

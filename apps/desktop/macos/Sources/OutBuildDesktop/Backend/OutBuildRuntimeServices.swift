@@ -82,18 +82,27 @@ enum OutBuildStreamClient {
 final class ManagedProcessController: ObservableObject {
     @Published private(set) var processes: [ManagedProcessEntry] = []
 
-    private var activeTasks: [String: Process] = [:]
+    private struct ActiveProcess {
+        let token: UUID
+        let task: Task<Void, Never>
+    }
+
+    private var activeTasks: [String: ActiveProcess] = [:]
+
+    deinit {
+        for active in activeTasks.values { active.task.cancel() }
+    }
 
     func start(
         id: String,
         title: String,
         project: URL,
         profile: LocalProfile?,
-        command: [String]
+        command: [String],
+        executable cli: URL = OutBuildClient.installedCLI
     ) {
         stop(id: id)
 
-        let cli = OutBuildClient.installedCLI
         var args = ["--project", project.path]
         if let profile { args += ["--profile", profile.name] }
         args += command
@@ -113,58 +122,39 @@ final class ManagedProcessController: ObservableObject {
             processes.insert(entry, at: 0)
         }
 
-        let proc = Process()
-        proc.executableURL = cli
-        proc.arguments = args
-        proc.currentDirectoryURL = project
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = pipe
-
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            let lines = chunk
-                .split(whereSeparator: \.isNewline)
-                .map { String($0).trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
-            guard !lines.isEmpty else { return }
-            Task { @MainActor [weak self] in
-                guard let self, self.activeTasks[id] === proc else { return }
-                self.appendLogs(id: id, lines: lines)
+        let token = UUID()
+        let stream = OutBuildStreamClient.streamLines(
+            executable: cli, project: project, profile: profile, command: command
+        )
+        let task = Task { [weak self] in
+            var exitCode: Int32 = 0
+            do {
+                for try await line in stream {
+                    guard let self, self.activeTasks[id]?.token == token else { return }
+                    self.appendLogs(id: id, lines: [line])
+                }
+            } catch {
+                guard let self, self.activeTasks[id]?.token == token else { return }
+                exitCode = (error as? OutBuildClient.Failure)?.exitStatus ?? -1
+                if self.processes.first(where: { $0.id == id })?.logs.last != error.localizedDescription {
+                    self.appendLogs(id: id, lines: [error.localizedDescription])
+                }
             }
+            guard let self, self.activeTasks[id]?.token == token else { return }
+            self.markStopped(id: id, exitCode: exitCode)
         }
-
-        proc.terminationHandler = { [weak self] finished in
-            pipe.fileHandleForReading.readabilityHandler = nil
-            let code = finished.terminationStatus
-            Task { @MainActor [weak self] in
-                guard let self, self.activeTasks[id] === finished else { return }
-                self.markStopped(id: id, exitCode: code)
-            }
-        }
-
-        do {
-            try proc.run()
-            activeTasks[id] = proc
-        } catch {
-            appendLogs(id: id, lines: ["Failed to start: \(error.localizedDescription)"])
-            markStopped(id: id, exitCode: -1)
-        }
+        activeTasks[id] = ActiveProcess(token: token, task: task)
     }
 
     func stop(id: String) {
-        if let proc = activeTasks.removeValue(forKey: id), proc.isRunning {
-            proc.terminate()
-        }
+        activeTasks.removeValue(forKey: id)?.task.cancel()
         markStopped(id: id, exitCode: nil)
     }
 
     func stopAll() {
-        for (_, proc) in activeTasks where proc.isRunning {
-            proc.terminate()
-        }
+        let stopping = activeTasks.values
         activeTasks.removeAll()
+        for active in stopping { active.task.cancel() }
         for idx in processes.indices {
             processes[idx].running = false
         }
@@ -187,7 +177,7 @@ final class ManagedProcessController: ObservableObject {
 
     /// Launches an interactive CLI session or local elevated signer cleanly in Terminal.app
     /// using the exact installed CLI, project path, and selected profile.
-    static func openInTerminal(project: URL, profile: LocalProfile?, command: [String]) {
+    static func launchInTerminal(project: URL, profile: LocalProfile?, command: [String]) async throws {
         let shellLine = shellCommandString(project: project, profile: profile, command: command)
 
         let script = """
@@ -196,10 +186,15 @@ final class ManagedProcessController: ObservableObject {
             do script "\(appleScriptEscape(shellLine))"
         end tell
         """
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        proc.arguments = ["-e", script]
-        try? proc.run()
+        let result = try await OutBuildSystemClient.runRaw(
+            executable: URL(fileURLWithPath: "/usr/bin/osascript"), arguments: ["-e", script]
+        )
+        guard result.status == 0 else {
+            throw OutBuildClient.Failure(
+                message: result.stderr.trimmingCharacters(in: .whitespacesAndNewlines),
+                exitStatus: result.status
+            )
+        }
     }
 
     static func shellCommandString(

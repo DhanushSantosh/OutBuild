@@ -142,11 +142,16 @@
     ]
   },
   "macos_preview": [
+    "outbuild approval approve",
     "outbuild attention",
     "outbuild message ack",
     "outbuild profile list",
+    "outbuild runtime configure",
+    "outbuild runtime register",
     "outbuild status",
+    "outbuild task create",
     "outbuild verify",
+    "outbuild watch",
     "outbuild workspace"
   ]
 }

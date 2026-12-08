@@ -135,6 +135,7 @@ struct OutBuildClient {
             process.executableURL = executable
             process.currentDirectoryURL = project
             process.arguments = arguments
+            process.standardInput = FileHandle.nullDevice
             process.standardOutput = output
             process.standardError = errors
             try process.run()

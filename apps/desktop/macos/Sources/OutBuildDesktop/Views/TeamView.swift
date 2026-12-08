@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// Unified Control Plane hub for Team Principals, Agent Runtimes, Providers, and Live Process Launchers.
-/// Covers 100% of `agent *`, `runtime *`, `provider *`, and `live *` CLI capabilities.
 struct TeamView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case team = "Team"
@@ -15,7 +14,7 @@ struct TeamView: View {
     @ObservedObject private var processes: ManagedProcessController
     @State private var tab: Tab = .team
     @State private var renamingAgent: DetailedAgent?
-    @State private var switchRoleAgent: DetailedAgent?
+    @State private var roleChange: AgentRoleChange?
     @State private var selectedLogProcessID: String?
 
     init(workspace: Workspace) {
@@ -62,8 +61,8 @@ struct TeamView: View {
         .sheet(item: $renamingAgent) { agent in
             RenameAgentSheet(workspace: workspace, agent: agent)
         }
-        .sheet(item: $switchRoleAgent) { agent in
-            SwitchRoleSheet(workspace: workspace, agent: agent)
+        .sheet(item: $roleChange) { change in
+            SwitchRoleSheet(workspace: workspace, change: change)
         }
     }
 
@@ -195,30 +194,26 @@ struct TeamView: View {
         Button("Rename…") { renamingAgent = agent }
         Button("Suspend") { Task { _ = await workspace.suspendAgent(id: agent.id) } }
         Divider()
-        Button("Activate (Privileged)…") {
-            workspace.promptElevated(
-                title: "Activate \(agent.display_name)",
-                summary: "Activate principal \(agent.id) in this project.",
-                impact: "Grants \(agent.roleLabel) signing privileges.",
-                command: ["agent", "activate", "--id", agent.id]
-            )
-        }
-        Button("Switch Role (Privileged)…") { switchRoleAgent = agent }
-        Button("Rotate Signing Key (Privileged)…") {
-            workspace.promptElevated(
-                title: "Rotate Signing Key",
-                summary: "Rotate the primary Ed25519 key for \(agent.id).",
-                impact: "Replaces the active signing key fingerprint for future events.",
-                command: ["agent", "rotate-key", "--id", agent.id]
-            )
-        }
-        Button("Register Elevated Key (Privileged)…") {
-            workspace.promptElevated(
-                title: "Register Elevated Key",
-                summary: "Register a dedicated elevated signing key for \(agent.id).",
-                impact: "Requires elevated signatures for sensitive governance operations.",
-                command: ["agent", "elevate-key", "--id", agent.id]
-            )
+        Button("Activate…") { roleChange = AgentRoleChange(agent: agent, activate: true) }
+        .disabled(!workspace.canMutate)
+        if workspace.selectedProfile?.actor == agent.id {
+            Button("Switch My Role…") { roleChange = AgentRoleChange(agent: agent, activate: false) }
+            Button("Rotate My Signing Key…") {
+                workspace.promptElevated(
+                    title: "Rotate Signing Key",
+                    summary: "Rotate the primary Ed25519 key for \(agent.id).",
+                    impact: "Replaces the active signing key fingerprint for future events.",
+                    command: ["agent", "rotate-key"]
+                )
+            }
+            Button("Register My Elevated Key…") {
+                workspace.promptElevated(
+                    title: "Register Elevated Key",
+                    summary: "Register a dedicated elevated signing key for \(agent.id).",
+                    impact: "Requires elevated signatures for sensitive governance operations.",
+                    command: ["agent", "elevate-key"]
+                )
+            }
         }
         Divider()
         Button("Revoke Principal (Privileged)…", role: .destructive) {
@@ -274,6 +269,8 @@ struct TeamView: View {
                                 .frame(width: 72, alignment: .trailing)
 
                             Menu("Actions") {
+                                Button("Configure…") { workspace.activeSheet = .configureRuntime(id: rt.id) }
+                                    .disabled(!workspace.canMutate || !["OFFLINE", "DRAINING"].contains(rt.status))
                                 Button("Send Heartbeat") { Task { _ = await workspace.runtimeOperation(id: rt.id, verb: "heartbeat", health: "HEALTHY") } }
                                 Button("Drain") { Task { _ = await workspace.runtimeOperation(id: rt.id, verb: "drain", reason: "Drained via desktop") } }
                                 Button("Resume") { Task { _ = await workspace.runtimeOperation(id: rt.id, verb: "resume") } }
@@ -284,8 +281,8 @@ struct TeamView: View {
                                         processes.start(id: "worker-\(rt.id)", title: "Worker · \(rt.id)", project: proj, profile: workspace.selectedProfile, command: ["runtime", "worker", "--id", rt.id])
                                         tab = .live
                                     }
-                                    Button("Open Interactive Session in Terminal") {
-                                        ManagedProcessController.openInTerminal(project: proj, profile: workspace.selectedProfile, command: ["runtime", "interactive-session", "--id", rt.id])
+                                    Button("Check Interactive Session in Terminal") {
+                                        Task { await workspace.openInTerminal(["runtime", "interactive-session", "--id", rt.id]) }
                                     }
                                 }
                                 Divider()
@@ -376,10 +373,10 @@ struct TeamView: View {
                                 processes.start(id: "live-codex", title: "Live Broker · Codex", project: proj, profile: workspace.selectedProfile, command: ["live", "serve", "--provider", "codex"])
                             }
                             launcherButton("OutBuild TUI", symbol: "terminal") {
-                                ManagedProcessController.openInTerminal(project: proj, profile: workspace.selectedProfile, command: ["tui"])
+                                Task { await workspace.openInTerminal(["tui"]) }
                             }
                             launcherButton("MCP Server (Terminal)", symbol: "cable.connector") {
-                                ManagedProcessController.openInTerminal(project: proj, profile: workspace.selectedProfile, command: ["mcp"])
+                                Task { await workspace.openInTerminal(["mcp"]) }
                             }
                         }
                     }
@@ -482,44 +479,69 @@ private struct RenameAgentSheet: View {
     }
 }
 
+private struct AgentRoleChange: Identifiable {
+    let agent: DetailedAgent
+    let activate: Bool
+    var id: String { agent.id }
+}
+
 private struct SwitchRoleSheet: View {
     @ObservedObject var workspace: Workspace
-    let agent: DetailedAgent
+    let change: AgentRoleChange
     @Environment(\.dismiss) private var dismiss
-    @State private var role = "MEMBER"
-    @State private var reason = ""
+    @State private var role = ""
+    @State private var scopes = ""
+    @State private var capabilities = ""
+
+    private var title: String { change.activate ? "Activate Agent" : "Switch My Role" }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Switch Role · \(agent.display_name)")
-                .font(.system(size: 15, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Picker("New Role", selection: $role) {
-                ForEach(["OWNER", "ORCHESTRATOR", "MEMBER", "REVIEWER", "OBSERVER"], id: \.self) {
-                    Text($0.capitalized).tag($0)
+        Form {
+            Section {
+                LabeledContent("Agent", value: change.agent.display_name)
+                TextField("Role", text: $role)
+                if change.activate {
+                    TextField("Scopes (comma separated)", text: $scopes)
+                    TextField("Capabilities (comma separated)", text: $capabilities)
                 }
             }
-            TextField("Reason", text: $reason)
-                .textFieldStyle(.roundedBorder)
             HStack {
                 Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Continue to Signer…") {
+                Button("Review") {
+                    let role = role.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let agent = change.agent
+                    var args = ["agent", "switch-role", "--role", role]
+                    if change.activate {
+                        args = ["agent", "activate", "--id", agent.id, "--role", role]
+                        for scope in entries(scopes) { args += ["--scope", scope] }
+                        for capability in entries(capabilities) { args += ["--capability", capability] }
+                    }
                     dismiss()
-                    var args = ["agent", "switch-role", "--id", agent.id, "--role", role]
-                    if !reason.isEmpty { args += ["--reason", reason] }
                     workspace.promptElevated(
-                        title: "Switch Role to \(role.capitalized)",
-                        summary: "Change \(agent.display_name)'s project role from \(agent.roleLabel) to \(role).",
-                        impact: "Alters authorization boundaries for all future events signed by \(agent.id).",
+                        title: title,
+                        summary: "\(agent.display_name) will use the role \(role).",
+                        impact: "Changes authorization for future signed events.",
                         command: args
                     )
                 }
                 .outbuildGlassButton(prominent: true)
+                .disabled(!workspace.canMutate || role.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 400)
-        .onAppear { role = agent.roleLabel }
+        .formStyle(.grouped)
+        .frame(width: 420)
+        .onAppear {
+            role = change.agent.role ?? ""
+            scopes = change.agent.scopeList.joined(separator: ", ")
+            capabilities = change.agent.capabilityList.joined(separator: ", ")
+        }
+    }
+
+    private func entries(_ values: String) -> [String] {
+        values.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 }

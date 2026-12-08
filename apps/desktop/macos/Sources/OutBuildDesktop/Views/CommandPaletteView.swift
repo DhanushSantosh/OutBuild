@@ -5,6 +5,8 @@ import SwiftUI
 struct CommandPaletteView: View {
     @ObservedObject var workspace: Workspace
     @Binding var isPresented: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var query = ""
     @State private var selectedIndex = 0
@@ -44,6 +46,7 @@ struct CommandPaletteView: View {
                                 .foregroundStyle(.tertiary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear Search")
                     }
                 }
                 .padding(.horizontal, 18)
@@ -66,9 +69,14 @@ struct CommandPaletteView: View {
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 2) {
                                 ForEach(Array(filteredItems.enumerated()), id: \.element.id) { index, item in
-                                    paletteRow(item, selected: index == selectedIndex)
-                                        .id(item.id)
-                                        .onTapGesture { execute(item) }
+                                    Button { execute(item) } label: {
+                                        paletteRow(item, selected: index == selectedIndex)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(item.title)
+                                    .accessibilityHint(item.subtitle)
+                                    .accessibilityAddTraits(index == selectedIndex ? .isSelected : [])
+                                    .id(item.id)
                                 }
                             }
                             .padding(8)
@@ -105,14 +113,17 @@ struct CommandPaletteView: View {
                 .padding(.vertical, 10)
             }
             .frame(width: 640)
-            .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .background(
-                OutBuildTheme.windowCanvas.opacity(0.86),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-            )
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                if reduceTransparency {
+                    shape.fill(OutBuildTheme.windowCanvas)
+                } else {
+                    shape.fill(.ultraThickMaterial)
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.14), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.32), radius: 36, y: 18)
             .padding(.bottom, 70)
@@ -203,8 +214,6 @@ struct CommandPaletteView: View {
     }
 
     private func dismiss() {
-        withAnimation(.easeOut(duration: 0.14)) {
-            isPresented = false
-        }
+        isPresented = false
     }
 }

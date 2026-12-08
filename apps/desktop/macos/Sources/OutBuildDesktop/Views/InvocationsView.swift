@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Full-width agent invocation orchestration queue, live `invocation listen` stream,
-/// and per-agent `invocation policy` editor (100% parity with `outbuild invocation *`).
+/// and per-agent invocation policy editor.
 struct InvocationsView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case active = "Active"

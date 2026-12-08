@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Complete Typed Request Layer Over Codex's Untouched OutBuildClient (95 Request Commands)
+// MARK: - Typed CLI Requests
 
 extension OutBuildClient {
     struct FullHydrationBundle: Sendable {
@@ -190,7 +190,7 @@ extension OutBuildClient {
         if !defaultConsumer.isEmpty { args += ["--default-consumer", defaultConsumer] }
         for actor in trustedActors where !actor.isEmpty { args += ["--trusted-actor", actor] }
         for scope in allowedScopes where !scope.isEmpty { args += ["--scope", scope] }
-        if requireHumanForSensitive { args += ["--require-human-for-sensitive=true"] }
+        args += ["--require-human-for-sensitive=\(requireHumanForSensitive)"]
         return try await request(args)
     }
 
@@ -252,9 +252,14 @@ extension OutBuildClient {
         try await request(["agent", "suspend", "--id", id])
     }
 
-    func registerRuntime(id: String, agentID: String, kind: String, connector: String, maxConcurrent: Int, scopes: [String]) async throws -> AnyJSON {
-        var args = ["runtime", "register", "--id", id, "--agent", agentID, "--kind", kind, "--connector", connector, "--max-concurrent", "\(maxConcurrent)"]
-        for s in scopes where !s.isEmpty { args += ["--scope", s] }
+    func saveRuntime(id: String, agentID: String?, kind: String, connector: String, reference: String,
+                     maxConcurrent: Int, scopes: [String], capabilities: [String]) async throws -> AnyJSON {
+        var args = ["runtime", agentID == nil ? "configure" : "register", "--id", id,
+                    "--kind", kind, "--connector", connector, "--max-concurrent", "\(maxConcurrent)"]
+        if let agentID { args += ["--agent", agentID] }
+        if !reference.isEmpty { args += ["--config-reference", reference] }
+        for scope in scopes { args += ["--scope", scope] }
+        for capability in capabilities { args += ["--capability", capability] }
         return try await request(args)
     }
 

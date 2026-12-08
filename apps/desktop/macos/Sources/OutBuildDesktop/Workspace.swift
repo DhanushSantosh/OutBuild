@@ -50,6 +50,7 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case saveDraft(existingID: String? = nil)
     case registerAgent
     case registerRuntime
+    case configureRuntime(id: String)
     case addProvider
     case requestApproval
     case setEnv(key: String? = nil, value: String? = nil)
@@ -66,6 +67,7 @@ enum WorkspaceSheet: Identifiable, Hashable {
         case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
         case .registerAgent: return "registerAgent"
         case .registerRuntime: return "registerRuntime"
+        case .configureRuntime(let id): return "configureRuntime:\(id)"
         case .addProvider: return "addProvider"
         case .requestApproval: return "requestApproval"
         case .setEnv(let k, _): return "setEnv:\(k ?? "new")"
@@ -76,7 +78,7 @@ enum WorkspaceSheet: Identifiable, Hashable {
 
 @MainActor
 final class Workspace: ObservableObject {
-    // MARK: - Core Contract Properties (Preserved 100% for Codex's NativeWorkspaceTests)
+    // MARK: - Workspace Contract
 
     @Published private(set) var project: URL?
     @Published private(set) var status: ProjectStatus?
@@ -88,7 +90,7 @@ final class Workspace: ObservableObject {
     @Published private(set) var notice: String?
     @Published private(set) var error: String?
 
-    // MARK: - Full Control-Plane State (All 129 CLI Paths)
+    // MARK: - Control-Plane State
 
     @Published private(set) var detailedTasks: [String: DetailedTask] = [:]
     @Published private(set) var allMessagesMap: [String: InboxMessage] = [:]
@@ -926,9 +928,14 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func registerRuntime(id: String, agentID: String, kind: String, connector: String, maxConcurrent: Int, scopes: [String]) async -> Bool {
-        await runMutation("Registered runtime \(id)") { client in
-            try await client.registerRuntime(id: id, agentID: agentID, kind: kind, connector: connector, maxConcurrent: maxConcurrent, scopes: scopes)
+    func saveRuntime(id: String, agentID: String?, kind: String, connector: String, reference: String,
+                     maxConcurrent: Int, scopes: [String], capabilities: [String]) async -> Bool {
+        let action = agentID == nil ? "Configured" : "Registered"
+        return await runMutation("\(action) runtime \(id)") { client in
+            try await client.saveRuntime(
+                id: id, agentID: agentID, kind: kind, connector: connector, reference: reference,
+                maxConcurrent: maxConcurrent, scopes: scopes, capabilities: capabilities
+            )
         }
     }
 
@@ -983,6 +990,7 @@ final class Workspace: ObservableObject {
     }
 
     func executeElevatedDirect(_ req: ElevatedOperationRequest) async -> Bool {
+        guard elevatedRequest?.id == req.id else { return false }
         let ok = await runMutation("\(req.title) completed") { client in
             try await client.request(req.command)
         }
@@ -990,14 +998,27 @@ final class Workspace: ObservableObject {
         return ok
     }
 
-    func launchElevatedInTerminal(_ req: ElevatedOperationRequest) {
+    func launchElevatedInTerminal(_ req: ElevatedOperationRequest) async -> Bool {
+        guard elevatedRequest?.id == req.id else { return false }
         guard canMutate, let project, let selectedProfile else {
             error = "Select a signing profile in a verified, connected project first."
-            return
+            return false
         }
-        ManagedProcessController.openInTerminal(project: project, profile: selectedProfile, command: req.command)
-        notice = "Opened local signer in Terminal"
-        elevatedRequest = nil
+
+        busy = true
+        defer { busy = false }
+        error = nil
+        do {
+            try await ManagedProcessController.launchInTerminal(
+                project: project, profile: selectedProfile, command: req.command
+            )
+            notice = "Opened local signer in Terminal"
+            elevatedRequest = nil
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
     }
 
     // MARK: - Env, Doctor, Config, Upgrade, Export, Archive, Profiles, Init
@@ -1116,7 +1137,9 @@ final class Workspace: ObservableObject {
         guard let project else { return }
         watchActive = true
         watchTask = Task {
-            let stream = OutBuildStreamClient.streamLines(project: project, profile: selectedProfile, command: ["watch"])
+            let stream = OutBuildStreamClient.streamLines(
+                project: project, profile: selectedProfile, command: ["watch", "--interval", "2s"]
+            )
             do {
                 for try await line in stream {
                     if Task.isCancelled { break }
@@ -1246,13 +1269,22 @@ final class Workspace: ObservableObject {
         case .toggleInspector:
             showInspector.toggle()
         case .launchTUI:
-            if let project {
-                ManagedProcessController.openInTerminal(project: project, profile: selectedProfile, command: ["tui"])
-                notice = "Opened OutBuild TUI in Terminal"
-            }
+            Task { await openInTerminal(["tui"]) }
         case .setAppearance(let mode):
             UserDefaults.standard.set(mode.rawValue, forKey: "dev.outbuild.desktop.appearance")
             notice = "Appearance: \(mode.label)"
+        }
+    }
+
+    func openInTerminal(_ command: [String]) async {
+        guard let project else { return }
+        do {
+            try await ManagedProcessController.launchInTerminal(
+                project: project, profile: selectedProfile, command: command
+            )
+            notice = "Opened OutBuild in Terminal"
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

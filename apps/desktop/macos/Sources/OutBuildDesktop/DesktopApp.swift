@@ -113,9 +113,7 @@ private struct OutBuildCommands: Commands {
 
             Button("Command Palette…") {
                 Task { @MainActor in
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        workspace.showCommandPalette.toggle()
-                    }
+                    workspace.showCommandPalette.toggle()
                 }
             }
             .keyboardShortcut("k", modifiers: .command)
@@ -180,6 +178,7 @@ private extension Workspace {
 
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showProjectPopover = false
     @State private var showProfilePopover = false
 
@@ -212,6 +211,7 @@ struct WorkspaceRootView: View {
             .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Filter")
             .outbuildSearchToolbar()
             .toolbar { toolbarContent }
+            .accessibilityHidden(workspace.showCommandPalette)
 
             if workspace.showCommandPalette {
                 CommandPaletteView(workspace: workspace, isPresented: $workspace.showCommandPalette)
@@ -219,7 +219,7 @@ struct WorkspaceRootView: View {
                     .zIndex(20)
             }
         }
-        .animation(.easeOut(duration: 0.14), value: workspace.showCommandPalette)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: workspace.showCommandPalette)
         .sheet(item: $workspace.activeSheet) { sheet in
             WorkspaceSheetRouter(workspace: workspace, sheet: sheet)
         }
@@ -629,9 +629,7 @@ struct WorkspaceRootView: View {
 
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    workspace.showCommandPalette.toggle()
-                }
+                workspace.showCommandPalette.toggle()
             } label: {
                 Label("Command Palette", systemImage: "command")
             }
@@ -755,6 +753,7 @@ struct WorkspaceRootView: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss Notification")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -763,7 +762,7 @@ struct WorkspaceRootView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.2), value: workspace.notice)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: workspace.notice)
     }
 
     private func errorBanner(_ message: String) -> some View {

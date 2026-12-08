@@ -25,7 +25,9 @@ python3 apps/desktop/backend/check_coverage.py
 
 The check compares the plan to the generated public command tree and fails if
 a command is missing, duplicated, stale, or tied to a different protocol
-version.
+version. Pass `--cli /absolute/path/to/outbuild` to check that the candidate
+binary also exposes each path in its own help output. The preview evidence list
+tracks representative exercised commands.
 
 | Access method | Client behavior |
 | --- | --- |
@@ -59,7 +61,8 @@ The integrated macOS preview has passed the native fixture in Personal mode
 and Team mode against a disposable PostgreSQL authority. The fixture covers
 project attach and switching, explicit profile selection, workspace parity
 between the CLI and MCP, signed ACTION acknowledgement, task creation, and
-history verification. The command inventory tracks planned access. Native
-acceptance for remaining workflows, including elevated signing, stream and
-process lifecycle, and recovery, is still open. The Windows and Linux
-frontends are Coming Soon.
+history verification. Additional disposable-project tests cover HUMAN approval
+denial without an interactive signer, successful approval through an interactive
+CLI, Team outage recovery, and watch and managed-process lifecycle. UI parity
+still requires acceptance for the remaining command workflows and flags.
+Windows and Linux are Coming Soon.

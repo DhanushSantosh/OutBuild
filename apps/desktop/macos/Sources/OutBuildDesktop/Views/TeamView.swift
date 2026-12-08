@@ -193,7 +193,7 @@ struct TeamView: View {
         }
         Divider()
         Button("Rename…") { renamingAgent = agent }
-        Button("Suspend") { Task { _ = await workspace.suspendAgent(id: agent.id, reason: "Suspended from desktop") } }
+        Button("Suspend") { Task { _ = await workspace.suspendAgent(id: agent.id) } }
         Divider()
         Button("Activate (Privileged)…") {
             workspace.promptElevated(

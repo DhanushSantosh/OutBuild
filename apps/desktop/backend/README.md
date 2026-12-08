@@ -55,7 +55,11 @@ actual lifecycle. Use the same fixtures across macOS, Windows and Linux.
 Record implementation and evidence per platform before marking parity
 complete.
 
-The current macOS preview proves project attach, the workspace snapshot,
-profile selection, signed history verification, and a Personal-mode ACTION
-acknowledgement. Native workflows for the other commands and the Windows and
-Linux frontends remain Phase 7 work.
+The integrated macOS preview has passed the native fixture in Personal mode
+and Team mode against a disposable PostgreSQL authority. The fixture covers
+project attach and switching, explicit profile selection, workspace parity
+between the CLI and MCP, signed ACTION acknowledgement, task creation, and
+history verification. The command inventory tracks planned access. Native
+acceptance for remaining workflows, including elevated signing, stream and
+process lifecycle, and recovery, is still open. The Windows and Linux
+frontends are Coming Soon.

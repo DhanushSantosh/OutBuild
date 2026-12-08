@@ -11,7 +11,6 @@ struct InboxView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var filter: Filter = .all
-    @State private var noteText = ""
 
     private var entries: [InboxEntry] {
         let base: [InboxEntry]
@@ -291,13 +290,6 @@ struct InboxView: View {
             HStack(spacing: 10) {
                 switch entry.target {
                 case .action(let id), .message(let id):
-                    TextField("Optional response note…", text: $noteText)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-
                     Button("Reply") {
                         workspace.activeSheet = .composeMessage(replyTo: entry.sender, taskID: entry.taskID)
                     }
@@ -342,7 +334,7 @@ struct InboxView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Reject", role: .destructive) {
-                            Task { _ = await workspace.rejectApproval(id: ap.id, reason: "Rejected from desktop") }
+                            Task { _ = await workspace.rejectApproval(id: ap.id) }
                         }
                         .disabled(workspace.busy || workspace.isReadOnly)
 
@@ -366,10 +358,6 @@ struct InboxView: View {
     }
 
     private func runMessageVerb(id: String, verb: String) {
-        let note = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task {
-            let ok = await workspace.respondToMessage(id: id, verb: verb, note: note.isEmpty ? nil : note)
-            if ok { noteText = "" }
-        }
+        Task { _ = await workspace.respondToMessage(id: id, verb: verb) }
     }
 }

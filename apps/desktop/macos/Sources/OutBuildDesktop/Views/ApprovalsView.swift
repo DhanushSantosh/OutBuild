@@ -120,7 +120,7 @@ struct ApprovalsView: View {
             if ap.status == "PENDING" {
                 HStack(spacing: 8) {
                     Button("Reject") {
-                        Task { _ = await workspace.rejectApproval(id: ap.id, reason: "Rejected via OutBuild Desktop") }
+                        Task { _ = await workspace.rejectApproval(id: ap.id) }
                     }
                     .controlSize(.small)
                     .disabled(workspace.busy || workspace.isReadOnly)

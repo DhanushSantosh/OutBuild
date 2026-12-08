@@ -60,10 +60,8 @@ extension OutBuildClient {
         return try await request(args)
     }
 
-    func respondToMessage(id: String, verb: String, note: String? = nil) async throws -> AnyJSON {
-        var args = ["message", verb, "--id", id]
-        if let note, !note.isEmpty { args += ["--summary", note] }
-        return try await request(args)
+    func respondToMessage(id: String, verb: String) async throws -> AnyJSON {
+        try await request(["message", verb, "--id", id])
     }
 
     // MARK: Tasks (create, offer, claim, renew, start, block, review, complete, cancel, handoff, takeover, lock)
@@ -83,7 +81,7 @@ extension OutBuildClient {
         if let id, !id.isEmpty { args += ["--id", id] }
         if !summary.isEmpty { args += ["--summary", summary] }
         if !branch.isEmpty { args += ["--branch", branch] }
-        if !repository.isEmpty { args += ["--repo", repository] }
+        if !repository.isEmpty { args += ["--repository", repository] }
         if !worktree.isEmpty { args += ["--worktree", worktree] }
         for res in resources where !res.isEmpty { args += ["--resource", res] }
         if !risk.isEmpty { args += ["--risk", risk] }
@@ -160,8 +158,15 @@ extension OutBuildClient {
     func nextInvocation(runtimeID: String? = nil, claim: Bool = false) async throws -> AnyJSON {
         var args = ["invocation", "next"]
         if let runtimeID, !runtimeID.isEmpty { args += ["--runtime", runtimeID] }
-        if claim { args.append("--claim") }
-        return try await request(args)
+        let next: AnyJSON = try await request(args)
+        guard claim else { return next }
+        guard let runtimeID, !runtimeID.isEmpty else {
+            throw Failure(message: "Select a runtime before claiming an invocation.")
+        }
+        guard let id = next["invocation"]?["id"]?.stringValue, !id.isEmpty else {
+            throw Failure(message: "No invocation is available for this runtime.")
+        }
+        return try await request(["invocation", "claim", "--id", id, "--runtime", runtimeID])
     }
 
     func transitionInvocation(id: String, verb: String, summary: String = "", reason: String = "", runtimeID: String = "", retryIn: String = "") async throws -> AnyJSON {
@@ -227,20 +232,15 @@ extension OutBuildClient {
         try await request(["artifact", "add", "--path", path])
     }
 
-    func verifyArtifact(sha256: String, path: String? = nil) async throws -> AnyJSON {
-        var args = ["artifact", "verify", "--sha256", sha256]
-        if let path, !path.isEmpty { args += ["--path", path] }
-        return try await request(args)
+    func verifyArtifact(sha256: String) async throws -> AnyJSON {
+        try await request(["artifact", "verify", "--sha256", sha256])
     }
 
     // MARK: Agents, Runtimes, Providers
 
-    func registerAgent(id: String, displayName: String, role: String, provider: String, principalType: String, scopes: [String], capabilities: [String]) async throws -> AnyJSON {
-        var args = ["agent", "register", "--id", id, "--display-name", displayName, "--role", role]
+    func registerAgent(id: String, displayName: String, provider: String, principalType: String) async throws -> AnyJSON {
+        var args = ["agent", "register", "--id", id, "--display-name", displayName, "--principal-type", principalType]
         if !provider.isEmpty { args += ["--provider", provider] }
-        if !principalType.isEmpty { args += ["--principal-type", principalType] }
-        for s in scopes where !s.isEmpty { args += ["--scope", s] }
-        for c in capabilities where !c.isEmpty { args += ["--capability", c] }
         return try await request(args)
     }
 
@@ -248,10 +248,8 @@ extension OutBuildClient {
         try await request(["agent", "rename", "--id", id, "--display-name", displayName])
     }
 
-    func suspendAgent(id: String, reason: String) async throws -> AnyJSON {
-        var args = ["agent", "suspend", "--id", id]
-        if !reason.isEmpty { args += ["--reason", reason] }
-        return try await request(args)
+    func suspendAgent(id: String) async throws -> AnyJSON {
+        try await request(["agent", "suspend", "--id", id])
     }
 
     func registerRuntime(id: String, agentID: String, kind: String, connector: String, maxConcurrent: Int, scopes: [String]) async throws -> AnyJSON {
@@ -294,10 +292,8 @@ extension OutBuildClient {
         return try await request(args)
     }
 
-    func rejectApproval(id: String, reason: String) async throws -> AnyJSON {
-        var args = ["approval", "reject", "--id", id]
-        if !reason.isEmpty { args += ["--summary", reason] }
-        return try await request(args)
+    func rejectApproval(id: String) async throws -> AnyJSON {
+        try await request(["approval", "reject", "--id", id])
     }
 
     // MARK: Project Ops, Env, Doctor, Config, History, Archive, Upgrade
@@ -368,6 +364,7 @@ enum OutBuildSystemClient {
                 let process = Process()
                 process.executableURL = executable
                 process.arguments = arguments
+                process.standardInput = FileHandle.nullDevice
                 if let workingDirectory {
                     process.currentDirectoryURL = workingDirectory
                 }
@@ -404,10 +401,10 @@ enum OutBuildSystemClient {
         }
     }
 
-    static func initProject(at directory: URL, owner: String, mode: String = "personal", authorityURL: String = "") async throws -> String {
-        var args = ["--project", directory.path, "--json", "init", "--owner", owner, "--mode", mode]
-        if mode == "service", !authorityURL.isEmpty {
-            args += ["--authority-url", authorityURL]
+    static func initProject(at directory: URL, owner: String, mode: String, authorityURL: String, servicePublicKey: String) async throws -> String {
+        var args = ["--project", directory.path, "--json", "--non-interactive", "init", "--yes", "--owner", owner, "--mode", mode]
+        if mode == "service" {
+            args += ["--authority-url", authorityURL, "--service-public-key", servicePublicKey]
         }
         let result = try await runRaw(arguments: args, workingDirectory: directory)
         guard result.status == 0 else {

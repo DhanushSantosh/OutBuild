@@ -113,6 +113,7 @@ struct ElevatedConfirmationSheet: View {
                     dismiss()
                 }
                 .outbuildGlassButton(prominent: false)
+                .disabled(!workspace.canMutate)
 
                 Button(request.destructive ? "Confirm & Execute" : "Execute Now") {
                     Task {
@@ -543,11 +544,8 @@ private struct RegisterAgentSheet: View {
 
     @State private var id = ""
     @State private var displayName = ""
-    @State private var role = "MEMBER"
     @State private var principalType = "AGENT"
     @State private var provider = "codex"
-    @State private var scopes = "repo:**"
-    @State private var capabilities = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -560,25 +558,17 @@ private struct RegisterAgentSheet: View {
                         Text("Agent").tag("AGENT")
                         Text("Human").tag("HUMAN")
                     }
-                    Picker("Role", selection: $role) {
-                        ForEach(["MEMBER", "ORCHESTRATOR", "REVIEWER", "OBSERVER"], id: \.self) { Text($0.capitalized).tag($0) }
-                    }
                     if principalType == "AGENT" {
                         TextField("Provider (e.g. codex, claude, antigravity)", text: $provider)
                     }
                 }
-                Section("Permissions") {
-                    TextField("Scopes (comma-separated)", text: $scopes)
-                    TextField("Capabilities (comma-separated, optional)", text: $capabilities)
-                }
+                Text("A project administrator can activate the registered identity separately.")
             }
             .formStyle(.grouped)
 
             SheetFooter(primaryLabel: "Register", disabled: id.isEmpty || displayName.isEmpty || workspace.busy, onCancel: { dismiss() }) {
-                let scopeList = scopes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                let capList = capabilities.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
                 Task {
-                    if await workspace.registerAgent(id: id, displayName: displayName, role: role, provider: principalType == "AGENT" ? provider : "", principalType: principalType, scopes: scopeList, capabilities: capList) {
+                    if await workspace.registerAgent(id: id, displayName: displayName, provider: principalType == "AGENT" ? provider : "", principalType: principalType) {
                         dismiss()
                     }
                 }
@@ -751,6 +741,7 @@ private struct InitProjectSheet: View {
     @State private var owner = NSUserName()
     @State private var mode = "personal"
     @State private var authorityURL = ""
+    @State private var servicePublicKey = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -780,15 +771,17 @@ private struct InitProjectSheet: View {
                     }
                     if mode == "service" {
                         TextField("Authority URL", text: $authorityURL)
+                        TextField("Authority signing public key", text: $servicePublicKey)
                     }
                 }
             }
             .formStyle(.grouped)
 
-            SheetFooter(primaryLabel: "Initialize Project", disabled: directory == nil || owner.isEmpty || workspace.busy, onCancel: { dismiss() }) {
+            SheetFooter(primaryLabel: "Initialize Project", disabled: directory == nil || owner.isEmpty || workspace.busy
+                || (mode == "service" && (authorityURL.isEmpty || servicePublicKey.isEmpty)), onCancel: { dismiss() }) {
                 guard let dir = directory else { return }
                 Task {
-                    if await workspace.initNewProject(at: dir, owner: owner, mode: mode, authorityURL: authorityURL) {
+                    if await workspace.initNewProject(at: dir, owner: owner, mode: mode, authorityURL: authorityURL, servicePublicKey: servicePublicKey) {
                         dismiss()
                     }
                 }

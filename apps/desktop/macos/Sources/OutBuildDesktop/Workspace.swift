@@ -162,12 +162,13 @@ final class Workspace: ObservableObject {
     }
 
     var canAcknowledge: Bool {
-        !busy && status?.integrity.verified == true && status?.integrity.connectivity == "LOCAL"
-            && selectedProfile?.actor == status?.acting_as.actor && selectedProfile != nil
+        canMutate
     }
 
     var canMutate: Bool {
-        !busy && project != nil && selectedProfile != nil
+        guard !busy, let status, let selectedProfile, status.integrity.verified else { return false }
+        return selectedProfile.actor == status.acting_as.actor
+            && ["LOCAL", "ONLINE"].contains(status.integrity.connectivity)
     }
 
     var isReadOnly: Bool {
@@ -451,15 +452,14 @@ final class Workspace: ObservableObject {
         await refresh()
     }
 
-    /// User-facing interactive open — opens project and selects remembered / human / CLI-active profile.
     func openInteractive(_ selection: URL) async {
         await open(selection)
-        guard error == nil, selectedProfile == nil, let preferred = preferredLocalProfile else { return }
-        await selectProfile(preferred.id)
     }
 
     func selectProfile(_ id: String) async {
         guard !busy else { return }
+        stopStreams()
+        elevatedRequest = nil
         selectedProfile = profiles.first { $0.id == id }
         if let project {
             rememberProfileID(selectedProfile?.id, for: project)
@@ -589,18 +589,20 @@ final class Workspace: ObservableObject {
         if selectedProfile?.id != profileID {
             await selectProfile(profileID)
         }
+        guard selectedProfile?.id == profileID else { return }
         await acknowledge(actionID)
     }
 
     // MARK: - Generic Mutation Executor
 
     private func runMutation(_ label: String, requiresProfile: Bool = true, _ work: (OutBuildClient) async throws -> AnyJSON) async -> Bool {
+        guard !busy else { return false }
         guard let client else {
             error = "Open an OutBuild project first."
             return false
         }
-        if requiresProfile && selectedProfile == nil {
-            error = "Select a local signing profile in the sidebar footer to perform writes."
+        if requiresProfile && !canMutate {
+            error = "Select a signing profile in a verified, connected project to perform writes."
             return false
         }
         busy = true
@@ -626,9 +628,9 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func respondToMessage(id: String, verb: String, note: String? = nil) async -> Bool {
+    func respondToMessage(id: String, verb: String) async -> Bool {
         await runMutation("Message \(verb) recorded") { client in
-            try await client.respondToMessage(id: id, verb: verb, note: note)
+            try await client.respondToMessage(id: id, verb: verb)
         }
     }
 
@@ -763,9 +765,9 @@ final class Workspace: ObservableObject {
 
     // MARK: - Agents, Runtimes, Providers Parity
 
-    func registerAgent(id: String, displayName: String, role: String, provider: String, principalType: String, scopes: [String], capabilities: [String]) async -> Bool {
+    func registerAgent(id: String, displayName: String, provider: String, principalType: String) async -> Bool {
         await runMutation("Registered \(displayName)") { client in
-            try await client.registerAgent(id: id, displayName: displayName, role: role, provider: provider, principalType: principalType, scopes: scopes, capabilities: capabilities)
+            try await client.registerAgent(id: id, displayName: displayName, provider: provider, principalType: principalType)
         }
     }
 
@@ -775,9 +777,9 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func suspendAgent(id: String, reason: String) async -> Bool {
+    func suspendAgent(id: String) async -> Bool {
         await runMutation("Suspended \(id)") { client in
-            try await client.suspendAgent(id: id, reason: reason)
+            try await client.suspendAgent(id: id)
         }
     }
 
@@ -819,9 +821,9 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func rejectApproval(id: String, reason: String) async -> Bool {
+    func rejectApproval(id: String) async -> Bool {
         await runMutation("Rejected approval \(id)") { client in
-            try await client.rejectApproval(id: id, reason: reason)
+            try await client.rejectApproval(id: id)
         }
     }
 
@@ -846,7 +848,10 @@ final class Workspace: ObservableObject {
     }
 
     func launchElevatedInTerminal(_ req: ElevatedOperationRequest) {
-        guard let project else { return }
+        guard canMutate, let project, let selectedProfile else {
+            error = "Select a signing profile in a verified, connected project first."
+            return
+        }
         ManagedProcessController.openInTerminal(project: project, profile: selectedProfile, command: req.command)
         notice = "Opened local signer in Terminal"
         elevatedRequest = nil
@@ -929,11 +934,11 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func initNewProject(at directory: URL, owner: String, mode: String, authorityURL: String) async -> Bool {
+    func initNewProject(at directory: URL, owner: String, mode: String, authorityURL: String, servicePublicKey: String) async -> Bool {
         busy = true
         error = nil
         do {
-            _ = try await OutBuildSystemClient.initProject(at: directory, owner: owner, mode: mode, authorityURL: authorityURL)
+            _ = try await OutBuildSystemClient.initProject(at: directory, owner: owner, mode: mode, authorityURL: authorityURL, servicePublicKey: servicePublicKey)
             busy = false
             notice = "Initialized OutBuild project at \(directory.lastPathComponent)"
             await openInteractive(directory)
@@ -1129,6 +1134,7 @@ final class Workspace: ObservableObject {
         upgradePlanJSON = nil
         agentInstructionsText = nil
         lastReceipt = nil
+        elevatedRequest = nil
         selectedInboxID = nil
         selectedTaskID = nil
         selectedInvocationID = nil

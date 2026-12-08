@@ -125,7 +125,8 @@ final class ManagedProcessController: ObservableObject {
                 .filter { !$0.isEmpty }
             guard !lines.isEmpty else { return }
             Task { @MainActor [weak self] in
-                self?.appendLogs(id: id, lines: lines)
+                guard let self, self.activeTasks[id] === proc else { return }
+                self.appendLogs(id: id, lines: lines)
             }
         }
 
@@ -133,7 +134,8 @@ final class ManagedProcessController: ObservableObject {
             pipe.fileHandleForReading.readabilityHandler = nil
             let code = finished.terminationStatus
             Task { @MainActor [weak self] in
-                self?.markStopped(id: id, exitCode: code)
+                guard let self, self.activeTasks[id] === finished else { return }
+                self.markStopped(id: id, exitCode: code)
             }
         }
 

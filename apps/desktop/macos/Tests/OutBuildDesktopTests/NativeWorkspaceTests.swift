@@ -14,7 +14,7 @@ final class NativeWorkspaceTests: XCTestCase {
         let id = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_ACTION"])
         let workspace = Workspace()
 
-        await workspace.open(URL(fileURLWithPath: path, isDirectory: true))
+        await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
         XCTAssertNil(workspace.error)
         XCTAssertFalse(workspace.canAcknowledge)
         await workspace.selectProfile(profile)
@@ -31,8 +31,14 @@ final class NativeWorkspaceTests: XCTestCase {
         await workspace.acknowledge(id)
         await workspace.verify()
         XCTAssertEqual(workspace.verification?.events, original.events + 1)
+        let created = await workspace.createTask(
+            id: "native-fixture-task", title: "Review notes", summary: "Desktop contract fixture",
+            branch: "dev", repository: "fixture-repo", worktree: "", resources: ["docs"],
+            risk: "ROUTINE", externalRef: ""
+        )
+        XCTAssertTrue(created, workspace.error ?? "Task creation failed")
 
-        await workspace.open(URL(fileURLWithPath: secondPath, isDirectory: true))
+        await workspace.openInteractive(URL(fileURLWithPath: secondPath, isDirectory: true))
         XCTAssertNil(workspace.error)
         XCTAssertNil(workspace.selectedProfile)
         XCTAssertFalse(workspace.canAcknowledge)

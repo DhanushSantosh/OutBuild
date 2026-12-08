@@ -21,8 +21,8 @@ three native apps. On macOS, use the adopting-liquid-glass skill for system
 chrome, controls, accessibility checks and the native app icon.
 
 Codex owns the [shared backend and capability parity gate](backend/README.md).
-The functional macOS preview remains available while Antigravity finishes the
-site design system.
+The macOS preview uses Antigravity’s OutBuild visual assets and native Liquid
+Glass controls on supported macOS versions.
 
 ## Shared contract
 
@@ -30,12 +30,15 @@ site design system.
   Pass the selected project path and an explicit profile for mutations. The
   OutBuild CLI resolves authorization and the existing authority signs and
   commits events. The native apps handle no private keys.
-- Read project status, open ACTIONs, work ownership and pending approvals.
-  An acknowledgement uses the existing `message ack` command and displays its
-  signed receipt. Approval decisions require a separate elevated signer
-  design. This preview only displays pending approvals.
-- Show failures from disconnected or stale data. Project switching clears the
-  selected write identity. Verify signed history by calling `outbuild verify`.
+- Read project status, open ACTIONs, work ownership and pending approvals
+  through the shared workspace contract. An acknowledgement uses
+  `message ack` and shows its signed receipt. The app can pass privileged
+  commands to the installed CLI in Terminal for interactive signing. The CLI
+  and authority enforce the operation's role and signing requirements.
+- Show failures from disconnected or stale data. A verified Team cache remains
+  readable during an outage, with governed writes disabled until the authority
+  is reachable. Project switching clears the selected signing identity.
+  Verify signed history by calling `outbuild verify`.
 
 ## macOS local preview
 
@@ -46,19 +49,22 @@ With the CLI installed at `~/.local/bin/outbuild`, build and open the app:
 open "$PWD/preview-macos/OutBuild.app"
 ```
 
-From the app, open an existing project. Pick an OutBuild profile from Overview
-to enable acknowledgements in verified Personal projects. Pending approvals
-and lease ownership are displayed for inspection. The build script creates an
-ad-hoc signed local preview on the host architecture. It depends on the
-separately installed CLI. A developer CLI can be supplied with an absolute
-`OUTBUILD_DESKTOP_CLI` path when launching the app executable from Terminal.
+From the app, open an existing project and select a local OutBuild profile
+from the sidebar. A verified Personal project or an online, verified Team
+project can acknowledge ACTIONs and create tasks under the selected identity.
+The project opens in read-only mode each time you switch folders.
+
+The build script creates an ad-hoc signed local preview on the host
+architecture. It uses the separately installed CLI. Set `OUTBUILD_DESKTOP_CLI`
+to an absolute CLI path when launching the app executable from Terminal to
+test another build.
 
 ## Implementation lanes
 
 - **macOS.** Use the native folder panel, profile picker and sidebar in the
-  SwiftUI preview. Verify lifecycle changes against the installed CLI. The
-  first preview acknowledges a Personal-mode ACTION and shows read-only
-  ownership, pending approvals and history verification.
+  SwiftUI preview. The first signed workspace journey passed against both
+  Personal and Team projects. Keep operating system compatibility,
+  accessibility, and the complete capability inventory in preview acceptance.
 - **Windows.** Build the first WinUI window with a native folder picker,
   profile selection and the same ACTION workflow. Use `ProcessStartInfo`
   argument lists and capture JSON without a console window. Exercise paths

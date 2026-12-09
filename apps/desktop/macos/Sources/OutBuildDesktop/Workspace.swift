@@ -492,7 +492,13 @@ final class Workspace: ObservableObject {
         loadingProjects = true
         defer { loadingProjects = false }
 
-        let globalResult = await OutBuildSystemClient.fetchGlobalProfiles()
+        var globalResult = await OutBuildSystemClient.fetchGlobalProfiles()
+        let autoRelocated = await autoRelocateMovedProjects(from: globalResult)
+        if !autoRelocated.isEmpty {
+            globalResult = await OutBuildSystemClient.fetchGlobalProfiles() ?? globalResult
+            notice = "Updated folder for \(autoRelocated.joined(separator: ", "))."
+        }
+
         let activeProfileName = globalResult?.active
         let allRecords = Array((globalResult?.profiles ?? [:]).values)
 
@@ -546,11 +552,77 @@ final class Workspace: ObservableObject {
         knownProjects = discovered
     }
 
+    /// Passively detects moved or renamed projects when a registered project's directory is missing
+    /// and exactly one matching `.outbuild/config.json` with the same `project_id` exists in recent
+    /// folders or immediate sibling directories of the old path. Never starts daemons or migrates state.
+    private func autoRelocateMovedProjects(from globalResult: GlobalProfilesResult?) async -> [String] {
+        guard let profiles = globalResult?.profiles else { return [] }
+        let records = profiles.values
+        let fm = FileManager.default
+
+        var missingByProjectID: [String: URL] = [:]
+        var hasExistingRootForID = Set<String>()
+        for record in records {
+            guard let projectID = record.project_id, !projectID.isEmpty else { continue }
+            let url = URL(fileURLWithPath: record.project_root, isDirectory: true)
+                .standardizedFileURL.resolvingSymlinksInPath()
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue {
+                hasExistingRootForID.insert(projectID)
+                missingByProjectID.removeValue(forKey: projectID)
+            } else if !hasExistingRootForID.contains(projectID) {
+                missingByProjectID[projectID] = url
+            }
+        }
+        guard !missingByProjectID.isEmpty else { return [] }
+
+        var relocatedNames: [String] = []
+        for (projectID, oldURL) in missingByProjectID {
+            var candidateDirs: [URL] = []
+            if let current = project { candidateDirs.append(current) }
+            candidateDirs.append(contentsOf: recentProjects.filter { !Self.isTransientTempPath($0) })
+            let parent = oldURL.deletingLastPathComponent()
+            var parentIsDir: ObjCBool = false
+            if fm.fileExists(atPath: parent.path, isDirectory: &parentIsDir), parentIsDir.boolValue,
+               let children = try? fm.contentsOfDirectory(
+                   at: parent,
+                   includingPropertiesForKeys: [.isDirectoryKey],
+                   options: [.skipsHiddenFiles]
+               ) {
+                candidateDirs.append(contentsOf: children)
+            }
+
+            var seenPaths = Set<String>()
+            var matched: [URL] = []
+            for candidate in candidateDirs {
+                let standardized = candidate.standardizedFileURL.resolvingSymlinksInPath()
+                guard seenPaths.insert(standardized.path).inserted else { continue }
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: standardized.path, isDirectory: &isDir), isDir.boolValue else { continue }
+                let passive = OutBuildSystemClient.inspectPassiveConfig(at: standardized)
+                if passive.config?.project_id == projectID {
+                    matched.append(standardized)
+                }
+            }
+
+            guard matched.count == 1, let destination = matched.first else { continue }
+            if let result = try? await OutBuildSystemClient.relocateProject(projectID: projectID, to: destination) {
+                let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
+                    .standardizedFileURL.resolvingSymlinksInPath()
+                migrateRememberedProfile(from: oldURL, to: resolvedURL)
+                removeRecentProject(oldURL)
+                relocatedNames.append(resolvedURL.lastPathComponent)
+            }
+        }
+        return relocatedNames
+    }
+
     func removeRecentProject(_ url: URL) {
         let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
         let updated = recentProjects.filter { $0.standardizedFileURL.resolvingSymlinksInPath().path != standardized.path }
         recentProjects = updated
         projectProbes.removeValue(forKey: standardized.path)
+        clearRememberedProfile(for: url)
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
         knownProjects.removeAll { !$0.isRegistered && $0.id == standardized.path }
     }
@@ -580,6 +652,7 @@ final class Workspace: ObservableObject {
             let result = try await OutBuildSystemClient.relocateProject(projectID: projectID, to: destination)
             let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                 .standardizedFileURL.resolvingSymlinksInPath()
+            migrateRememberedProfile(from: item.url, to: resolvedURL)
             removeRecentProject(item.url)
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             await refreshKnownProjects()
@@ -604,6 +677,7 @@ final class Workspace: ObservableObject {
         do {
             let result = try await OutBuildSystemClient.removeProjectRegistration(projectID: projectID)
             removeRecentProject(item.url)
+            clearRememberedProfiles(forProjectID: projectID)
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             if wasOpen {
                 stopStreams()
@@ -1454,6 +1528,37 @@ final class Workspace: ObservableObject {
         if updated.count > 8 { updated = Array(updated.prefix(8)) }
         recentProjects = updated
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
+    }
+
+    private func clearRememberedProfile(for url: URL) {
+        let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
+        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
+        let changed = dict.removeValue(forKey: url.path) != nil
+            || dict.removeValue(forKey: standardized.path) != nil
+        if changed {
+            UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
+        }
+    }
+
+    private func clearRememberedProfiles(forProjectID projectID: String) {
+        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
+        let prefix = projectID + ":"
+        let beforeCount = dict.count
+        dict = dict.filter { !$0.value.hasPrefix(prefix) }
+        if dict.count != beforeCount {
+            UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
+        }
+    }
+
+    private func migrateRememberedProfile(from oldURL: URL, to newURL: URL) {
+        let oldStd = oldURL.standardizedFileURL.resolvingSymlinksInPath()
+        let newStd = newURL.standardizedFileURL.resolvingSymlinksInPath()
+        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
+        let saved = dict.removeValue(forKey: oldURL.path) ?? dict.removeValue(forKey: oldStd.path)
+        if let saved, !saved.isEmpty {
+            dict[newStd.path] = saved
+        }
+        UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
     }
 
     private func rememberedProfileID(for url: URL) -> String? {

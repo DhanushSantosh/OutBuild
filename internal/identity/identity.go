@@ -21,7 +21,10 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-const Service = "outbuild"
+const (
+	Service                = "outbuild"
+	PersonalAuthorityActor = "__personal_authority__"
+)
 
 const (
 	hostIDFileName = "host-id"

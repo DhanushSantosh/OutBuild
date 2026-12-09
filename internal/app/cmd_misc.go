@@ -387,6 +387,7 @@ func ensureDaemon(projectRoot string, cfg store.Config) error {
 	if err == nil {
 		if health.RuntimeMode == cfg.RuntimeMode &&
 			(health.ProjectID == cfg.ProjectID || (cfg.RuntimeMode == "service" && health.ProjectID == "*")) &&
+			daemonProjectRootMatches(health.ProjectRoot, projectRoot) &&
 			health.ProtocolVersion == controlplane.LocalDaemonProtocolVersion &&
 			health.ProductVersion == Version &&
 			health.BuildID == buildinfo.ResolvedBuildID() &&
@@ -507,4 +508,26 @@ func tailFile(path string, max int64) string {
 		}
 	}
 	return strings.TrimRight(text, "\n")
+}
+
+func canonicalProjectRoot(path string) string {
+	trimmed := strings.TrimSpace(path)
+	if trimmed == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(trimmed)
+	if err != nil {
+		return filepath.Clean(trimmed)
+	}
+	if evalPath, evalErr := filepath.EvalSymlinks(abs); evalErr == nil {
+		return filepath.Clean(evalPath)
+	}
+	return filepath.Clean(abs)
+}
+
+func daemonProjectRootMatches(healthRoot, projectRoot string) bool {
+	if strings.TrimSpace(healthRoot) == "" {
+		return true
+	}
+	return canonicalProjectRoot(healthRoot) == canonicalProjectRoot(projectRoot)
 }

@@ -133,6 +133,7 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	if projectRoot == "" {
 		projectRoot = filepath.Dir(filepath.Dir(cfg.CachePath))
 	}
+	instance.SetProjectRoot(projectRoot)
 	dispatcher.SetLocalInteractive(projectRoot, hostID)
 	instance.SetDispatcher(dispatcher)
 	listener, err := ListenLocal(cfg.Endpoint)

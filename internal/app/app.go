@@ -442,6 +442,7 @@ func (c *cli) root() *cobra.Command {
 			if e = c.svc.Store.EnsureRuntimeHidden(); e != nil {
 				return e
 			}
+			autoRelocateStaleProfiles(cfg.ProjectID, root)
 			c.svc.Store.LockTimeout = c.timeout
 			c.svc.SetRemoteRecovery(func() error { return ensureDaemon(root, cfg) })
 			if scope == projectRequired && cmd.Name() != "doctor" && (cfg.RuntimeMode == "service" || cfg.RuntimeMode == "personal") {
@@ -634,4 +635,42 @@ func errorDetails(e error) any {
 }
 func exitCode(e error) int {
 	return failure.ExitStatus(e)
+}
+
+// autoRelocateStaleProfiles updates locally saved profiles for projectID when
+// the project is opened at root and every recorded old ProjectRoot for that
+// project no longer hosts an initialized copy of the same project.
+func autoRelocateStaleProfiles(projectID, root string) {
+	canonicalRoot := canonicalProjectRoot(root)
+	if projectID == "" || canonicalRoot == "" {
+		return
+	}
+	userConfig, err := identity.LoadUserConfig()
+	if err != nil {
+		return
+	}
+	hasStale := false
+	for _, p := range userConfig.Profiles {
+		if p.ProjectID != projectID {
+			continue
+		}
+		oldRoot := canonicalProjectRoot(p.ProjectRoot)
+		if oldRoot == canonicalRoot {
+			continue
+		}
+		if oldRoot != "" {
+			if oldCfg, cfgErr := store.Open(oldRoot).Config(); cfgErr == nil && oldCfg.ProjectID == projectID {
+				return
+			}
+		}
+		hasStale = true
+	}
+	if !hasStale {
+		return
+	}
+	updated, moved := userConfig.RelocateProject(projectID, canonicalRoot)
+	if len(moved) == 0 {
+		return
+	}
+	_ = identity.SaveUserConfig(updated)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/spf13/cobra"
@@ -218,11 +219,31 @@ func (c *cli) profileCmd() *cobra.Command {
 					keyringRemoved = append(keyringRemoved, elevated)
 				}
 			}
+			if purgeCredentials {
+				if delErr := creds.Delete(projectID, identity.PersonalAuthorityActor); delErr == nil {
+					keyringRemoved = append(keyringRemoved, identity.PersonalAuthorityActor)
+				}
+			}
 			sort.Strings(keyringRemoved)
+			cachePurged := false
+			cachePath := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH"))
+			if cachePath == "" {
+				if configDir, cfgErr := identity.ConfigDir(); cfgErr == nil {
+					cachePath = filepath.Join(configDir, "cache.db")
+				}
+			}
+			if cachePath != "" {
+				if purgeErr := localcache.PurgeProject(cachePath, projectID); purgeErr != nil {
+					warnings = append(warnings, "purge local cache: "+purgeErr.Error())
+				} else {
+					cachePurged = true
+				}
+			}
 			result := map[string]any{
 				"project_id":       projectID,
 				"profiles_removed": removedNames,
 				"keyring_removed":  keyringRemoved,
+				"cache_purged":     cachePurged,
 				"warnings":         warnings,
 			}
 			return c.emitDocument("profile.remove-project", result, cliui.Document{

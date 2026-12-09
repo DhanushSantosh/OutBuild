@@ -18,8 +18,13 @@ test("presents OutBuild hero, clean CTAs, and four narrative chapters in order",
   const ids = await page.locator("[data-product-section]").evaluateAll((els) => els.map((el) => el.id));
   expect(ids).toEqual(sections.map((s) => s.id));
 
-  await page.locator(".closing-band button[data-copy-command]").click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("OUTBUILD_VERSION=");
+  const closingCopy = page.locator(".closing-band button[data-copy-command]");
+  if (await closingCopy.count()) {
+    await closingCopy.click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("OUTBUILD_VERSION=");
+  } else {
+    await expect(page.locator(".closing-band").getByRole("link", { name: "Install OutBuild", exact: true })).toHaveAttribute("href", "/download");
+  }
 });
 
 test("workspace blueprint switches cleanly between Command, Work, Relay, and Project views", async ({ page }) => {

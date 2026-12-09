@@ -99,9 +99,9 @@ test("platform tabs and related-page context are keyboard accessible", async ({ 
   const windowsTab = page.getByRole("tab", { name: "Windows" });
   await windowsTab.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("tabpanel", { name: "Windows" })).toContainText("install.ps1");
+  await expect(page.getByRole("tabpanel", { name: "Windows" })).toContainText("outbuild.exe");
   await page.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("outbuild init");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("outbuild.exe init");
 
   await page.goto("/start/quickstart/");
   const related = page.getByRole("region", { name: "Continue with" });

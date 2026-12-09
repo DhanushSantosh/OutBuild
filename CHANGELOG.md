@@ -188,9 +188,8 @@ public contract require a new major version.*
   major version. The current stable minor is supported, and the previous
   stable minor receives critical security fixes for six months after it is
   replaced.
-- No new schema migration since v0.8.2. Projects already upgraded for v0.8.2
-  need no further `project upgrade`; projects still on v0.8.1 or earlier run it
-  once, as described in the v0.8.2 notes.
+- Existing projects that require a schema migration run `project upgrade`
+  once.
 - OpenCode live is verified against OpenCode 1.18.33.
 
 ### Known limitations

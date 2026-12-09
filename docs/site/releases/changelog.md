@@ -8,7 +8,7 @@ lastVerified: 2026-10-07
 related: [guide/maintenance, security/releases]
 ---
 
-Every tagged release is signed and dated. This page summarizes what changed and why; the repository's [CHANGELOG.md](https://github.com/DhanushSantosh/OutBuild/blob/main/CHANGELOG.md) carries the exhaustive per-change detail this page intentionally leaves out.
+Every tagged release is signed and dated. This page summarizes what changed and why; the repository's [CHANGELOG.md](https://github.com/DhanushSantosh/OutBuild/blob/dev/CHANGELOG.md) carries the exhaustive per-change detail this page intentionally leaves out.
 
 The two stable releases are archived. Their notes are available for reference.
 For the current candidate, [build OutBuild from source](/start/install/#build-from-source).
@@ -91,7 +91,7 @@ public contract require a new major version.
 - The TUI stays within the terminal on tiny resizes.
 - Replacing an incompatible daemon no longer fails with `SQLITE_BUSY`.
 
-There is no new schema migration since v0.8.2. The release targets trusted
+The release targets trusted
 self-hosted teams, not mutually untrusted tenants. For OpenCode live, use the
 full `opencode attach` TUI (not `--mini`), leave `--session-id` unset, and
 expect about ten seconds of preparation per turn. Windows Authenticode and
@@ -99,7 +99,7 @@ Apple notarization are deferred.
 
 ## Running `dev` before a release
 
-There is no prebuilt developer channel. To run what is on `dev`, [build from source](https://github.com/DhanushSantosh/OutBuild/blob/main/CONTRIBUTING.md#build-from-source). Source builds are unsigned and are for development only; regular users install a signed release.
+There is no prebuilt developer channel. To run what is on `dev`, [build from source](https://github.com/DhanushSantosh/OutBuild/blob/dev/CONTRIBUTING.md#build-from-source). Source builds are unsigned and are for development only; regular users install a signed release.
 
 ## Verifying a release
 

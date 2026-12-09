@@ -62,7 +62,7 @@ export async function getDownloadData(): Promise<{
     releaseUrl: `${repositoryUrl}/releases/tag/${releaseTag}`,
     allReleasesUrl: `${repositoryUrl}/releases`,
     installerStatus: installable ? "Verified release" : "No binary downloads",
-    installerDetail: installable ? `Both installers authenticate the verifier pinned to ${releaseTag} before verifying the signed bundle. Installs outbuild and ob to your user PATH.` : " Build OutBuild from source to try the current candidate."
+    installerDetail: installable ? `Both installers authenticate the verifier pinned to ${releaseTag} before verifying the signed bundle. Installs outbuild and ob to your user PATH.` : "Build OutBuild from source to try the current candidate."
   };
 
   return { installerMethods, downloadRelease };

@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: OutBuild version
-      placeholder: v0.1.0
+      placeholder: v1.1.0
     validations:
       required: true
   - type: dropdown

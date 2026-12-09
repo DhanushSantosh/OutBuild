@@ -555,6 +555,75 @@ final class Workspace: ObservableObject {
         knownProjects.removeAll { !$0.isRegistered && $0.id == standardized.path }
     }
 
+    func relocateProject(_ item: DiscoveredProject) {
+        guard let projectID = item.projectID, !projectID.isEmpty else {
+            error = "Cannot update folder: this entry has no registered OutBuild project ID."
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Update Folder"
+        panel.message = "Select the moved or renamed folder for \(item.name) (\(projectID))."
+        if FileManager.default.fileExists(atPath: item.url.deletingLastPathComponent().path) {
+            panel.directoryURL = item.url.deletingLastPathComponent()
+        }
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        Task { await applyRelocateProject(item, projectID: projectID, to: destination) }
+    }
+
+    func applyRelocateProject(_ item: DiscoveredProject, projectID: String, to destination: URL) async {
+        error = nil
+        notice = nil
+        do {
+            let result = try await OutBuildSystemClient.relocateProject(projectID: projectID, to: destination)
+            let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
+                .standardizedFileURL.resolvingSymlinksInPath()
+            removeRecentProject(item.url)
+            let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
+            await refreshKnownProjects()
+            if wasOpen {
+                await openInteractive(resolvedURL)
+            }
+            let count = result.profiles_updated.count
+            notice = "Updated folder for \(resolvedURL.lastPathComponent) (\(count) \(count == 1 ? "profile" : "profiles"))."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func removeProject(_ item: DiscoveredProject) async {
+        error = nil
+        notice = nil
+        guard item.isRegistered, let projectID = item.projectID, !projectID.isEmpty else {
+            removeRecentProject(item.url)
+            notice = "Removed \(item.name) from recent folders."
+            return
+        }
+        do {
+            let result = try await OutBuildSystemClient.removeProjectRegistration(projectID: projectID)
+            removeRecentProject(item.url)
+            let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
+            if wasOpen {
+                stopStreams()
+                elevatedRequest = nil
+                project = nil
+                selectedProfile = nil
+                profiles = []
+                status = nil
+                actions = [:]
+                verification = nil
+                showProjectsHub = true
+            }
+            await refreshKnownProjects()
+            let count = result.profiles_removed.count
+            notice = "Removed \(item.name) (\(count) \(count == 1 ? "profile" : "profiles") and saved credentials)."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     func selectProfile(_ id: String) async {
         guard !busy else { return }
         stopStreams()

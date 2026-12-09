@@ -436,3 +436,27 @@ func TestLoadUserConfigIgnoresLegacyTheme(t *testing.T) {
 		t.Fatalf("legacy theme must not prevent reading other settings: %+v", config)
 	}
 }
+
+func TestRelocateProjectUpdatesOnlyMatchingProject(t *testing.T) {
+	cfg := UserConfig{
+		ActiveProfile: "proj-a:owner",
+		Profiles: map[string]Profile{
+			"proj-a:owner": {Name: "proj-a:owner", ProjectID: "proj-a", Actor: "owner", ProjectRoot: "/old/a"},
+			"proj-a:codex": {Name: "proj-a:codex", ProjectID: "proj-a", Actor: "codex", ProjectRoot: "/old/a"},
+			"proj-b:owner": {Name: "proj-b:owner", ProjectID: "proj-b", Actor: "owner", ProjectRoot: "/keep/b"},
+		},
+	}
+	updated, moved := cfg.RelocateProject("proj-a", "/new/a")
+	if len(moved) != 2 {
+		t.Fatalf("moved len = %d, want 2", len(moved))
+	}
+	if moved[0].Name != "proj-a:codex" || moved[1].Name != "proj-a:owner" {
+		t.Fatalf("moved names = %+v, want sorted proj-a profiles", moved)
+	}
+	if updated.Profiles["proj-a:owner"].ProjectRoot != "/new/a" || updated.Profiles["proj-a:codex"].ProjectRoot != "/new/a" {
+		t.Fatalf("proj-a profiles not updated: %+v", updated.Profiles)
+	}
+	if updated.Profiles["proj-b:owner"].ProjectRoot != "/keep/b" {
+		t.Fatalf("unrelated project modified: %+v", updated.Profiles["proj-b:owner"])
+	}
+}

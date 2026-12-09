@@ -308,7 +308,8 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 		path == "outbuild runtime verify-adapter":
 		return projectExempt
 	case path == "outbuild update",
-		path == "outbuild profile list", path == "outbuild profile use":
+		path == "outbuild profile list", path == "outbuild profile use",
+		path == "outbuild profile relocate", path == "outbuild profile remove-project":
 		return projectUserOnly
 	case name == "config", name == "doctor", name == "agent-instructions",
 		path == "outbuild profile current":

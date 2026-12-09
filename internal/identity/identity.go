@@ -471,6 +471,23 @@ func (c UserConfig) RemoveProfilesForProject(projectID string) (UserConfig, []Pr
 	return c, removed
 }
 
+// RelocateProject updates ProjectRoot on every locally-saved profile
+// belonging to projectID and returns the sorted list of updated profiles.
+// SaveUserConfig(c) is still required to persist the update.
+func (c UserConfig) RelocateProject(projectID, newRoot string) (UserConfig, []Profile) {
+	updated := make([]Profile, 0)
+	for name, p := range c.Profiles {
+		if p.ProjectID != projectID {
+			continue
+		}
+		p.ProjectRoot = newRoot
+		c.Profiles[name] = p
+		updated = append(updated, p)
+	}
+	sort.Slice(updated, func(i, j int) bool { return updated[i].Name < updated[j].Name })
+	return c, updated
+}
+
 // DetectProviderSessionID checks the current process environment for the
 // two provider session variables their respective CLIs guarantee to
 // inject into every subprocess they spawn -- CLAUDE_CODE_SESSION_ID and

@@ -14,6 +14,7 @@ struct ProjectsHubView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var filter: Filter = .all
+    @State private var pendingRemoval: DiscoveredProject?
 
     private var filteredProjects: [DiscoveredProject] {
         let base: [DiscoveredProject]
@@ -145,6 +146,31 @@ struct ProjectsHubView: View {
                 await workspace.refreshKnownProjects()
             }
         }
+        .alert(
+            "Remove \"\(pendingRemoval?.name ?? "Project")\" from OutBuild?",
+            isPresented: Binding(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ),
+            presenting: pendingRemoval
+        ) { target in
+            Button("Remove Project", role: .destructive) {
+                pendingRemoval = nil
+                Task { await workspace.removeProject(target) }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingRemoval = nil
+            }
+        } message: { target in
+            let count = target.profiles.count
+            let profileWord = count == 1 ? "profile" : "profiles"
+            let projectID = target.projectID ?? target.name
+            if target.existsOnDisk {
+                Text("This removes \(count) local signing \(profileWord) and saved Keychain credentials for \(projectID) on this Mac. Files in \(target.compactPath) are not deleted on disk.")
+            } else {
+                Text("This removes \(count) local signing \(profileWord) and saved Keychain credentials for \(projectID) on this Mac.")
+            }
+        }
     }
 
     private func projectRow(_ item: DiscoveredProject) -> some View {
@@ -184,13 +210,35 @@ struct ProjectsHubView: View {
             // - Unopened projects stay strictly passive (static .outbuild/config.json mode, Uninitialized, or Missing).
             HStack(spacing: 16) {
                 if !item.existsOnDisk {
-                    HStack(spacing: 5) {
-                        Image(systemName: "folder.badge.questionmark")
-                            .font(.system(size: 11))
-                            .foregroundStyle(OutBuildTheme.halted)
-                        Text("Missing")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(OutBuildTheme.halted)
+                    HStack(spacing: 10) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "folder.badge.questionmark")
+                                .font(.system(size: 11))
+                                .foregroundStyle(OutBuildTheme.halted)
+                            Text("Missing")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(OutBuildTheme.halted)
+                        }
+
+                        if item.isRegistered && item.projectID != nil {
+                            Button("Locate…") {
+                                workspace.relocateProject(item)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help("Select the moved or renamed project directory")
+
+                            Button(role: .destructive) {
+                                pendingRemoval = item
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11.5))
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Remove project profiles and credentials from this Mac")
+                            .accessibilityLabel("Remove \(item.name) from OutBuild")
+                        }
                     }
                 } else if let probe {
                     if probe.isOffline {
@@ -276,7 +324,7 @@ struct ProjectsHubView: View {
                 .accessibilityLabel(item.name)
                 .accessibilityHint(item.compactPath)
             } else {
-                row.accessibilityElement(children: .combine)
+                row.accessibilityElement(children: .contain)
             }
         }
         .contextMenu {
@@ -288,6 +336,11 @@ struct ProjectsHubView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([item.url])
                 }
             }
+            if item.isRegistered && item.projectID != nil {
+                Button("Update Project Folder…") {
+                    workspace.relocateProject(item)
+                }
+            }
             Divider()
             Button("Copy Path") {
                 workspace.copyToClipboard(item.url.path, label: "project path")
@@ -297,7 +350,12 @@ struct ProjectsHubView: View {
                     workspace.copyToClipboard(pid, label: "project ID")
                 }
             }
-            if !item.isRegistered {
+            if item.isRegistered && item.projectID != nil {
+                Divider()
+                Button("Remove from OutBuild…", role: .destructive) {
+                    pendingRemoval = item
+                }
+            } else if !item.isRegistered {
                 Divider()
                 Button("Remove from Recent", role: .destructive) {
                     workspace.removeRecentProject(item.url)

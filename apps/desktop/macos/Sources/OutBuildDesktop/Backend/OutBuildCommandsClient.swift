@@ -455,21 +455,73 @@ enum OutBuildSystemClient {
         return combined.isEmpty ? "CLI is up to date." : combined
     }
 
-    private struct GlobalProfileEnvelope: Decodable {
+    private struct GlobalEnvelope<T: Decodable>: Decodable {
+        struct ErrorPayload: Decodable {
+            let code: String?
+            let message: String?
+        }
         let ok: Bool
-        let result: GlobalProfilesResult?
+        let result: T?
+        let error: ErrorPayload?
+    }
+
+    private static func decodeGlobalEnvelope<T: Decodable>(
+        _ type: T.Type,
+        from raw: RawOutput,
+        fallbackError: String
+    ) throws -> T {
+        if let data = raw.stdout.data(using: .utf8),
+           let envelope = try? JSONDecoder().decode(GlobalEnvelope<T>.self, from: data) {
+            if envelope.ok, let result = envelope.result {
+                return result
+            }
+            if let message = envelope.error?.message, !message.isEmpty {
+                throw OutBuildClient.Failure(message: message, exitStatus: raw.status)
+            }
+        }
+        let errText = raw.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outText = raw.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        throw OutBuildClient.Failure(
+            message: !errText.isEmpty ? errText : (!outText.isEmpty ? outText : fallbackError),
+            exitStatus: raw.status
+        )
     }
 
     /// Discovers every OutBuild-enabled project recorded in local CLI profiles globally (`projectOptional`).
     static func fetchGlobalProfiles(executable: URL = OutBuildClient.installedCLI) async -> GlobalProfilesResult? {
         guard let raw = try? await runRaw(executable: executable, arguments: ["--json", "profile", "list"]),
               raw.status == 0,
-              let data = raw.stdout.data(using: .utf8),
-              let envelope = try? JSONDecoder().decode(GlobalProfileEnvelope.self, from: data),
-              envelope.ok else {
+              let result = try? decodeGlobalEnvelope(GlobalProfilesResult.self, from: raw, fallbackError: "Failed to list profiles.") else {
             return nil
         }
-        return envelope.result
+        return result
+    }
+
+    /// Updates `project_root` across all local signing profiles for `projectID` after validating `<directory>/.outbuild/config.json`.
+    static func relocateProject(
+        projectID: String,
+        to directory: URL,
+        executable: URL = OutBuildClient.installedCLI
+    ) async throws -> RelocateProjectResult {
+        let raw = try await runRaw(
+            executable: executable,
+            arguments: ["--json", "profile", "relocate", "--project-id", projectID, "--path", directory.path]
+        )
+        return try decodeGlobalEnvelope(RelocateProjectResult.self, from: raw, fallbackError: "Failed to update project directory.")
+    }
+
+    /// Removes all local signing profiles and saved credentials for `projectID` on this machine.
+    static func removeProjectRegistration(
+        projectID: String,
+        purgeCredentials: Bool = true,
+        executable: URL = OutBuildClient.installedCLI
+    ) async throws -> RemoveProjectResult {
+        var args = ["--json", "profile", "remove-project", "--project-id", projectID]
+        if !purgeCredentials {
+            args.append("--purge-credentials=false")
+        }
+        let raw = try await runRaw(executable: executable, arguments: args)
+        return try decodeGlobalEnvelope(RemoveProjectResult.self, from: raw, fallbackError: "Failed to remove project.")
     }
 
     /// Purely passive filesystem inspection of `<project>/.outbuild/config.json`.

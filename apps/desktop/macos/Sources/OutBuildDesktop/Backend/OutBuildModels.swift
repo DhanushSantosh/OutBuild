@@ -598,6 +598,19 @@ struct ProjectSummaryProbe: Hashable, Sendable {
     }
 }
 
+struct RelocateProjectResult: Decodable, Sendable {
+    let project_id: String
+    let project_root: String
+    let profiles_updated: [String]
+}
+
+struct RemoveProjectResult: Decodable, Sendable {
+    let project_id: String
+    let profiles_removed: [String]
+    let keyring_removed: [String]?
+    let warnings: [String]?
+}
+
 // MARK: - Unified UI Projections
 
 enum InboxItemKind: Hashable {

@@ -21,6 +21,17 @@ def check_cli(paths, executable):
     if failures:
         raise SystemExit("CLI routes missing from the tested binary:\n" + "\n".join(failures))
     print(f"Installed CLI exposes all {len(paths)} documented paths.")
+    catalog = subprocess.run(
+        [str(executable), "--json", "command-catalog"],
+        capture_output=True, text=True, timeout=15, check=True,
+    )
+    envelope = json.loads(catalog.stdout)
+    if envelope["api_version"] != "outbuild/v1" or not envelope["ok"]:
+        raise SystemExit("CLI command catalog did not return a successful v1 response.")
+    entries = [entry["path"] for entry in envelope["result"]]
+    if set(entries) != paths or len(entries) != len(paths):
+        raise SystemExit("The desktop command catalog differs from the public CLI command tree.")
+    print(f"Desktop command catalog contains all {len(entries)} paths from this binary.")
 
 
 def main():

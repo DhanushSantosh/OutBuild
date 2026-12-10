@@ -41,6 +41,13 @@ struct DesktopApp: App {
             OutBuildCommands(workspace: workspace)
         }
 
+        Window("CLI Commands", id: "cli-commands") {
+            CommandBrowserView(workspace: workspace)
+                .frame(minWidth: 760, minHeight: 540)
+                .preferredColorScheme(preferredScheme)
+        }
+        .defaultSize(width: 1000, height: 680)
+
         MenuBarExtra(isInserted: menuBarInsertedBinding) {
             MenuBarPopoverView(workspace: workspace) {
                 openWindow(id: "main")
@@ -79,6 +86,7 @@ private struct MenuBarIconView: View, Equatable {
 
 private struct OutBuildCommands: Commands {
     let workspace: Workspace
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
@@ -117,6 +125,9 @@ private struct OutBuildCommands: Commands {
                 }
             }
             .keyboardShortcut("k", modifiers: .command)
+
+            Button("CLI Commands…") { openWindow(id: "cli-commands") }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
 
             Button("Toggle Inspector") {
                 Task { @MainActor in workspace.showInspector.toggle() }

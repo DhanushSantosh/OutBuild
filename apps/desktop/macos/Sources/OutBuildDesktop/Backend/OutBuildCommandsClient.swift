@@ -360,7 +360,10 @@ enum OutBuildSystemClient {
         let stderr: String
     }
 
-    static func runRaw(executable: URL = OutBuildClient.installedCLI, arguments: [String], workingDirectory: URL? = nil) async throws -> RawOutput {
+    static func runRaw(
+        executable: URL = OutBuildClient.installedCLI,
+        arguments: [String], workingDirectory: URL? = nil, timeout: TimeInterval? = nil
+    ) async throws -> RawOutput {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw OutBuildClient.Failure(message: "OutBuild CLI not found at \(executable.path).")
         }
@@ -379,6 +382,9 @@ enum OutBuildSystemClient {
                 process.standardError = errPipe
                 do {
                     try process.run()
+                    let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                    if let timeout { DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline) }
+                    defer { deadline.cancel() }
                     var outData = Data()
                     var errData = Data()
                     let group = DispatchGroup()

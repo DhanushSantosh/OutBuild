@@ -177,17 +177,19 @@ final class ManagedProcessController: ObservableObject {
 
     /// Launches an interactive CLI session or local elevated signer cleanly in Terminal.app
     /// using the exact installed CLI, project path, and selected profile.
-    static func launchInTerminal(project: URL, profile: LocalProfile?, command: [String]) async throws {
+    static func launchInTerminal(project: URL?, profile: LocalProfile?, command: [String]) async throws {
         let shellLine = shellCommandString(project: project, profile: profile, command: command)
 
         let script = """
-        tell application "Terminal"
-            activate
-            do script "\(appleScriptEscape(shellLine))"
-        end tell
+        on run argv
+            tell application "Terminal"
+                activate
+                do script (item 1 of argv)
+            end tell
+        end run
         """
         let result = try await OutBuildSystemClient.runRaw(
-            executable: URL(fileURLWithPath: "/usr/bin/osascript"), arguments: ["-e", script]
+            executable: URL(fileURLWithPath: "/usr/bin/osascript"), arguments: ["-e", script, shellLine]
         )
         guard result.status == 0 else {
             throw OutBuildClient.Failure(
@@ -198,15 +200,14 @@ final class ManagedProcessController: ObservableObject {
     }
 
     static func shellCommandString(
-        project: URL,
+        project: URL?,
         profile: LocalProfile?,
         command: [String],
         executable: URL = OutBuildClient.installedCLI
     ) -> String {
-        var argv = [executable.path, "--project", project.path]
-        if let profile { argv += ["--profile", profile.name] }
-        argv += command
-        return "cd \(shellQuote(project.path)) && " + argv.map(shellQuote).joined(separator: " ")
+        let argv = [executable.path] + OutBuildSystemClient.contextArguments(project: project, profile: profile) + command
+        let invocation = argv.map(shellQuote).joined(separator: " ")
+        return project.map { "cd \(shellQuote($0.path)) && " + invocation } ?? invocation
     }
 
     private static func shellQuote(_ value: String) -> String {
@@ -217,9 +218,4 @@ final class ManagedProcessController: ObservableObject {
         return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    private static func appleScriptEscape(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-    }
 }

@@ -64,6 +64,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIconName</key><string>OutBuild</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSAppleEventsUsageDescription</key><string>OutBuild opens Terminal for interactive commands and signing.</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

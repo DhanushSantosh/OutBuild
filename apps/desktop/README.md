@@ -54,6 +54,12 @@ from the sidebar. A verified Personal project or an online, verified Team
 project can acknowledge ACTIONs and create tasks under the selected identity.
 The project opens in read-only mode each time you switch folders.
 
+Open **Workspace → CLI Commands** (Shift–Command–K) for commands and flags beyond
+the dedicated workspace screens. Choose the working folder and signing profile,
+enter the arguments, and run the command in the app. The command window opens
+interactive signing and long-running commands in Terminal. Build the CLI from
+the same checkout to get the complete versioned command catalog.
+
 The build script creates an ad-hoc signed local preview on the host
 architecture. It uses the separately installed CLI. Set `OUTBUILD_DESKTOP_CLI`
 to an absolute CLI path when launching the app executable from Terminal to

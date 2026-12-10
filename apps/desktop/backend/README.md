@@ -26,8 +26,15 @@ python3 apps/desktop/backend/check_coverage.py
 The check compares the plan to the generated public command tree and fails if
 a command is missing, duplicated, stale, or tied to a different protocol
 version. Pass `--cli /absolute/path/to/outbuild` to check that the candidate
-binary also exposes each path in its own help output. The preview evidence list
-tracks representative exercised commands.
+binary exposes each path in its help output and the macOS command catalog.
+The preview evidence list tracks representative signed and interactive tests.
+
+The macOS **Workspace → CLI Commands** window loads commands, arguments, and
+flags from the installed CLI. Ordinary requests use an argument array with the
+chosen folder and profile. Interactive signers, long-lived streams, and
+provider launchers use the same command and context in Terminal. The existing
+workflow screens remain the primary controls for day-to-day tasks. A compatible
+CLI must expose the versioned command catalog to use the command window.
 
 | Access method | Client behavior |
 | --- | --- |
@@ -63,6 +70,7 @@ project attach and switching, explicit profile selection, workspace parity
 between the CLI and MCP, signed ACTION acknowledgement, task creation, and
 history verification. Additional disposable-project tests cover HUMAN approval
 denial without an interactive signer, successful approval through an interactive
-CLI, Team outage recovery, and watch and managed-process lifecycle. UI parity
-still requires acceptance for the remaining command workflows and flags.
-Windows and Linux are Coming Soon.
+CLI, Team outage recovery, and watch and managed-process lifecycle. The complete
+public CLI surface is reachable through the macOS app. The catalog acceptance
+compares it against the CLI tree and exercises a signed task creation through the
+command window transport. Windows and Linux are Coming Soon.

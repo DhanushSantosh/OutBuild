@@ -35,7 +35,10 @@ if [ -f "$package/Resources/AppIcon.icns" ]; then
     install -m 0644 "$package/Resources/AppIcon.icns" "$bundle/Contents/Resources/OutBuild.icns"
 fi
 
-if [ -d "$package/Resources/OutBuild.icon" ] && command -v xcrun >/dev/null 2>&1; then
+# Icon Composer needs the macOS 26 asset runtime. The classic icon remains
+# available when the preview is packaged on Sequoia.
+macos_version=$(sw_vers -productVersion)
+if [ "${macos_version%%.*}" -ge 26 ] && [ -d "$package/Resources/OutBuild.icon" ]; then
     xcrun actool "$package/Resources/OutBuild.icon" \
         --compile "$bundle/Contents/Resources" \
         --app-icon OutBuild \
@@ -61,7 +64,6 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleShortVersionString</key><string>0.4.0</string>
     <key>CFBundleVersion</key><string>4</string>
     <key>CFBundleIconFile</key><string>OutBuild</string>
-    <key>CFBundleIconName</key><string>OutBuild</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSAppleEventsUsageDescription</key><string>OutBuild opens Terminal for interactive commands and signing.</string>
@@ -69,6 +71,9 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+if [ -f "$bundle/Contents/Resources/Assets.car" ]; then
+    plutil -insert CFBundleIconName -string OutBuild "$bundle/Contents/Info.plist"
+fi
 plutil -lint "$bundle/Contents/Info.plist"
 codesign --sign - "$bundle"
 codesign --verify --strict "$bundle"

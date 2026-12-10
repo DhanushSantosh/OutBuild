@@ -95,7 +95,11 @@ jobs:
           export OUTBUILD_DESKTOP_TEST_PROFILE="$project_id:codex-fixture"
           swift test --package-path apps/desktop/macos
       - name: Build and verify the macOS preview
-        run: apps/desktop/macos/build-preview.sh "$RUNNER_TEMP/outbuild-preview"
+        run: |
+          preview="$RUNNER_TEMP/outbuild-preview"
+          apps/desktop/macos/build-preview.sh "$preview"
+          test -s "$preview/OutBuild.app/Contents/Resources/OutBuild.icns"
+          codesign --verify --strict "$preview/OutBuild.app"
   security:
     timeout-minutes: 20
     runs-on: ubuntu-latest

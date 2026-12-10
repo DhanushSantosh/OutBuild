@@ -27,11 +27,11 @@ export async function getDownloadData(): Promise<{
 }> {
   const release = await getLatestRelease();
   const version = release?.tag_name.replace(/^v/, "") ?? "";
-  const releaseTag = version ? "v" + version : "Unreleased";
+  const releaseTag = release?.tag_name ?? "Unreleased";
   const repositoryRawUrl = "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/" + releaseTag;
   const assets = new Set(release?.assets?.map(({ name }) => name));
   const targets = ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64.exe", "windows-arm64.exe"];
-  const installable = assets.has("checksums.txt") && targets.every((target) =>
+  const installable = releaseTag.startsWith("v") && assets.has("checksums.txt") && targets.every((target) =>
     ["outbuild-" + target, "outbuild-" + target + ".bundle", "outbuild-verify-" + target].every((asset) => assets.has(asset))
   );
 
@@ -73,6 +73,6 @@ export const buildFromSourceMethod = {
   name: "Build from source",
   environment: "Terminal · dev's tip",
   requirements: "git · Go (see go.mod)",
-  command: `git clone ${repositoryUrl}.git OutBuild\ncd OutBuild\ngo build -o ./bin/outbuild ./cmd/outbuild\n./bin/outbuild version`,
+  command: `git clone --branch dev ${repositoryUrl}.git OutBuild\ncd OutBuild\ngo build -o ./bin/outbuild ./cmd/outbuild\n./bin/outbuild version`,
   detailUrl: `${repositoryUrl}/blob/dev/CONTRIBUTING.md#build-from-source`
 } as const;

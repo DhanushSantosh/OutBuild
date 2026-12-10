@@ -356,8 +356,11 @@ extension OutBuildClient {
 enum OutBuildSystemClient {
     struct RawOutput: Sendable {
         let status: Int32
-        let stdout: String
-        let stderr: String
+        let stdoutData: Data
+        let stderrData: Data
+
+        var stdout: String { String(decoding: stdoutData, as: UTF8.self) }
+        var stderr: String { String(decoding: stderrData, as: UTF8.self) }
     }
 
     static func runRaw(
@@ -380,6 +383,8 @@ enum OutBuildSystemClient {
                 let errPipe = Pipe()
                 process.standardOutput = outPipe
                 process.standardError = errPipe
+                let exited = DispatchSemaphore(value: 0)
+                process.terminationHandler = { _ in exited.signal() }
                 do {
                     try process.run()
                     let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
@@ -398,12 +403,14 @@ enum OutBuildSystemClient {
                         errData = errPipe.fileHandleForReading.readDataToEndOfFile()
                         group.leave()
                     }
-                    process.waitUntilExit()
+                    // The exit callback does not depend on the caller's run loop.
+                    // Wait for both output pipes after the child has exited.
+                    exited.wait()
                     group.wait()
                     continuation.resume(returning: RawOutput(
                         status: process.terminationStatus,
-                        stdout: String(decoding: outData, as: UTF8.self),
-                        stderr: String(decoding: errData, as: UTF8.self)
+                        stdoutData: outData,
+                        stderrData: errData
                     ))
                 } catch {
                     continuation.resume(throwing: error)

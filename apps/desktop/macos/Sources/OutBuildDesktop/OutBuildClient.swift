@@ -120,51 +120,26 @@ struct OutBuildClient {
     }
 
     func request<T: Decodable & Sendable>(_ command: [String]) async throws -> T {
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            throw Failure(message: "OutBuild CLI is missing at \(executable.path). Install a compatible CLI and reopen the project.")
-        }
         let arguments = ["--project", project.path, "--json", "--non-interactive", "--timeout", "8s"]
             + (profile.map { ["--profile", $0.name] } ?? []) + command
-        let executable = self.executable
-        let project = self.project
-
-        return try await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            let output = Pipe()
-            let errors = Pipe()
-            process.executableURL = executable
-            process.currentDirectoryURL = project
-            process.arguments = arguments
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = output
-            process.standardError = errors
-            try process.run()
-            let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
-            DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: timer)
-            defer { timer.cancel() }
-
-            // Drain both streams so a warning on stderr cannot block or corrupt a JSON response.
-            async let outputData = output.fileHandleForReading.readDataToEndOfFile()
-            async let errorData = errors.fileHandleForReading.readDataToEndOfFile()
-            let (stdout, stderr) = await (outputData, errorData)
-            process.waitUntilExit()
-
-            let decoder = JSONDecoder()
-            if process.terminationStatus != 0 {
-                let commandError = [stdout, stderr]
-                    .compactMap { try? decoder.decode(Envelope<T>.self, from: $0) }
-                    .first { $0.api_version == "outbuild/v1" && !$0.ok }?.error
-                throw Failure(
-                    message: commandError?.message ?? "OutBuild could not complete the request.",
-                    code: commandError?.code,
-                    exitStatus: process.terminationStatus
-                )
-            }
-            guard let envelope = try? decoder.decode(Envelope<T>.self, from: stdout),
-                  envelope.api_version == "outbuild/v1", envelope.ok, let value = envelope.result else {
-                throw Failure(message: "OutBuild returned an unreadable response. Check the CLI version and project path, then retry.")
-            }
-            return value
-        }.value
+        let output = try await OutBuildSystemClient.runRaw(
+            executable: executable, arguments: arguments, workingDirectory: project, timeout: 15
+        )
+        let decoder = JSONDecoder()
+        if output.status != 0 {
+            let commandError = [output.stdoutData, output.stderrData]
+                .compactMap { try? decoder.decode(Envelope<T>.self, from: $0) }
+                .first { $0.api_version == "outbuild/v1" && !$0.ok }?.error
+            throw Failure(
+                message: commandError?.message ?? "OutBuild could not complete the request.",
+                code: commandError?.code,
+                exitStatus: output.status
+            )
+        }
+        guard let envelope = try? decoder.decode(Envelope<T>.self, from: output.stdoutData),
+              envelope.api_version == "outbuild/v1", envelope.ok, let value = envelope.result else {
+            throw Failure(message: "OutBuild returned an unreadable response. Check the CLI version and project path, then retry.")
+        }
+        return value
     }
 }

@@ -27,6 +27,14 @@ final class ClientTransportTests: XCTestCase {
 
         let result: String = try await client.request(["status"])
         XCTAssertEqual(result, "ready")
+        try await withThrowingTaskGroup(of: String.self) { requests in
+            for _ in 0..<12 {
+                requests.addTask { try await client.request(["status"]) }
+            }
+            for try await completed in requests {
+                XCTAssertEqual(completed, "ready")
+            }
+        }
         do {
             let _: String = try await client.request(["verify"])
             XCTFail("Verification should fail")

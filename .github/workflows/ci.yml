@@ -174,7 +174,7 @@ jobs:
           done
   docs:
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: {fetch-depth: 0}
@@ -196,7 +196,7 @@ jobs:
           if-no-files-found: error
   landing:
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       OUTBUILD_RELEASE_API_TOKEN: ${{ github.token }}
     steps:

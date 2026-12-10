@@ -41,7 +41,7 @@ export async function SiteFooter() {
 
       <div className="site-footer-bottom">
         <span>OutBuild is free and open source under Apache-2.0.</span>
-        <span>OUTBUILD / v{version}</span>
+        <span>OUTBUILD / {version ? "v" + version : "Unreleased"}</span>
       </div>
     </footer>
   );

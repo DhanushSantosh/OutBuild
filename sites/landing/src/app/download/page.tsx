@@ -61,7 +61,7 @@ export default async function DownloadPage() {
                 {downloadRelease.installable ? (
                   <p>The installer verifies the release signature before installing <code>outbuild</code> and its short alias <code>ob</code>.</p>
                 ) : (
-                  <p>The archived releases have no binary downloads. <a href="#source">Build the current candidate from source.</a></p>
+                  <p>No installable binaries are available. <a href="#source">Build the current candidate from source.</a></p>
                 )}
                 <a href={downloadRelease.releaseUrl}>Open the release record <span>↗</span></a>
               </div>

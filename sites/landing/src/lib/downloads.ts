@@ -13,7 +13,7 @@ type InstallerMethod = {
 type DownloadRelease = {
   version: string;
   tag: string;
-  channel: "Preview" | "Stable" | "Archive";
+  channel: "Preview" | "Stable" | "Archive" | "Unreleased";
   installable: boolean;
   releaseUrl: string;
   allReleasesUrl: string;
@@ -26,10 +26,10 @@ export async function getDownloadData(): Promise<{
   downloadRelease: DownloadRelease;
 }> {
   const release = await getLatestRelease();
-  const version = release.tag_name.replace(/^v/, "");
-  const releaseTag = "v" + version;
+  const version = release?.tag_name.replace(/^v/, "") ?? "";
+  const releaseTag = version ? "v" + version : "Unreleased";
   const repositoryRawUrl = "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/" + releaseTag;
-  const assets = new Set(release.assets?.map(({ name }) => name));
+  const assets = new Set(release?.assets?.map(({ name }) => name));
   const targets = ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64.exe", "windows-arm64.exe"];
   const installable = assets.has("checksums.txt") && targets.every((target) =>
     ["outbuild-" + target, "outbuild-" + target + ".bundle", "outbuild-verify-" + target].every((asset) => assets.has(asset))
@@ -52,14 +52,14 @@ export async function getDownloadData(): Promise<{
     }
   ] : [];
 
-  const channel: DownloadRelease["channel"] = !installable ? "Archive" : version.includes("-") ? "Preview" : "Stable";
+  const channel: DownloadRelease["channel"] = !release ? "Unreleased" : !installable ? "Archive" : version.includes("-") ? "Preview" : "Stable";
 
   const downloadRelease: DownloadRelease = {
     version,
     tag: releaseTag,
     channel,
     installable,
-    releaseUrl: `${repositoryUrl}/releases/tag/${releaseTag}`,
+    releaseUrl: release ? `${repositoryUrl}/releases/tag/${releaseTag}` : repositoryUrl + "/releases",
     allReleasesUrl: `${repositoryUrl}/releases`,
     installerStatus: installable ? "Verified release" : "No binary downloads",
     installerDetail: installable ? `Both installers authenticate the verifier pinned to ${releaseTag} before verifying the signed bundle. Installs outbuild and ob to your user PATH.` : "Build OutBuild from source to try the current candidate."

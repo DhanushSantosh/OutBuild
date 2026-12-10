@@ -147,6 +147,12 @@ type Store interface {
 	Get(projectID, actor string) (Credential, error)
 	Delete(projectID, actor string) error
 }
+
+// IsMissingCredential reports whether a credential backend found no saved entry.
+func IsMissingCredential(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, keyring.ErrNotFound)
+}
+
 type KeyringStore struct{}
 
 func account(projectID, actor string) string { return projectID + ":" + actor }

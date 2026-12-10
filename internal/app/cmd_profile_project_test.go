@@ -194,7 +194,29 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 	// 4. Remove-project succeeds for a deleted directory, clears ActiveProfile, and purges all credentials + cache.db.
 	out.Reset()
 	errBuf.Reset()
-	if err := Run([]string{"--json", "profile", "remove-project", "--project-id", "proj-deleted"}, &out, &errBuf); err != nil {
+	removeArgs := []string{"--json", "profile", "remove-project", "--project-id", "proj-deleted"}
+	badCache := filepath.Join(t.TempDir(), "cache.db")
+	if err := os.WriteFile(badCache, bytes.Repeat([]byte("invalid SQLite file"), 200), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OUTBUILD_CACHE_PATH", badCache)
+	if err := Run(removeArgs, &out, &errBuf); err == nil || !bytes.Contains(errBuf.Bytes(), []byte("purge local cache")) {
+		t.Fatalf("expected cache cleanup failure, got %v %s", err, errBuf.String())
+	}
+	retryConfig, err := identity.LoadUserConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := retryConfig.Profiles["proj-deleted:owner"]; !ok {
+		t.Fatal("failed cleanup removed the profile required for retry")
+	}
+	if _, err := creds.Get("proj-deleted", "owner"); err != nil {
+		t.Fatalf("failed cache cleanup removed the signing credential: %v", err)
+	}
+	t.Setenv("OUTBUILD_CACHE_PATH", "")
+	out.Reset()
+	errBuf.Reset()
+	if err := Run(removeArgs, &out, &errBuf); err != nil {
 		t.Fatalf("remove-project failed: %v %s", err, errBuf.String())
 	}
 	var removeResp struct {

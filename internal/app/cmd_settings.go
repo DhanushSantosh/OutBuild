@@ -197,34 +197,15 @@ func (c *cli) profileCmd() *cobra.Command {
 			if len(removed) == 0 {
 				return fmt.Errorf("no local profiles found for project %s", projectID)
 			}
-			if err := identity.SaveUserConfig(updated); err != nil {
-				return err
-			}
 			removedNames := make([]string, 0, len(removed))
 			keyringRemoved := make([]string, 0)
 			warnings := make([]string, 0)
-			creds := identity.DefaultStore()
-			seenActors := make(map[string]bool)
+			actors := make(map[string]struct{})
 			for _, p := range removed {
 				removedNames = append(removedNames, p.Name)
-				if !purgeCredentials || seenActors[p.Actor] {
-					continue
-				}
-				seenActors[p.Actor] = true
-				if delErr := creds.Delete(projectID, p.Actor); delErr == nil {
-					keyringRemoved = append(keyringRemoved, p.Actor)
-				}
-				elevated := identity.ElevatedActor(p.Actor)
-				if delErr := creds.Delete(projectID, elevated); delErr == nil {
-					keyringRemoved = append(keyringRemoved, elevated)
-				}
+				actors[p.Actor] = struct{}{}
+				actors[identity.ElevatedActor(p.Actor)] = struct{}{}
 			}
-			if purgeCredentials {
-				if delErr := creds.Delete(projectID, identity.PersonalAuthorityActor); delErr == nil {
-					keyringRemoved = append(keyringRemoved, identity.PersonalAuthorityActor)
-				}
-			}
-			sort.Strings(keyringRemoved)
 			cachePurged := false
 			cachePath := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH"))
 			if cachePath == "" {
@@ -234,10 +215,30 @@ func (c *cli) profileCmd() *cobra.Command {
 			}
 			if cachePath != "" {
 				if purgeErr := localcache.PurgeProject(cachePath, projectID); purgeErr != nil {
-					warnings = append(warnings, "purge local cache: "+purgeErr.Error())
-				} else {
-					cachePurged = true
+					return fmt.Errorf("purge local cache: %w", purgeErr)
 				}
+				cachePurged = true
+			}
+			if purgeCredentials {
+				actors[identity.PersonalAuthorityActor] = struct{}{}
+				creds := identity.DefaultStore()
+				var failures []error
+				for actor := range actors {
+					if err := creds.Delete(projectID, actor); err == nil {
+						keyringRemoved = append(keyringRemoved, actor)
+					} else if !identity.IsMissingCredential(err) {
+						failures = append(failures, fmt.Errorf("remove credential for %s: %w", actor, err))
+					}
+				}
+				if err := errors.Join(failures...); err != nil {
+					return err
+				}
+				sort.Strings(keyringRemoved)
+			}
+			// Keep the profiles until cleanup completes so a retry can find
+			// the same actors even if the first attempt removed some keys.
+			if err := identity.SaveUserConfig(updated); err != nil {
+				return err
 			}
 			result := map[string]any{
 				"project_id":       projectID,

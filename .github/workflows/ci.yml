@@ -64,6 +64,42 @@ jobs:
           sh -n scripts/generate-verifier-checksums.sh
           sh -n scripts/verify-verifier-checksums.sh
           go test -count=1 -run TestInstallerAuthenticatesVerifierBeforeExecution ./internal/releaseverify
+  desktop-macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with: {go-version: '1.26.12', cache: true}
+      - name: Test the macOS client against the matching CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d /tmp/outbuild-desktop.XXXXXX)
+          export OUTBUILD_CONFIG_DIR="$fixture/config" OUTBUILD_CREDENTIAL_DIR="$fixture/credentials"
+          export OUTBUILD_DESKTOP_CLI="$fixture/outbuild"
+          export OUTBUILD_DESKTOP_TEST_PROJECT="$fixture/first" OUTBUILD_DESKTOP_TEST_OTHER_PROJECT="$fixture/second"
+          export OUTBUILD_DESKTOP_TEST_ACTION=catalog-action
+          mkdir "$OUTBUILD_DESKTOP_TEST_PROJECT" "$OUTBUILD_DESKTOP_TEST_OTHER_PROJECT"
+          go build -o "$OUTBUILD_DESKTOP_CLI" ./cmd/outbuild
+          python3 apps/desktop/backend/check_coverage.py --cli "$OUTBUILD_DESKTOP_CLI"
+          "$OUTBUILD_DESKTOP_CLI" --non-interactive --project "$OUTBUILD_DESKTOP_TEST_OTHER_PROJECT" init --owner fixture-owner --yes
+          project_cli=("$OUTBUILD_DESKTOP_CLI" --non-interactive --project "$OUTBUILD_DESKTOP_TEST_PROJECT" --actor fixture-owner)
+          "${project_cli[@]}" init --owner fixture-owner --yes
+          "${project_cli[@]}" agent register --provider codex --id codex-fixture
+          "${project_cli[@]}" agent activate --id codex-fixture --role Backend-Designer --scope docs
+          "${project_cli[@]}" message post --id "$OUTBUILD_DESKTOP_TEST_ACTION" --kind ACTION --to codex-fixture --subject "CI acceptance" --body "Read the fixture."
+          project_id=$("${project_cli[@]}" --json profile current | jq -er .result.project_id)
+          export OUTBUILD_DESKTOP_TEST_PROFILE="$project_id:codex-fixture"
+          swift test --package-path apps/desktop/macos
+      - name: Build and verify the macOS preview
+        run: |
+          preview="$RUNNER_TEMP/outbuild-preview"
+          apps/desktop/macos/build-preview.sh "$preview"
+          test -s "$preview/OutBuild.app/Contents/Resources/OutBuild.icns"
+          codesign --verify --strict "$preview/OutBuild.app"
   security:
     timeout-minutes: 20
     runs-on: ubuntu-latest
@@ -138,7 +174,7 @@ jobs:
           done
   docs:
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: {fetch-depth: 0}
@@ -160,7 +196,7 @@ jobs:
           if-no-files-found: error
   landing:
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       OUTBUILD_RELEASE_API_TOKEN: ${{ github.token }}
     steps:

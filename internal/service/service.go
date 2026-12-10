@@ -18,6 +18,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/protocol"
@@ -985,6 +986,20 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 		}
 		if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, identity.ElevatedActor(id)); deleteErr == nil {
 			result.KeyringRemoved = append(result.KeyringRemoved, identity.ElevatedActor(id))
+		}
+	}
+	if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, identity.PersonalAuthorityActor); deleteErr == nil {
+		result.KeyringRemoved = append(result.KeyringRemoved, identity.PersonalAuthorityActor)
+	}
+	cachePath := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH"))
+	if cachePath == "" {
+		if configDir, cfgErr := identity.ConfigDir(); cfgErr == nil {
+			cachePath = filepath.Join(configDir, "cache.db")
+		}
+	}
+	if cachePath != "" {
+		if purgeErr := localcache.PurgeProject(cachePath, cfg.ProjectID); purgeErr != nil {
+			result.Warnings = append(result.Warnings, "purge local cache: "+purgeErr.Error())
 		}
 	}
 	sort.Strings(result.KeyringRemoved)

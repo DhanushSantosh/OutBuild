@@ -35,6 +35,7 @@ type Daemon struct {
 	shutdown             func()
 	runtimeMode          string
 	projectID            string
+	projectRoot          string
 	productVersion       string
 	buildID              string
 	projectFormatVersion int
@@ -83,14 +84,18 @@ func New(cache cacheStore, client authorityClient) (*Daemon, error) {
 func (d *Daemon) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{
+		payload := map[string]any{
 			"status": "live", "runtime_mode": d.runtimeMode, "project_id": d.projectID,
 			"protocol_version": controlplane.LocalDaemonProtocolVersion,
 			"product_version":  d.productVersion, "build_id": d.buildID,
 			"project_format_version": d.projectFormatVersion,
 			"cache_schema_version":   d.cacheSchemaVersion,
 			"draft_schema_version":   d.draftSchemaVersion,
-		})
+		}
+		if d.projectRoot != "" {
+			payload["project_root"] = d.projectRoot
+		}
+		writeJSON(w, http.StatusOK, payload)
 	})
 	mux.HandleFunc("POST /v1/admin/shutdown", d.shutdownDaemon)
 	mux.HandleFunc("POST /v1/projects/{project}/commands", d.command)
@@ -129,6 +134,10 @@ func (d *Daemon) SetShutdown(shutdown func()) {
 func (d *Daemon) SetIdentity(runtimeMode, projectID string) {
 	d.runtimeMode = runtimeMode
 	d.projectID = projectID
+}
+
+func (d *Daemon) SetProjectRoot(projectRoot string) {
+	d.projectRoot = strings.TrimSpace(projectRoot)
 }
 
 func (d *Daemon) SetCompatibility(productVersion, buildID string, projectFormat, cacheSchema, draftSchema int) {

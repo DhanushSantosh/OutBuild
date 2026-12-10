@@ -476,6 +476,49 @@ func (c *Cache) DeleteDraft(ctx context.Context, projectID, draftID string) erro
 	return nil
 }
 
+// PurgeProject removes all cached rows (drafts, events, and projected state)
+// for projectID from the SQLite cache file at path, if the file exists.
+func PurgeProject(path, projectID string) error {
+	path = strings.TrimSpace(path)
+	projectID = strings.TrimSpace(projectID)
+	if path == "" || projectID == "" {
+		return nil
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(`PRAGMA busy_timeout=5000`); err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, table := range []string{"drafts", "events", "projects"} {
+		var name string
+		err := tx.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE project_id=?`, projectID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func loadProject(ctx context.Context, tx *sql.Tx, projectID string) (model.State, uint64, string, error) {
 	var raw []byte
 	var sequence uint64

@@ -9,6 +9,7 @@ import (
 
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/mcp"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
 
@@ -200,5 +201,32 @@ func TestReleaseCLIMCPAuthoritativeParity(t *testing.T) {
 	}
 	if !reflect.DeepEqual(seen, want) {
 		t.Fatalf("cursor walk visited %d events, want exactly the %d in the full page", len(seen), len(want))
+	}
+
+	cli("agent", "register", "--id", "codex-reviewer", "--provider", "codex")
+	cli("agent", "activate", "--id", "codex-reviewer", "--role", "IMPLEMENTER", "--scope", "src")
+	cli("message", "post", "--id", "my-action", "--kind", "ACTION", "--to", "owner", "--subject", "My action")
+	cli("message", "post", "--id", "other-action", "--kind", "ACTION", "--to", "codex-reviewer", "--subject", "Other action")
+	cli("message", "ack", "--id", "my-action")
+
+	var cliView, mcpView service.WorkspaceSnapshot
+	if err = json.Unmarshal(cli("workspace"), &cliView); err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(rpc("workspace", map[string]any{}), &mcpView); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range []*service.WorkspaceSnapshot{&cliView, &mcpView} {
+		action, ok := view.OpenActions["my-action"]
+		if view.ActingAs.Actor != "owner" || !view.Integrity.Verified || !ok || action.Status != "ACCEPTED" || len(view.OpenActions) != 1 {
+			t.Fatalf("workspace is missing the selected actor's verified obligation: %+v", view)
+		}
+		// Age is computed on each request, so a wall-clock tick between
+		// calls must not turn a transport parity check into a timing test.
+		action.AgeSeconds = 0
+		view.OpenActions["my-action"] = action
+	}
+	if !reflect.DeepEqual(cliView, mcpView) {
+		t.Fatalf("workspace adapters disagree: CLI=%+v MCP=%+v", cliView, mcpView)
 	}
 }

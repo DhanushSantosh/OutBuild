@@ -2,12 +2,18 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -104,7 +110,158 @@ func (c *cli) profileCmd() *cobra.Command {
 		})
 	}}
 	use.Flags().StringVar(&name, "name", "", "profile name")
-	root.AddCommand(current, list, use)
+
+	var relocateProjectID, relocatePath string
+	relocate := &cobra.Command{
+		Use:   "relocate",
+		Args:  cobra.NoArgs,
+		Short: "Update the saved directory path for a registered project's local profiles",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			projectID := strings.TrimSpace(relocateProjectID)
+			rawPath := strings.TrimSpace(relocatePath)
+			if projectID == "" {
+				return errors.New("--project-id is required")
+			}
+			if rawPath == "" {
+				return errors.New("--path is required")
+			}
+			absPath, err := filepath.Abs(rawPath)
+			if err != nil {
+				return fmt.Errorf("resolve project path: %w", err)
+			}
+			resolved := filepath.Clean(absPath)
+			if evalPath, evalErr := filepath.EvalSymlinks(absPath); evalErr == nil {
+				resolved = filepath.Clean(evalPath)
+			}
+			info, err := os.Stat(resolved)
+			if err != nil || !info.IsDir() {
+				return fmt.Errorf("project directory does not exist: %s", resolved)
+			}
+			cfg, err := store.Open(resolved).Config()
+			if err != nil {
+				return fmt.Errorf("target directory is not an initialized OutBuild project: %w", err)
+			}
+			if cfg.ProjectID != projectID {
+				return fmt.Errorf("target directory belongs to project %s, not %s", cfg.ProjectID, projectID)
+			}
+			u, err := identity.LoadUserConfig()
+			if err != nil {
+				return err
+			}
+			updated, moved := u.RelocateProject(projectID, resolved)
+			if len(moved) == 0 {
+				return fmt.Errorf("no local profiles found for project %s", projectID)
+			}
+			if err := identity.SaveUserConfig(updated); err != nil {
+				return err
+			}
+			names := make([]string, 0, len(moved))
+			for _, p := range moved {
+				names = append(names, p.Name)
+			}
+			result := map[string]any{
+				"project_id":       projectID,
+				"project_root":     resolved,
+				"profiles_updated": names,
+			}
+			return c.emitDocument("profile.relocate", result, cliui.Document{
+				Title:  "Project directory updated",
+				Status: cliui.StatusSuccess,
+				Fields: []cliui.Field{
+					{Label: "Project", Value: projectID},
+					{Label: "Directory", Value: resolved},
+					{Label: "Profiles updated", Value: fmt.Sprint(len(names))},
+				},
+			})
+		},
+	}
+	relocate.Flags().StringVar(&relocateProjectID, "project-id", "", "registered OutBuild project ID")
+	relocate.Flags().StringVar(&relocatePath, "path", "", "new path to the initialized OutBuild project directory")
+
+	var removeProjectID string
+	var purgeCredentials bool
+	removeProject := &cobra.Command{
+		Use:   "remove-project",
+		Args:  cobra.NoArgs,
+		Short: "Remove all local profiles and saved credentials for a project on this machine",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			projectID := strings.TrimSpace(removeProjectID)
+			if projectID == "" {
+				return errors.New("--project-id is required")
+			}
+			u, err := identity.LoadUserConfig()
+			if err != nil {
+				return err
+			}
+			updated, removed := u.RemoveProfilesForProject(projectID)
+			if len(removed) == 0 {
+				return fmt.Errorf("no local profiles found for project %s", projectID)
+			}
+			removedNames := make([]string, 0, len(removed))
+			keyringRemoved := make([]string, 0)
+			warnings := make([]string, 0)
+			actors := make(map[string]struct{})
+			for _, p := range removed {
+				removedNames = append(removedNames, p.Name)
+				actors[p.Actor] = struct{}{}
+				actors[identity.ElevatedActor(p.Actor)] = struct{}{}
+			}
+			cachePurged := false
+			cachePath := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH"))
+			if cachePath == "" {
+				if configDir, cfgErr := identity.ConfigDir(); cfgErr == nil {
+					cachePath = filepath.Join(configDir, "cache.db")
+				}
+			}
+			if cachePath != "" {
+				if purgeErr := localcache.PurgeProject(cachePath, projectID); purgeErr != nil {
+					return fmt.Errorf("purge local cache: %w", purgeErr)
+				}
+				cachePurged = true
+			}
+			if purgeCredentials {
+				actors[identity.PersonalAuthorityActor] = struct{}{}
+				creds := identity.DefaultStore()
+				var failures []error
+				for actor := range actors {
+					if err := creds.Delete(projectID, actor); err == nil {
+						keyringRemoved = append(keyringRemoved, actor)
+					} else if !identity.IsMissingCredential(err) {
+						failures = append(failures, fmt.Errorf("remove credential for %s: %w", actor, err))
+					}
+				}
+				if err := errors.Join(failures...); err != nil {
+					return err
+				}
+				sort.Strings(keyringRemoved)
+			}
+			// Keep the profiles until cleanup completes so a retry can find
+			// the same actors even if the first attempt removed some keys.
+			if err := identity.SaveUserConfig(updated); err != nil {
+				return err
+			}
+			result := map[string]any{
+				"project_id":       projectID,
+				"profiles_removed": removedNames,
+				"keyring_removed":  keyringRemoved,
+				"cache_purged":     cachePurged,
+				"warnings":         warnings,
+			}
+			return c.emitDocument("profile.remove-project", result, cliui.Document{
+				Title:  "Project removed from local profiles",
+				Status: cliui.StatusSuccess,
+				Fields: []cliui.Field{
+					{Label: "Project", Value: projectID},
+					{Label: "Profiles removed", Value: fmt.Sprint(len(removedNames))},
+					{Label: "Credentials removed", Value: fmt.Sprint(len(keyringRemoved))},
+				},
+			})
+		},
+	}
+	removeProject.Flags().StringVar(&removeProjectID, "project-id", "", "registered OutBuild project ID")
+	removeProject.Flags().BoolVar(&purgeCredentials, "purge-credentials", true, "also delete locally stored signing credentials for the project")
+
+	root.AddCommand(current, list, use, relocate, removeProject)
 	return root
 }
 func (c *cli) configCmd() *cobra.Command {

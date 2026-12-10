@@ -11,7 +11,7 @@ permissions: {contents: read}
 jobs:
   update:
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       SITE: ${{ inputs.site }}
       OUTBUILD_RELEASE_API_TOKEN: ${{ github.token }}

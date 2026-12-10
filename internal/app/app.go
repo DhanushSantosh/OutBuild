@@ -301,14 +301,15 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 	name := cmd.Name()
 	path := cmd.CommandPath()
 	switch {
-	case name == "version", name == "init", name == "completion",
+	case name == "version", name == "init", name == "completion", name == "command-catalog",
 		strings.HasPrefix(path, "outbuild project upgrade"),
 		path == "outbuild daemon serve",
 		path == "outbuild live serve", path == "outbuild live attach",
 		path == "outbuild runtime verify-adapter":
 		return projectExempt
 	case path == "outbuild update",
-		path == "outbuild profile list", path == "outbuild profile use":
+		path == "outbuild profile list", path == "outbuild profile use",
+		path == "outbuild profile relocate", path == "outbuild profile remove-project":
 		return projectUserOnly
 	case name == "config", name == "doctor", name == "agent-instructions",
 		path == "outbuild profile current":
@@ -441,6 +442,7 @@ func (c *cli) root() *cobra.Command {
 			if e = c.svc.Store.EnsureRuntimeHidden(); e != nil {
 				return e
 			}
+			autoRelocateStaleProfiles(cfg.ProjectID, root)
 			c.svc.Store.LockTimeout = c.timeout
 			c.svc.SetRemoteRecovery(func() error { return ensureDaemon(root, cfg) })
 			if scope == projectRequired && cmd.Name() != "doctor" && (cfg.RuntimeMode == "service" || cfg.RuntimeMode == "personal") {
@@ -539,7 +541,8 @@ func (c *cli) root() *cobra.Command {
 	f.BoolVarP(&c.quiet, "quiet", "q", false, "suppress non-essential output")
 	f.BoolVarP(&c.verbose, "verbose", "v", false, "show operational metadata in human output")
 	f.BoolVar(&c.details, "details", false, "show secondary and nested fields in human output")
-	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.runtimeCmd(), c.invocationCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.envCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), c.profileCmd(), c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd(), c.liveCmd())
+	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.runtimeCmd(), c.invocationCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.envCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), c.profileCmd(), c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd(), c.liveCmd())
+	r.AddCommand(c.commandCatalogCmd())
 	configureRootHelp(r)
 	return r
 }
@@ -547,7 +550,7 @@ func (c *cli) root() *cobra.Command {
 func configureRootHelp(root *cobra.Command) {
 	groups := map[string]string{
 		"version": "start", "init": "start", "status": "start", "doctor": "start", "verify": "start", "tui": "start",
-		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "invocation": "coordinate", "attention": "coordinate",
+		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "invocation": "coordinate", "attention": "coordinate", "workspace": "coordinate",
 		"agent": "identity", "runtime": "identity", "profile": "identity",
 		"artifact": "knowledge", "document": "knowledge", "env": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
 		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations", "live": "operations",
@@ -633,4 +636,42 @@ func errorDetails(e error) any {
 }
 func exitCode(e error) int {
 	return failure.ExitStatus(e)
+}
+
+// autoRelocateStaleProfiles updates locally saved profiles for projectID when
+// the project is opened at root and every recorded old ProjectRoot for that
+// project no longer hosts an initialized copy of the same project.
+func autoRelocateStaleProfiles(projectID, root string) {
+	canonicalRoot := canonicalProjectRoot(root)
+	if projectID == "" || canonicalRoot == "" {
+		return
+	}
+	userConfig, err := identity.LoadUserConfig()
+	if err != nil {
+		return
+	}
+	hasStale := false
+	for _, p := range userConfig.Profiles {
+		if p.ProjectID != projectID {
+			continue
+		}
+		oldRoot := canonicalProjectRoot(p.ProjectRoot)
+		if oldRoot == canonicalRoot {
+			continue
+		}
+		if oldRoot != "" {
+			if oldCfg, cfgErr := store.Open(oldRoot).Config(); cfgErr == nil && oldCfg.ProjectID == projectID {
+				return
+			}
+		}
+		hasStale = true
+	}
+	if !hasStale {
+		return
+	}
+	updated, moved := userConfig.RelocateProject(projectID, canonicalRoot)
+	if len(moved) == 0 {
+		return
+	}
+	_ = identity.SaveUserConfig(updated)
 }

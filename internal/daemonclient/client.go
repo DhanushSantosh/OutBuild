@@ -27,6 +27,7 @@ type Health struct {
 	Status               string `json:"status"`
 	RuntimeMode          string `json:"runtime_mode"`
 	ProjectID            string `json:"project_id"`
+	ProjectRoot          string `json:"project_root,omitempty"`
 	ProtocolVersion      int    `json:"protocol_version"`
 	ProductVersion       string `json:"product_version"`
 	BuildID              string `json:"build_id"`

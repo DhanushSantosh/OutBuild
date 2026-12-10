@@ -216,7 +216,7 @@ func currentInitializedProject(explicit string) (string, bool) {
 }
 ```
 
-Since `store.Runtime` was the only use of the `store` package in this file, remove `"github.com/DhanushSantosh/AgentComms/internal/store"` from `cmd_update.go`'s import block — confirm first with `grep -c "store\." internal/app/cmd_update.go` (expect `0` after this edit; if it prints anything higher, something else in the file still needs `store` and the import must stay).
+Since `store.Runtime` was the only use of the `store` package in this file, remove `"github.com/DhanushSantosh/OutBuild/internal/store"` from `cmd_update.go`'s import block — confirm first with `grep -c "store\." internal/app/cmd_update.go` (expect `0` after this edit; if it prints anything higher, something else in the file still needs `store` and the import must stay).
 
 - [ ] **Step 9: Run the full app package tests**
 
@@ -384,7 +384,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/DhanushSantosh/AgentComms/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 )
 
 // Path returns the cache file path for (root, kind). root is typically a
@@ -473,7 +473,7 @@ func Path(projectRoot string) (string, error) {
 }
 ```
 
-Add `"github.com/DhanushSantosh/AgentComms/internal/sessioncache"` to the import block.
+Add `"github.com/DhanushSantosh/OutBuild/internal/sessioncache"` to the import block.
 
 Update `Save` (currently `path := Path(projectRoot)`):
 
@@ -615,7 +615,7 @@ func ServerInfoPath(projectRoot string) (string, error) {
 }
 ```
 
-Add `"github.com/DhanushSantosh/AgentComms/internal/sessioncache"` to the import block.
+Add `"github.com/DhanushSantosh/OutBuild/internal/sessioncache"` to the import block.
 
 - [ ] **Step 2: Update `EnsureServer`, the one internal caller**
 
@@ -736,7 +736,7 @@ func ServerInfoPath(projectRoot string) (string, error) {
 }
 ```
 
-Add `"github.com/DhanushSantosh/AgentComms/internal/sessioncache"` to the import block.
+Add `"github.com/DhanushSantosh/OutBuild/internal/sessioncache"` to the import block.
 
 - [ ] **Step 2: Update `EnsureServer`**
 
@@ -818,7 +818,7 @@ func ServerInfoPath(projectRoot string) (string, error) {
 }
 ```
 
-Add `"github.com/DhanushSantosh/AgentComms/internal/sessioncache"` to the import block.
+Add `"github.com/DhanushSantosh/OutBuild/internal/sessioncache"` to the import block.
 
 - [ ] **Step 2: Update `EnsureServer`**
 

@@ -7,8 +7,8 @@ export type Release = {
   highlights: readonly string[];
 };
 
-// Published stable releases only. Add a release during promotion; beta history
-// is preserved in docs/site/releases/changelog.md and is not bundled here.
+// Published stable releases only. Add a release during promotion; full
+// release notes live in docs/site/releases/changelog.md.
 export const releases: readonly Release[] = [
   {
     version: "v1.1.0",

@@ -11,7 +11,7 @@ export function ReleaseHistory({ releases }: { releases: readonly Release[] }) {
   if (!release) {
     return <div className={styles.empty}>
       <h2>The first stable release is being prepared.</h2>
-      <p>Published stable releases will appear here. The complete beta history is preserved in the documentation.</p>
+      <p>Published stable releases will appear here. Read the full changelog in the documentation.</p>
     </div>;
   }
 

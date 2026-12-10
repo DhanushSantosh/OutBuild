@@ -7,7 +7,7 @@ import { documentationPage, site } from "@/lib/site";
 import { softwareApplicationJsonLd } from "@/lib/structuredData";
 import styles from "./download.module.css";
 
-const pageDescription = "Install the OutBuild CLI on Linux, macOS, or Windows with the official verified installer.";
+const pageDescription = "Get the OutBuild CLI for Linux, macOS, or Windows, or build the current candidate from source.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { downloadRelease } = await getDownloadData();
@@ -58,7 +58,11 @@ export default async function DownloadPage() {
             <div className={styles.introGrid}>
               <h1>OutBuild,<br /><em>ready to run.</em></h1>
               <div className={styles.introNote}>
-                <p>One user-level install for every governed workspace. The official installer verifies the release signature before installing <code>outbuild</code> and its short alias <code>ob</code>.</p>
+                {downloadRelease.installable ? (
+                  <p>The installer verifies the release signature before installing <code>outbuild</code> and its short alias <code>ob</code>.</p>
+                ) : (
+                  <p>No installable binaries are available. <a href="#source">Build the current candidate from source.</a></p>
+                )}
                 <a href={downloadRelease.releaseUrl}>Open the release record <span>↗</span></a>
               </div>
             </div>
@@ -66,7 +70,7 @@ export default async function DownloadPage() {
 
           <section className={styles.buildPicker} id="installer" aria-label="OutBuild installers" data-reveal="download-installers">
             <aside className={styles.buildIndex}>
-              <p>INSTALL INDEX</p>
+              <p>{downloadRelease.installable ? "INSTALL INDEX" : "AVAILABILITY"}</p>
               <ol>
                 {desk.map((method, index) => (
                   <li key={method.id}>

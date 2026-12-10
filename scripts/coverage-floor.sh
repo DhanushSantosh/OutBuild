@@ -19,9 +19,9 @@
 #
 # internal/releaseverify is likewise absent: its real regression tests
 # download a genuine published release and hit Sigstore's public network
-# infrastructure, gated behind OUTBUILD_TEST_LIVE_RELEASE_VERIFY=1 (see
+# infrastructure, gated behind an exact tag in OUTBUILD_TEST_LIVE_RELEASE_VERIFY (see
 # that package's test file) so a bare `go test ./...` stays fast and
-# network-free. ci.yml's security job sets that env var and runs this
+# network-free. ci.yml's security job can read the fixture tag from repo settings and runs this
 # package's tests directly instead of relying on a coverage floor here.
 #
 # Packages with no test files or no statements at all (thin main-package

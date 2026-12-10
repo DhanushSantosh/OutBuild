@@ -1,4 +1,4 @@
-import { getLatestVersion } from "@/lib/latestRelease";
+import { getLatestRelease } from "@/lib/latestRelease";
 
 const repositoryUrl = "https://github.com/DhanushSantosh/OutBuild";
 
@@ -13,11 +13,10 @@ type InstallerMethod = {
 type DownloadRelease = {
   version: string;
   tag: string;
-  channel: "Beta" | "Stable";
+  channel: "Preview" | "Stable" | "Archive" | "Unreleased";
+  installable: boolean;
   releaseUrl: string;
   allReleasesUrl: string;
-  checksumsUrl: string;
-  sourceUrl: string;
   installerStatus: string;
   installerDetail: string;
 };
@@ -26,12 +25,17 @@ export async function getDownloadData(): Promise<{
   installerMethods: readonly InstallerMethod[];
   downloadRelease: DownloadRelease;
 }> {
-  const version = await getLatestVersion();
-  const releaseTag = `v${version}`;
-  const repositoryRawUrl = `https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main`;
-  const releaseBaseUrl = `${repositoryUrl}/releases/download/${releaseTag}`;
+  const release = await getLatestRelease();
+  const version = release?.tag_name.replace(/^v/, "") ?? "";
+  const releaseTag = release?.tag_name ?? "Unreleased";
+  const repositoryRawUrl = "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/" + releaseTag;
+  const assets = new Set(release?.assets?.map(({ name }) => name));
+  const targets = ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64.exe", "windows-arm64.exe"];
+  const installable = releaseTag.startsWith("v") && assets.has("checksums.txt") && targets.every((target) =>
+    ["outbuild-" + target, "outbuild-" + target + ".bundle", "outbuild-verify-" + target].every((asset) => assets.has(asset))
+  );
 
-  const installerMethods: readonly InstallerMethod[] = [
+  const installerMethods: readonly InstallerMethod[] = installable ? [
     {
       id: "unix",
       name: "Linux + macOS",
@@ -46,20 +50,19 @@ export async function getDownloadData(): Promise<{
       requirements: "PowerShell 7",
       command: `Invoke-WebRequest ${repositoryRawUrl}/install.ps1 -OutFile install.ps1\n.\\install.ps1 -Version ${releaseTag}`
     }
-  ];
+  ] : [];
 
-  const channel: DownloadRelease["channel"] = version.split(".")[0] === "0" ? "Beta" : "Stable";
+  const channel: DownloadRelease["channel"] = !release ? "Unreleased" : !installable ? "Archive" : version.includes("-") ? "Preview" : "Stable";
 
   const downloadRelease: DownloadRelease = {
     version,
     tag: releaseTag,
     channel,
-    releaseUrl: `${repositoryUrl}/releases/tag/${releaseTag}`,
+    installable,
+    releaseUrl: release ? `${repositoryUrl}/releases/tag/${releaseTag}` : repositoryUrl + "/releases",
     allReleasesUrl: `${repositoryUrl}/releases`,
-    checksumsUrl: `${releaseBaseUrl}/checksums.txt`,
-    sourceUrl: `${repositoryUrl}/tree/${releaseTag}`,
-    installerStatus: "Verified release",
-    installerDetail: `Both installers authenticate the verifier pinned to ${releaseTag} before verifying the signed bundle. Installs outbuild and ob to your user PATH.`
+    installerStatus: installable ? "Verified release" : "No binary downloads",
+    installerDetail: installable ? `Both installers authenticate the verifier pinned to ${releaseTag} before verifying the signed bundle. Installs outbuild and ob to your user PATH.` : "Build OutBuild from source to try the current candidate."
   };
 
   return { installerMethods, downloadRelease };
@@ -70,6 +73,6 @@ export const buildFromSourceMethod = {
   name: "Build from source",
   environment: "Terminal · dev's tip",
   requirements: "git · Go (see go.mod)",
-  command: `git clone ${repositoryUrl}.git OutBuild\ncd OutBuild\ngo build -o ./bin/outbuild ./cmd/outbuild\n./bin/outbuild version`,
-  detailUrl: `${repositoryUrl}/blob/main/CONTRIBUTING.md#build-from-source`
+  command: `git clone --branch dev ${repositoryUrl}.git OutBuild\ncd OutBuild\ngo build -o ./bin/outbuild ./cmd/outbuild\n./bin/outbuild version`,
+  detailUrl: `${repositoryUrl}/blob/dev/CONTRIBUTING.md#build-from-source`
 } as const;

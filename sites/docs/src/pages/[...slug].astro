@@ -17,6 +17,7 @@ const { Content, headings } = await render(entry);
 // table of contents links to the current release and the archive instead.
 const releaseHeadings = [
   ...(headings.some((heading) => heading.depth === 2 && heading.text.startsWith("v")) ? [{ depth: 2, slug: "current-release", text: "Current release" }] : []),
+  ...(headings.filter((heading) => heading.depth === 2 && heading.text.startsWith("v")).length > 1 ? [{ depth: 2, slug: "earlier-stable-releases", text: "Earlier stable releases" }] : []),
   ...headings.filter((heading) => !heading.text.startsWith("v"))
 ];
 ---

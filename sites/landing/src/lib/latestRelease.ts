@@ -1,40 +1,51 @@
 import { get } from "node:https";
 
-const latestReleaseApiUrl = "https://api.github.com/repos/DhanushSantosh/OutBuild/releases/latest";
-let latestVersionRequest: Promise<string> | undefined;
+const releasesApiUrl = "https://api.github.com/repos/DhanushSantosh/OutBuild/releases";
+const releaseTag = /^v?\d+\.\d+\.\d+(?:-(?:preview|rc)\.\d+)?$/;
+let latestReleaseRequest: Promise<GithubRelease | null> | undefined;
 
-type GithubRelease = { tag_name: string };
+type GithubRelease = { tag_name: string; assets?: { name: string }[]; draft?: boolean; prerelease?: boolean };
 
-// This site builds with output: "export" (pure static HTML, no server), so
-// this fetch runs once per `next build` -- at whichever commit deploy-sites
-// builds from -- not on a live schedule. That still fixes the real prior
-// bug: next.config.ts used to derive the version from `git describe --tags`
-// against the checked-out ref, which silently fails once a tag lives on a
-// commit that isn't an ancestor of that ref (e.g. a release tag on main's
-// merge commit isn't reachable from dev, so dev's build kept resolving the
-// release before it). Reading GitHub's own "latest release" is correct
-// regardless of which ref or branch topology the build runs from.
-export function getLatestVersion(): Promise<string> {
-  // Share one lookup per build worker, never across separate builds.
-  return latestVersionRequest ??= loadLatestVersion();
+// Next exports static HTML, so share the build-time lookup without caching it across builds.
+export function getLatestRelease(): Promise<GithubRelease | null> {
+  return latestReleaseRequest ??= loadLatestRelease();
 }
 
-async function loadLatestVersion(): Promise<string> {
-  // Server-only build credential: never expose this through NEXT_PUBLIC_*.
-  // CI runners share anonymous API limits, so authenticated builds are preferred.
+export async function getLatestVersion(): Promise<string | null> {
+  return (await getLatestRelease())?.tag_name.replace(/^v/, "") ?? null;
+}
+
+function isRelease(value: unknown): value is GithubRelease {
+  return typeof value === "object" && value !== null && "tag_name" in value
+    && typeof value.tag_name === "string" && releaseTag.test(value.tag_name);
+}
+
+async function loadLatestRelease(): Promise<GithubRelease | null> {
+  const latest = await requestReleaseJSON(releasesApiUrl + "/latest", true);
+  if (latest !== undefined) {
+    if (!isRelease(latest)) throw new Error("GitHub releases API returned an invalid release tag");
+    return latest;
+  }
+
+  // GitHub can return 404 for /latest while historical releases remain listed.
+  const history = await requestReleaseJSON(releasesApiUrl + "?per_page=100");
+  if (!Array.isArray(history)) throw new Error("GitHub releases API returned an invalid release list");
+  return history.find((release) => isRelease(release) && !release.draft && !release.prerelease) ?? null;
+}
+
+function requestReleaseJSON(url: string, allowNotFound = false): Promise<unknown> {
   const token = process.env.OUTBUILD_RELEASE_API_TOKEN;
-  // Native HTTPS is build-time I/O, not a Next dynamic fetch. This avoids
-  // persisted fetch-cache staleness while retaining static image routes.
-  const release = await new Promise<GithubRelease>((resolve, reject) => {
-    const request = get(latestReleaseApiUrl, {
+  return new Promise((resolve, reject) => {
+    const request = get(url, {
       headers: {
         Accept: "application/vnd.github+json", "User-Agent": "OutBuild-site-build",
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
+        ...(token ? { Authorization: "Bearer " + token } : {})
       }
     }, (response) => {
       if (response.statusCode !== 200) {
         response.resume();
-        reject(new Error(`GitHub releases API returned ${response.statusCode} for ${latestReleaseApiUrl}`));
+        if (allowNotFound && response.statusCode === 404) resolve(undefined);
+        else reject(new Error("GitHub releases API returned " + response.statusCode + " for " + url));
         return;
       }
       let body = "";
@@ -42,14 +53,10 @@ async function loadLatestVersion(): Promise<string> {
       response.on("data", (chunk: string) => { body += chunk; });
       response.on("error", reject);
       response.on("end", () => {
-        try { resolve(JSON.parse(body) as GithubRelease); } catch (error) { reject(error); }
+        try { resolve(JSON.parse(body)); } catch (error) { reject(error); }
       });
     });
     request.setTimeout(15_000, () => request.destroy(new Error("GitHub release lookup timed out")));
     request.on("error", reject);
   });
-  if (typeof release.tag_name !== "string" || !/^v?\d+\.\d+\.\d+/.test(release.tag_name)) {
-    throw new Error("GitHub releases API returned an invalid release tag");
-  }
-  return release.tag_name.replace(/^v/, "");
 }

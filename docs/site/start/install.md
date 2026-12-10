@@ -12,10 +12,10 @@ The installer places the CLI at user level. Existing managed projects reconcile 
 
 ## Before installation
 
-Use a published release that includes the OutBuild executable and matching
-verifier assets. The download page may still show the previous release while
-the OutBuild candidate is in review. Use [Build from source](#build-from-source)
-to try a checked-out candidate.
+The archived v1.0.0 and v1.1.0 releases have no binary downloads. To try the
+current candidate, use [Build from source](#build-from-source). The commands
+below apply to a published tag that includes the OutBuild executable and
+matching verification assets.
 
 Linux and macOS require `curl` and Python 3. Windows uses PowerShell. The
 installer checks the verifier's tag-pinned digest before using it to verify
@@ -24,7 +24,7 @@ the release signature. See [Verify a release](/security/releases/).
 ## Linux and macOS
 
 ```sh
-curl -fsSL "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.sh" | OUTBUILD_VERSION={{LATEST_TAG}} sh
+curl -fsSL "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/<release-tag>/install.sh" | OUTBUILD_VERSION='<release-tag>' sh
 ```
 
 The default destination is `~/.local/bin/outbuild`. On macOS, the default install adds `~/.local/bin` to interactive zsh's PATH when needed. Open a new Terminal window. For another shell or a custom directory, add the install directory to that shell's PATH.
@@ -32,8 +32,8 @@ The default destination is `~/.local/bin/outbuild`. On macOS, the default instal
 ## Windows PowerShell
 
 ```powershell
-Invoke-WebRequest "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/main/install.ps1" -OutFile install.ps1
-.\install.ps1 -Version {{LATEST_TAG}}
+Invoke-WebRequest "https://raw.githubusercontent.com/DhanushSantosh/OutBuild/<release-tag>/install.ps1" -OutFile install.ps1
+.\install.ps1 -Version '<release-tag>'
 ```
 
 The default destination is `%LOCALAPPDATA%\Programs\OutBuild`. The installer adds that directory to the user `PATH` when needed.
@@ -57,7 +57,7 @@ For a project already initialized with OutBuild, use `outbuild project upgrade p
 
 ## Installing a different release
 
-Standalone installers deliberately do not resolve mutable `stable` or `preview` channels — the commands above always target one exact, protected tag. To install another OutBuild release, pick its tag from the [release page](https://github.com/DhanushSantosh/OutBuild/releases) and substitute it for `{{LATEST_TAG}}` in either command above.
+Replace every occurrence of `<release-tag>` with the exact tag of an installable release from the [release page](https://github.com/DhanushSantosh/OutBuild/releases). Use the same tag in the installer URL and version argument.
 
 ## Build from source
 

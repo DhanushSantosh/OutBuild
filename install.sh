@@ -5,7 +5,7 @@ INSTALL_DIR="${OUTBUILD_INSTALL_DIR:-$HOME/.local/bin}"
 REPO="DhanushSantosh/OutBuild"
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
-echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$' || { echo "OUTBUILD_VERSION must name an exact release (for example v0.6.0)" >&2; exit 1; }
+echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(preview|rc)\.[0-9]+)?$' || { echo "OUTBUILD_VERSION must name an exact installable OutBuild release tag" >&2; exit 1; }
 OS=$(uname -s | tr '[:upper:]' '[:lower:]'); [ "$OS" = "darwin" ] || OS=linux
 case "$(uname -m)" in arm64|aarch64) ARCH=arm64;; x86_64|amd64) ARCH=amd64;; *) echo "unsupported architecture" >&2; exit 1;; esac
 RELEASE_URL="https://api.github.com/repos/$REPO/releases/tags/$VERSION"

@@ -149,7 +149,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 )
 
 func TestMemoryAuthorityAppliesACommandAndReturnsASignedReceipt(t *testing.T) {
@@ -238,10 +238,10 @@ Read `internal/service/service.go`'s `configure` function and `executeRemote`/`s
 package main
 
 import (
-	"github.com/DhanushSantosh/AgentComms/internal/controlplane"
-	"github.com/DhanushSantosh/AgentComms/internal/daemon"
-	"github.com/DhanushSantosh/AgentComms/internal/service"
-	"github.com/DhanushSantosh/AgentComms/internal/wasmdemo"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/daemon"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/wasmdemo"
 )
 
 // bootstrapDemoService wires an in-process daemon backed by the in-memory

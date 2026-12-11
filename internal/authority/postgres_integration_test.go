@@ -118,6 +118,9 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 	if replayed.ID != created.ID || replayReceipt.Signature != receipt.Signature {
 		t.Fatal("idempotent replay returned a different event or receipt")
 	}
+	if replayed.Time.Location() != time.UTC || !replayed.Time.Equal(created.Time) || !controlplane.VerifyEventHash(replayed) {
+		t.Fatalf("idempotent replay changed the UTC timestamp or event hash: %v", replayed.Time)
+	}
 
 	start := make(chan struct{})
 	results := make(chan error, 2)

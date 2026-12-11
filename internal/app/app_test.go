@@ -398,6 +398,13 @@ func TestQuietSuppressesSuccessButNotWarnings(t *testing.T) {
 }
 
 func TestMain(testingMain *testing.M) {
+	// Most fixtures model a plain terminal. Tests exercising a provider
+	// session opt in with t.Setenv.
+	for _, key := range []string{"CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"} {
+		if err := os.Unsetenv(key); err != nil {
+			panic(err)
+		}
+	}
 	// Test binaries usually have no VCS metadata. Resolving their identity
 	// then hashes the entire executable, which became the dominant cost of
 	// repeated CLI/daemon fixture calls under -race. Retain this executable's

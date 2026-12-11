@@ -5,15 +5,22 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+- Team history and idempotent replies use UTC. History searches use the same
+  UTC timestamps as the displayed results, including results from older caches.
+- `outbuild profile use` accepts either a positional profile name or `--name`.
+  Provider sessions keep a separate profile selection for each project.
+  Keep CLI and daemon versions aligned during upgrades and rollbacks. Older
+  binaries ignore project-scoped selections and can discard them if they
+  rewrite the local config. Back up the config before rolling back and
+  explicitly reselect the intended signing profile after changing versions.
+
 ### Security
-- Releases, CI and the server image build with Go 1.26.9 (was 1.26.6, and
-  1.26.5 for the server image), which fixes 11 standard-library advisories
-  reported by govulncheck in `net/http`, `net/textproto` and `crypto/tls`
-  (for example GO-2026-6605 and GO-2026-6617). `golang.org/x/net` moves to
-  v0.60.0 for the advisories it shares, and the other `golang.org/x`
-  modules follow. Verifier pins for
-  the next release are generated with the new toolchain; existing pins are
-  unchanged.
+- Updated `golang.org/x/net` to v0.64.0 to address GO-2026-7052.
+- Releases, CI and the server image build with Go 1.26.12, which includes
+  security fixes in `net/http`, `net/textproto` and `crypto/tls`, among other
+  standard-library packages. Verifier pins for the next release are generated
+  with the new toolchain.
 
 ## [1.1.0] - 2026-10-07 — “Open Frequencies”
 

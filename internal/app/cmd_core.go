@@ -792,6 +792,11 @@ func (c *cli) historyCmd() *cobra.Command {
 				v.NextCursor = next.NextCursor
 			}
 		}
+		// Older daemon caches can contain offsets. Search the same UTC
+		// timestamps that history displays and returns in JSON.
+		for i := range v.Items {
+			v.Items[i].Event.Time = v.Items[i].Event.Time.UTC()
+		}
 		if grep != "" {
 			needle := strings.ToLower(grep)
 			matched := make([]controlplane.EventRecord, 0, len(v.Items))
@@ -817,10 +822,7 @@ func (c *cli) historyCmd() *cobra.Command {
 			v.Items = filtered
 		}
 		entries := make([]cliui.TimelineEntry, 0, len(v.Items))
-		for i := range v.Items {
-			record := &v.Items[i]
-			// Older daemon caches can contain event timestamps with a local offset.
-			record.Event.Time = record.Event.Time.UTC()
+		for _, record := range v.Items {
 			detail := record.Event.Actor
 			if record.Event.EntityID != "" {
 				detail += " · " + record.Event.EntityID

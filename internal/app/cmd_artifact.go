@@ -151,6 +151,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	create.Flags().StringSliceVar(&tags, "tag", nil, "tag (repeatable)")
 	create.Flags().BoolVar(&asDecision, "decision", false, "tag this document `decision` (replaces the former `decision create`)")
 	create.Flags().StringSliceVar(&notify, "notify", nil, "post a DECISION message to this principal for acknowledgement (repeatable)")
+	var section string
 	update := &cobra.Command{Use: "update", Short: "Update a governed document's body or tags", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
 		if bodyFile != "" {
@@ -159,6 +160,26 @@ func (c *cli) documentCmd() *cobra.Command {
 				return e
 			}
 			body = string(b)
+		}
+		if section != "" {
+			if !cmd.Flags().Changed("body") && !cmd.Flags().Changed("body-file") {
+				return errors.New("section updates need --body or --body-file")
+			}
+			if cmd.Flags().Changed("title") || cmd.Flags().Changed("tag") {
+				return errors.New("section updates preserve the document title and tags")
+			}
+			baseVersion, _ := cmd.Flags().GetInt("base-version")
+			if baseVersion < 1 {
+				return errors.New("section updates require a positive --base-version")
+			}
+			payload := model.DocumentPayload{SectionPatch: &model.DocumentSectionPatch{
+				Heading: section, Body: body, BaseVersion: baseVersion,
+			}}
+			event, err := c.svc.Execute(c.actor, "document.patch", id, payload)
+			if err != nil {
+				return err
+			}
+			return c.emit("document.patch", event)
 		}
 		if body == "" {
 			return errors.New("body is required (use --body or --body-file)")
@@ -180,6 +201,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	update.Flags().String("id", "", "document ID")
 	_ = update.MarkFlagRequired("id")
 	update.Flags().Int("base-version", 0, "require this exact current document version")
+	update.Flags().StringVar(&section, "section", "", "replace the section under this exact Markdown heading")
 	update.Flags().StringVar(&title, "title", "", "title")
 	update.Flags().StringVar(&body, "body", "", "body")
 	update.Flags().StringVar(&bodyFile, "body-file", "", "read body from file (bypasses CLI arg limits)")

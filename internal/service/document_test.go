@@ -68,3 +68,30 @@ func TestUpdateDocumentUsesExistingEventAndRejectsStaleVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDocumentSectionPatchUsesVersionAndKeepsOtherSections(t *testing.T) {
+	s := setup(t)
+	original := "# Guide\n\n## First\nold\n\n## Second\nleave this\n"
+	if _, err := s.Execute("owner", "document.create", "patch-guide",
+		model.DocumentPayload{Title: "Guide", Body: original, Tags: []string{"guide"}}); err != nil {
+		t.Fatal(err)
+	}
+	patch := model.DocumentPayload{SectionPatch: &model.DocumentSectionPatch{
+		Heading: "First", Body: "new\n\n", BaseVersion: 1,
+	}}
+	if _, err := s.Execute("owner", "document.patch", "patch-guide", patch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Execute("owner", "document.patch", "patch-guide", patch); err == nil {
+		t.Fatal("a stale patch was accepted")
+	}
+	state, err := s.StateSelection("patch-guide", "documents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := state.Documents["patch-guide"]
+	if d.Title != "Guide" || d.Version != 2 || len(d.Tags) != 1 ||
+		d.Body != "# Guide\n\n## First\nnew\n\n## Second\nleave this\n" {
+		t.Fatalf("unexpected patched document: %+v", d)
+	}
+}

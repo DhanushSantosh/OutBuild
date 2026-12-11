@@ -917,6 +917,23 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 	}
 	if strings.HasPrefix(typ, "document.") {
 		p := payload.(model.DocumentPayload)
+		if typ == "document.patch" {
+			doc, exists := st.Documents[id]
+			if p.SectionPatch == nil || !exists || doc.Status == "SUPERSEDED" {
+				return nil, errors.New("only an existing, active document can receive a section patch")
+			}
+			if p.Title != "" || p.Body != "" || len(p.Tags) > 0 || p.ReplacementID != "" {
+				return nil, errors.New("a section patch cannot replace document metadata or the whole body")
+			}
+			if p.SectionPatch.BaseVersion < 1 || p.SectionPatch.BaseVersion != doc.Version {
+				return nil, &controlplane.Error{Code: controlplane.CodeStalePrecondition,
+					Message: fmt.Sprintf("document %q changed from version %d to %d; reload before updating", id, p.SectionPatch.BaseVersion, doc.Version)}
+			}
+			if _, err := model.PatchDocumentSection(doc, *p.SectionPatch); err != nil {
+				return nil, err
+			}
+			return payload, nil
+		}
 		switch typ {
 		case "document.create":
 			if strings.TrimSpace(p.Title) == "" || strings.TrimSpace(p.Body) == "" {

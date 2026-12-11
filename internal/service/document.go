@@ -18,7 +18,7 @@ func (s *Service) UpdateDocument(actor, id string, baseVersion int, payload mode
 	}
 	var conflict *controlplane.Error
 	for range 3 {
-		state, err := s.State()
+		state, err := s.StateSelection(id, "documents")
 		if err != nil {
 			return model.Event{}, err
 		}

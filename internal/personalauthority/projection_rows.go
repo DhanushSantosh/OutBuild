@@ -78,7 +78,7 @@ type projectionKey struct {
 func mutationProjection(command controlplane.Command, payload any) []projectionKey {
 	var keys []projectionKey
 	switch command.Type {
-	case "document.create", "document.update", "document.supersede":
+	case "document.create", "document.update", "document.patch", "document.supersede":
 		keys = append(keys, projectionKey{"documents", command.EntityID})
 		if document, ok := payload.(model.DocumentPayload); ok && document.ReplacementID != "" {
 			keys = append(keys, projectionKey{"documents", document.ReplacementID})

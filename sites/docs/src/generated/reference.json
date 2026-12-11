@@ -3265,6 +3265,12 @@
           "type": "bool"
         },
         {
+          "name": "section",
+          "usage": "replace the section under this exact Markdown heading",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "tag",
           "usage": "tag (repeatable)",
           "default": "[]",

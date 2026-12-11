@@ -262,9 +262,19 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			s.Documents[e.EntityID] = model.Document{ID: e.EntityID, Title: p.Title, Body: p.Body, Tags: p.Tags, Status: "ACTIVE", Version: 1, Author: e.Actor}
 		case "document.update":
 			d := s.Documents[e.EntityID]
-			d.Title = p.Title
-			d.Body = p.Body
-			d.Tags = p.Tags
+			d.Title, d.Body, d.Tags = p.Title, p.Body, p.Tags
+			d.Version++
+			s.Documents[e.EntityID] = d
+		case "document.patch":
+			d := s.Documents[e.EntityID]
+			if p.SectionPatch == nil {
+				return fmt.Errorf("document.patch has no section patch")
+			}
+			body, err := model.PatchDocumentSection(d, *p.SectionPatch)
+			if err != nil {
+				return err
+			}
+			d.Body = body
 			d.Version++
 			s.Documents[e.EntityID] = d
 		case "document.supersede":

@@ -64,6 +64,10 @@ func (e *Error) Error() string { return e.Message }
 // here so the two backends can never again classify the same error
 // differently.
 func ClassifyValidationError(err error) *Error {
+	var controlErr *Error
+	if errors.As(err, &controlErr) {
+		return controlErr
+	}
 	message := err.Error()
 	lower := strings.ToLower(message)
 	if strings.Contains(lower, "required") &&

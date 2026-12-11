@@ -177,7 +177,7 @@ func callWorkflow(s *service.Service, actor string, p callParams) (result any, h
 		}
 		return map[string]any{"id": id, "deleted": true, "authoritative": false}, true, nil
 	case "artifact_add":
-		event, err := s.AddArtifact(actor, stringArg(args, "path"))
+		event, err := s.AddProjectArtifact(actor, stringArg(args, "path"))
 		return event, true, err
 	case "artifact_show":
 		hash := stringArg(args, "sha256")

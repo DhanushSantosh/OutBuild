@@ -157,6 +157,7 @@ func TestWorkflowToolsCoverTheSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.call("claude-dev", "artifact_add", map[string]any{"path": report})
+	c.call("claude-dev", "artifact_add", map[string]any{"path": "../report.txt"}, "inside this project")
 	state, err := instance.State()
 	if err != nil {
 		t.Fatal(err)

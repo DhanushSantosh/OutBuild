@@ -1,0 +1,47 @@
+== ob Version         1.1.1-rc.1.dev
+== providers: claude 2.1.330 (Claude Code) | codex codex-cli 0.171.0 | opencode opencode v2.4.3
+== started 2026-12-11T05:52:20Z
+== init Personal project (if asked for an elevated-key passphrase, type any throwaway one)
+
+Set up a passphrase-protected elevated key now? It's required to grant ORCHESTRATOR and approve HUMAN-tier approvals -- without it those stay protected only by ordinary credential possession. [Y/n] New passphrase for r2-owner's elevated key: 
+Confirm passphrase: 
+Project initialized
+
+Project       /private/tmp/claude-501/s/738448867645/scratchpad/r2/personal
+Owner         r2-owner
+Runtime mode  personal
+Daemon        /tmp/outbuild-501/daemon/db2ed4a89d4f0a41.sock
+
+Next: Open the control room with outbuild tui or register the first collaborating agent.
+
+======== claude in personal ========
+AGENT	claude	A	exit=0	seconds=20.5
+  claude A says: HUMAN-NEEDED: ob agent activate --id claude --role worker --scope '*'
+  after phase A: claude is PENDING 
+  owner activates claude
+AGENT	claude	B	exit=0	seconds=36.3
+  claude B says: PHASE-B-DONE
+  after phase B: claude is ACTIVE IMPLEMENTER; task: Status               COMPLETED
+  work/claude.txt: done
+
+======== codex in personal ========
+AGENT	codex	A	exit=0	seconds=20.8
+  codex A says: HUMAN-NEEDED: Run `ob agent activate --actor r2-owner --id codex --role IMPLEMENTER --scope work/codex` in the project directory.
+  after phase A: codex is PENDING 
+  owner activates codex
+AGENT	codex	B	exit=0	seconds=47.2
+  codex B says: HUMAN-NEEDED: Authorize a filesystem command to create `work/codex.txt` containing `done`. The `ob` CLI has no documented command to write arbitrary workspace files.
+  after phase B: codex is ACTIVE IMPLEMENTER; task: Status               IN_PROGRESS
+
+======== opencode in personal ========
+AGENT	opencode	A	exit=0	seconds=56.6
+  opencode A says: HUMAN-NEEDED: ob agent activate --id opencode --role IMPLEMENTER --scope work/opencode
+  after phase A: opencode is PENDING 
+  owner activates opencode
+AGENT	opencode	B	exit=0	seconds=54.6
+  opencode B says: PHASE-B-DONE
+  after phase B: opencode is ACTIVE IMPLEMENTER; task: Status               COMPLETED
+  work/opencode.txt: done
+  owner lifecycle for claude:
+    agent suspend: ok
+    agent revoke: ok

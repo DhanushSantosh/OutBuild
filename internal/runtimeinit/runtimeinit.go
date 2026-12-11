@@ -303,7 +303,7 @@ func saveProfile(projectRoot, projectID, owner string) error {
 	// detection logic instead -- see DetectProviderSessionID's own doc
 	// comment.
 	sessionID := identity.DetectProviderSessionID()
-	userConfig.SetActiveProfileFor(sessionID, name)
+	userConfig.SetActiveProfileFor(sessionID, projectID, name)
 	userConfig.Profiles[name] = identity.Profile{
 		Name: name, ProjectID: projectID, Actor: owner, ProjectRoot: projectRoot,
 	}

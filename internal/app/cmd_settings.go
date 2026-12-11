@@ -41,7 +41,7 @@ func (c *cli) profileCmd() *cobra.Command {
 			return e
 		}
 		sessionID, _ := sessionbind.Capture()
-		activeName := u.ActiveProfileFor(sessionID)
+		activeName := u.ActiveProfileFor(sessionID, "")
 		active := u.Profiles[activeName]
 		result := map[string]any{"active": activeName, "profile": active, "session_scoped": sessionID != ""}
 		return c.emitDocument("profile.current", result, cliui.Document{
@@ -61,11 +61,18 @@ func (c *cli) profileCmd() *cobra.Command {
 			return e
 		}
 		sessionID, _ := sessionbind.Capture()
+		var projectID string
+		if root, ok := currentInitializedProject(c.project); ok {
+			if cfg, err := store.Open(root).Config(); err == nil {
+				projectID = cfg.ProjectID
+			}
+		}
+		active := u.ActiveProfileFor(sessionID, projectID)
 		// session_scoped tells the caller (human or agent) whether "active"
 		// below reflects its own isolated session or the shared,
 		// machine-wide legacy default -- see RFC 0016.
 		result := map[string]any{
-			"active": u.ActiveProfileFor(sessionID), "profiles": u.Profiles,
+			"active": active, "profiles": u.Profiles,
 			"session_scoped": sessionID != "",
 		}
 		names := make([]string, 0, len(u.Profiles))
@@ -73,7 +80,6 @@ func (c *cli) profileCmd() *cobra.Command {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		active := u.ActiveProfileFor(sessionID)
 		rows := make([][]string, 0, len(names))
 		for _, name := range names {
 			profile := u.Profiles[name]
@@ -101,7 +107,8 @@ func (c *cli) profileCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		if _, ok := u.Profiles[selected]; !ok {
+		profile, ok := u.Profiles[selected]
+		if !ok {
 			return fmt.Errorf("profile %q not found", selected)
 		}
 		sessionID, _ := sessionbind.Capture()
@@ -109,7 +116,7 @@ func (c *cli) profileCmd() *cobra.Command {
 		// own conversation, most commonly) rather than the legacy
 		// machine-wide field every other process would otherwise inherit
 		// too -- see RFC 0016.
-		u.SetActiveProfileFor(sessionID, selected)
+		u.SetActiveProfileFor(sessionID, profile.ProjectID, selected)
 		if e = identity.SaveUserConfig(u); e != nil {
 			return e
 		}

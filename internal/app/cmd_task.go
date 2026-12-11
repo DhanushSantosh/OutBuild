@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/spf13/cobra"
 )
@@ -170,30 +171,34 @@ func (c *cli) taskCmd() *cobra.Command {
 	handoff.Flags().StringVar(&handSummary, "summary", "", "handoff summary")
 	handoff.Flags().Bool("accept", false, "accept pending handoff")
 	takeover := statusWithSummary(c, "task", "takeover")
-	list := &cobra.Command{Use: "list", Short: "List tasks", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.StateSelection("", "tasks")
+	var listRequest model.ViewRequest
+	list := &cobra.Command{Use: "list", Short: "List tasks, most recently updated first, one page at a time", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		listRequest.View = model.ViewTasks
+		page, e := c.svc.View(c.actor, listRequest)
 		if e != nil {
 			return e
 		}
-		for id, task := range st.Tasks {
-			if task.HasLapsedLease(time.Now().UTC()) {
-				task.Status = "OPEN"
-				task.Owner = ""
-				st.Tasks[id] = task
-			}
-		}
-		ids := model.SortedIDsBySequence(st.Tasks, func(task model.Task) uint64 { return task.UpdatedSequence })
-		rows := make([][]string, 0, len(ids))
-		for _, id := range ids {
-			task := st.Tasks[id]
+		c.nextCursor = page.NextCursor
+		rows := make([][]string, 0, len(page.Order))
+		for _, id := range page.Order {
+			task := page.Tasks[id]
 			rows = append(rows, []string{id, task.Title, task.Status, task.Owner, task.Branch, formatEntityTime(task.UpdatedAt)})
 		}
-		// UX-15: `task list` has no filters (unlike invocation list/message
-		// inbox), so an empty result always means the same thing -- name
-		// the next step instead of a bare "(no rows)".
-		return c.emitTableFullOrdered("task.list", st.Tasks, ids, []string{"ID", "TITLE", "STATUS", "OWNER", "BRANCH", "UPDATED"}, []int{4, 0, 1, 2, 3, 5},
-			"No tasks yet. Use `outbuild task create` to add one.", rows)
+		empty := "No tasks yet. Use `outbuild task create` to add one."
+		if len(listRequest.Status) > 0 || listRequest.Owner != "" || listRequest.Cursor != "" {
+			empty = "No tasks match. Remove --status, --owner or --cursor to see every task."
+		}
+		tasks := page.Tasks
+		if tasks == nil {
+			tasks = map[string]model.Task{}
+		}
+		return c.emitTableFullOrdered("task.list", tasks, page.Order, []string{"ID", "TITLE", "STATUS", "OWNER", "BRANCH", "UPDATED"}, []int{4, 0, 1, 2, 3, 5},
+			empty, rows)
 	}}
+	list.Flags().StringSliceVar(&listRequest.Status, "status", nil, "only tasks with this status (repeatable)")
+	list.Flags().StringVar(&listRequest.Owner, "owner", "", "only tasks claimed by this principal")
+	list.Flags().IntVar(&listRequest.Limit, "limit", 0, fmt.Sprintf("tasks per page (default %d, at most %d)", model.DefaultViewLimit, controlplane.MaxPageSize))
+	list.Flags().StringVar(&listRequest.Cursor, "cursor", "", "next_cursor from the previous page")
 	var lockWorktree, lockNote string
 	var lockDuration time.Duration
 	lock := &cobra.Command{

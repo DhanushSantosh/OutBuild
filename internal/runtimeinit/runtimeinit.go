@@ -153,17 +153,7 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}
 	defer os.RemoveAll(stagePath)
 
-	runtimeConfig := store.Config{
-		SchemaVersion: model.SchemaVersion, ToolkitVersion: store.RuntimeVersion,
-		ToolkitBuildID:       store.RuntimeBuildID,
-		ProjectFormatVersion: store.ProjectFormatVersion, ManagedFilesVersion: store.ManagedFilesVersion,
-		RuntimeMode: config.Mode, AuthorityURL: config.AuthorityURL,
-		ServicePublicKey: config.ServicePublicKey, DaemonEndpoint: config.DaemonEndpoint,
-		ProjectID: projectID, Owner: config.Owner, DefaultLease: "4h", StaleGrace: "1h",
-		ActiveRetention: "168h", SummaryLimit: 1200, ArtifactLimitBytes: 5 * 1024 * 1024,
-	}
-	runtimeConfig.MinimumToolkit = store.RuntimeVersion
-	runtimeConfig.ManagedFileHashes = store.ManagedHashes(runtimeConfig)
+	runtimeConfig := newRuntimeConfig(config, projectID)
 	result := Result{ProjectID: projectID, RuntimeMode: config.Mode, DaemonEndpoint: config.DaemonEndpoint}
 	switch config.Mode {
 	case "personal":
@@ -220,6 +210,71 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	keepOwnerCredential = true
 	keepAuthorityCredential = true
 	return result, nil
+}
+
+// newRuntimeConfig is a new checkout's runtime configuration.
+func newRuntimeConfig(config Config, projectID string) store.Config {
+	runtimeConfig := store.Config{
+		SchemaVersion: model.SchemaVersion, ToolkitVersion: store.RuntimeVersion,
+		ToolkitBuildID:       store.RuntimeBuildID,
+		ProjectFormatVersion: store.ProjectFormatVersion, ManagedFilesVersion: store.ManagedFilesVersion,
+		RuntimeMode: config.Mode, AuthorityURL: config.AuthorityURL,
+		ServicePublicKey: config.ServicePublicKey, DaemonEndpoint: config.DaemonEndpoint,
+		ProjectID: projectID, Owner: config.Owner, DefaultLease: "4h", StaleGrace: "1h",
+		ActiveRetention: "168h", SummaryLimit: 1200, ArtifactLimitBytes: 5 * 1024 * 1024,
+	}
+	runtimeConfig.MinimumToolkit = store.RuntimeVersion
+	runtimeConfig.ManagedFileHashes = store.ManagedHashes(runtimeConfig)
+	return runtimeConfig
+}
+
+// Connect sets up a checkout of an existing Team project from a join grant
+// (R1 L8). Unlike Initialize it creates nothing on the authority and stores
+// no owner key: the agent's own key is made when it joins. A committed
+// service bootstrap file is accepted as it is.
+func Connect(projectRoot string, grant identity.TeamJoinGrant) (Result, error) {
+	root, err := filepath.Abs(strings.TrimSpace(projectRoot))
+	if err != nil {
+		return Result{}, fmt.Errorf("resolve project root: %w", err)
+	}
+	if err = validateProjectDirectory(root); err != nil {
+		return Result{}, err
+	}
+	runtimePath := filepath.Join(root, store.Runtime)
+	if _, err = os.Stat(runtimePath); err == nil {
+		return Result{}, errors.New("runtime is already initialized for OutBuild")
+	} else if !os.IsNotExist(err) {
+		return Result{}, fmt.Errorf("inspect runtime: %w", err)
+	}
+	bootstrapPath := filepath.Join(root, store.Bootstrap)
+	existing, readErr := os.ReadFile(bootstrapPath)
+	writeBootstrap := os.IsNotExist(readErr)
+	if !writeBootstrap && (readErr != nil || string(existing) != string(store.ServiceBootstrap())) {
+		return Result{}, fmt.Errorf("%s exists and is not a Team project's bootstrap", store.Bootstrap)
+	}
+	config := Config{
+		ProjectRoot: root, Owner: grant.Owner, Mode: "service", AuthorityURL: grant.AuthorityURL,
+		ServicePublicKey: grant.ServicePublicKey, DaemonEndpoint: DaemonEndpoint(root, grant.ProjectID),
+	}
+	stagePath := filepath.Join(root, "."+strings.TrimPrefix(store.Runtime, ".")+"-connect-"+uuid.NewString())
+	if err = os.MkdirAll(filepath.Join(stagePath, "data"), 0o700); err != nil {
+		return Result{}, err
+	}
+	defer os.RemoveAll(stagePath)
+	if err = writeRuntimeFiles(stagePath, newRuntimeConfig(config, grant.ProjectID)); err != nil {
+		return Result{}, err
+	}
+	if err = os.Rename(stagePath, runtimePath); err != nil {
+		return Result{}, fmt.Errorf("publish runtime: %w", err)
+	}
+	if err = store.Open(root).EnsureRuntimeHidden(); err == nil && writeBootstrap {
+		err = writeExclusive(bootstrapPath, store.ServiceBootstrap(), 0o644)
+	}
+	if err != nil {
+		_ = os.RemoveAll(runtimePath)
+		return Result{}, err
+	}
+	return Result{ProjectID: grant.ProjectID, RuntimeMode: "service", AuthorityURL: grant.AuthorityURL, DaemonEndpoint: config.DaemonEndpoint}, nil
 }
 
 func initializePersonal(ctx context.Context, databasePath, projectID, owner string, ownerCredential identity.Credential, credentials identity.Store) (string, error) {

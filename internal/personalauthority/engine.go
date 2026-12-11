@@ -179,7 +179,7 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, controlError(controlplane.CodeValidation, err.Error())
 	}
-	state, err := readProjection(ctx, tx, command.ProjectID, mutationProjection(command, payload))
+	state, err := readProjection(ctx, tx, command.ProjectID, protocol.MutationScope(command.Type, command.Actor, command.EntityID, payload))
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
 	}
@@ -315,9 +315,9 @@ func (e *Engine) StateSelection(ctx context.Context, projectID string, kinds []s
 		}
 		return model.State{}, controlplane.ResultMetadata{}, unavailable(err)
 	}
-	keys := make([]projectionKey, 0, len(kinds))
+	keys := make([]protocol.StateKey, 0, len(kinds))
 	for _, kind := range kinds {
-		keys = append(keys, projectionKey{kind, id})
+		keys = append(keys, protocol.StateKey{Kind: kind, ID: id})
 	}
 	state, err := readProjection(ctx, tx, projectID, keys)
 	if err != nil {

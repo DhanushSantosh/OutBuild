@@ -191,7 +191,7 @@ func (c *cli) documentCmd() *cobra.Command {
 			baseVersion, _ := cmd.Flags().GetInt("base-version")
 			v, e = c.svc.UpdateDocument(c.actor, id, baseVersion, payload)
 		} else {
-			v, e = c.svc.Execute(c.actor, "document.update", id, payload)
+			v, e = c.svc.UpdateDocumentLatest(c.actor, id, payload)
 		}
 		if e != nil {
 			return e

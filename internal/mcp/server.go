@@ -64,9 +64,16 @@ func tools() []map[string]any {
 		tool("project_upgrade_status", "Read project compatibility and pending maintenance; this tool never applies an upgrade", map[string]any{}),
 		tool("status", "Read the governed project state", map[string]any{}),
 		tool("workspace", "Read the workspace summary and open ACTIONs for the connection actor", map[string]any{}),
-		tool("message_inbox", "List messages addressed to you, newest posted first; _meta.order gives the order", map[string]any{
+		tool("message_inbox", "List one page of messages addressed to you, newest posted first; _meta.order gives the order and _meta.next_cursor the next page", map[string]any{
 			"unread": map[string]any{"type": "boolean"}, "from": map[string]any{"type": "string"},
-			"limit": map[string]any{"type": "integer", "minimum": 0},
+			"limit":  map[string]any{"type": "integer", "minimum": 0, "maximum": controlplane.MaxPageSize},
+			"cursor": map[string]any{"type": "string"},
+		}),
+		tool("task_list", "List one page of tasks, most recently updated first; _meta.order gives the order and _meta.next_cursor the next page", map[string]any{
+			"status": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"owner":  map[string]any{"type": "string"},
+			"limit":  map[string]any{"type": "integer", "minimum": 0, "maximum": controlplane.MaxPageSize},
+			"cursor": map[string]any{"type": "string"},
 		}),
 		tool("history", "Read a bounded page of immutable signed events", map[string]any{
 			"cursor": map[string]any{"type": "string"},
@@ -78,7 +85,9 @@ func tools() []map[string]any {
 		tool("task_release", "Release the lease and reopen a task", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
 		tool("task_review", "Send a task to a named reviewer", map[string]any{"id": map[string]any{"type": "string"}, "reviewer": map[string]any{"type": "string"}}, "id", "reviewer"),
 		tool("task_complete", "Complete a task as its authorized reviewer or holder", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
-		tool("attention", "Show this principal's assignments, offers, reviews and open ACTIONs", map[string]any{}),
+		tool("attention", "Show this principal's assignments, offers, reviews and open ACTIONs; each section holds at most limit items and truncated counts the rest", map[string]any{
+			"limit": map[string]any{"type": "integer", "minimum": 0, "maximum": controlplane.MaxPageSize},
+		}),
 		tool("message_post", "Post a typed durable message, or request payload-bound approval for a CONTRACT", map[string]any{"id": map[string]any{"type": "string"}, "kind": map[string]any{"type": "string", "enum": []string{"FYI", "ACTION", "CONTRACT", "BLOCKER", "DECISION"}}, "to": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "subject": map[string]any{"type": "string"}, "body": map[string]any{"type": "string"}, "request_approval": map[string]any{"type": "boolean"}, "approval_id": map[string]any{"type": "string"}, "approval_reason": map[string]any{"type": "string"}, "approval_expires_seconds": map[string]any{"type": "integer", "minimum": 1}}, "id", "kind", "to", "subject"),
 		tool("agent_register", "Register a new agent principal, generating its own fresh signing keypair. Any connection may always self-register (id equal to this connection's own actor). Registering a different id requires this connection's actor to be an active orchestrator or human principal — otherwise rejected. An AGENT id must be <provider> or <provider>-<suffix>, using a provider from provider_list; register a new provider with provider_register first.", map[string]any{
 			"id":             map[string]any{"type": "string"},
@@ -165,6 +174,9 @@ func handle(s *service.Service, resolution identity.ActorResolution, serverVersi
 		var meta map[string]any
 		if ordered, ok := v.(orderedResult); ok {
 			v, meta = ordered.Value, map[string]any{"order": ordered.Order}
+			if ordered.NextCursor != "" {
+				meta["next_cursor"] = ordered.NextCursor
+			}
 		}
 		b, _ := json.Marshal(v)
 		r.Result = map[string]any{"content": []map[string]any{{"type": "text", "text": string(b)}}, "structuredContent": v}
@@ -179,8 +191,9 @@ func handle(s *service.Service, resolution identity.ActorResolution, serverVersi
 
 // orderedResult is a list result whose order travels in _meta.order.
 type orderedResult struct {
-	Value any
-	Order []string
+	Value      any
+	Order      []string
+	NextCursor string
 }
 
 func rpcFail(r response, code int, e error) response {
@@ -236,20 +249,28 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 	case "workspace":
 		return s.Workspace(actor)
 	case "message_inbox":
-		state, e := s.State()
+		unread, _ := p.Arguments["unread"].(bool)
+		page, e := s.View(actor, model.ViewRequest{View: model.ViewInbox, Unread: unread, From: stringArg(p.Arguments, "from"),
+			Limit: intArg(p.Arguments, "limit"), Cursor: stringArg(p.Arguments, "cursor")})
 		if e != nil {
 			return nil, e
 		}
-		limit := 0
-		if raw, ok := p.Arguments["limit"].(float64); ok {
-			if raw < 0 {
-				return nil, fmt.Errorf("limit must be zero or more")
-			}
-			limit = int(raw)
+		messages := page.Messages
+		if messages == nil {
+			messages = map[string]model.Message{}
 		}
-		unread, _ := p.Arguments["unread"].(bool)
-		messages, order, _ := model.Inbox(state, actor, model.InboxOptions{Unread: unread, From: stringArg(p.Arguments, "from"), Limit: limit})
-		return orderedResult{Value: messages, Order: order}, nil
+		return orderedResult{Value: messages, Order: page.Order, NextCursor: page.NextCursor}, nil
+	case "task_list":
+		page, e := s.View(actor, model.ViewRequest{View: model.ViewTasks, Status: stringsArg(p.Arguments["status"]), Owner: stringArg(p.Arguments, "owner"),
+			Limit: intArg(p.Arguments, "limit"), Cursor: stringArg(p.Arguments, "cursor")})
+		if e != nil {
+			return nil, e
+		}
+		tasks := page.Tasks
+		if tasks == nil {
+			tasks = map[string]model.Task{}
+		}
+		return orderedResult{Value: tasks, Order: page.Order, NextCursor: page.NextCursor}, nil
 	case "history":
 		limit := 0
 		if raw, ok := p.Arguments["limit"].(float64); ok {
@@ -333,11 +354,11 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 	case "task_complete":
 		return s.Execute(actor, "task.complete", stringArg(p.Arguments, "id"), model.TaskStatus{})
 	case "attention":
-		state, err := s.StateSelection("", "agents", "tasks", "approvals", "messages")
+		page, err := s.View(actor, model.ViewRequest{View: model.ViewAttention, Limit: intArg(p.Arguments, "limit")})
 		if err != nil {
 			return nil, err
 		}
-		return model.AttentionFor(state, actor, time.Now().UTC()), nil
+		return *page.Attention, nil
 	case "message_post":
 		id := stringArg(p.Arguments, "id")
 		payload := model.MessagePosted{Kind: stringArg(p.Arguments, "kind"), To: stringsArg(p.Arguments["to"]), Subject: stringArg(p.Arguments, "subject"), Body: stringArg(p.Arguments, "body")}

@@ -206,7 +206,7 @@ func (c *cli) daemonCmd() *cobra.Command {
 // service-mode authority. cmd/outbuild-daemon reads the same variable, so
 // the two entry points now agree.
 func serveRunConfig(projectRoot string, cfg store.Config, cachePath, servicePrivateKey string) daemon.RunConfig {
-	return daemon.RunConfig{
+	run := daemon.RunConfig{
 		AuthorityURL: cfg.AuthorityURL, ServicePublicKey: cfg.ServicePublicKey,
 		AuthorityToken: strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 		CachePath:      cachePath, Endpoint: cfg.DaemonEndpoint,
@@ -220,6 +220,13 @@ func serveRunConfig(projectRoot string, cfg store.Config, cachePath, servicePriv
 		DraftPath:            runtimeinit.DraftPath(projectRoot),
 		ProjectRoot:          projectRoot,
 	}
+	// Without the shared token, a Team checkout reaches its authority with
+	// the access its agents' join grants stored (R1 L8). The store is
+	// chosen now, like the token, and read when the daemon needs it.
+	if cfg.RuntimeMode == "service" && run.AuthorityToken == "" {
+		run.GrantStore = identity.DefaultStore()
+	}
+	return run
 }
 
 func ensureDaemon(projectRoot string, cfg store.Config) error {

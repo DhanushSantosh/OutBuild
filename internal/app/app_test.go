@@ -426,11 +426,14 @@ func TestMain(testingMain *testing.M) {
 		if err != nil {
 			return err
 		}
-		credential, err := identity.ResolveCredential(
-			projectStore.Credentials, config.ProjectID, "__personal_authority__",
-		)
-		if err != nil {
-			return err
+		var credential identity.Credential
+		if config.RuntimeMode == "personal" {
+			credential, err = identity.ResolveCredential(
+				projectStore.Credentials, config.ProjectID, "__personal_authority__",
+			)
+			if err != nil {
+				return err
+			}
 		}
 		// ensureDaemon closes its writer as soon as launch returns. Unlike a
 		// real subprocess, this goroutine does not inherit a separate handle.

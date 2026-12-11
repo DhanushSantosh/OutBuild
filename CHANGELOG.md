@@ -5,6 +5,28 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+- `task list`, `message inbox` and their MCP tools return one page at a time,
+  100 items by default and up to 500, with `--cursor` and `next_cursor` for the
+  next page. `attention --limit` caps each section and reports what it left
+  out. MCP gains a `task_list` tool.
+- In a Team project, `agent grant` prints a launch line that is enough to join
+  from another machine. `agent join` sets up the checkout, and the agent never
+  needs the shared authority token. That access covers only its project, and
+  ends when the agent is suspended or revoked. Several agents can join one
+  checkout without depending on each other's access.
+
+### Changed (tasks)
+- `task review` names a reviewer. For a non-ROUTINE task, or when the project
+  requires review, the reviewer must be an owner or orchestrator.
+- A task waiting for review no longer lapses while its reviewer works.
+
+### Changed
+- A small change to a large document is recorded as an edit instead of a full
+  copy of the body. Builds before this one can't replay those events.
+- Both authorities load only the records a write needs, so writes stay fast
+  as a project grows.
+
 ### Fixed
 - Team history and idempotent replies use UTC. History searches use the same
   UTC timestamps as the displayed results, including results from older caches.

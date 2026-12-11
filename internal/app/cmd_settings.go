@@ -245,6 +245,7 @@ func (c *cli) profileCmd() *cobra.Command {
 			}
 			if purgeCredentials {
 				actors[identity.PersonalAuthorityActor] = struct{}{}
+				actors[identity.AuthorityAccessActor] = struct{}{}
 				creds := identity.DefaultStore()
 				var failures []error
 				for actor := range actors {

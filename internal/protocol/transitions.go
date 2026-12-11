@@ -815,10 +815,17 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				return nil, errors.New("approval_id is reserved for server-normalized task.takeover events")
 			}
 			principal := st.Agents[actor]
+			// An elevated task (non-ROUTINE risk, or review required by the
+			// project) may only be completed by an owner or orchestrator, so
+			// naming a reviewer must not hand that decision to anyone else.
+			elevated := t.Risk != "ROUTINE" || model.EffectiveProjectSettings(st.ProjectSettings).RequireReview
 			if typ == "task.review" {
 				reviewer, exists := st.Agents[p.Reviewer]
 				if !exists || reviewer.Status != "ACTIVE" || p.Reviewer == actor || p.Reviewer == t.Owner {
 					return nil, errors.New("an active reviewer other than the task holder is required")
+				}
+				if elevated && reviewer.Role != model.RoleOwner && reviewer.Role != model.RoleOrchestrator {
+					return nil, errors.New("an elevated task needs an owner or orchestrator as its reviewer")
 				}
 			}
 			if typ == "task.release" && actor != t.Owner && principal.Role != model.RoleOwner {
@@ -827,6 +834,9 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			if typ == "task.complete" && t.Status == "REVIEW" && t.Reviewer != "" {
 				if actor != t.Reviewer && principal.Role != model.RoleOwner {
 					return nil, errors.New("the named reviewer or project owner is required to complete this review")
+				}
+				if elevated && principal.Role != model.RoleOwner && principal.Role != model.RoleOrchestrator {
+					return nil, errors.New("eligible reviewer required")
 				}
 				return payload, nil
 			}
@@ -946,6 +956,27 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 	}
 	if strings.HasPrefix(typ, "document.") {
 		p := payload.(model.DocumentPayload)
+		if typ == "document.edit" {
+			doc, exists := st.Documents[id]
+			if p.BodyEdit == nil || !exists || doc.Status == "SUPERSEDED" {
+				return nil, errors.New("only an existing, active document can receive a body edit")
+			}
+			if strings.TrimSpace(p.Title) == "" || p.Body != "" || p.SectionPatch != nil || p.ReplacementID != "" {
+				return nil, errors.New("a body edit carries the title and tags, and only the change to the body")
+			}
+			if p.BodyEdit.BaseVersion != doc.Version {
+				return nil, &controlplane.Error{Code: controlplane.CodeStalePrecondition,
+					Message: fmt.Sprintf("document %q changed from version %d to %d; reload before updating", id, p.BodyEdit.BaseVersion, doc.Version)}
+			}
+			body, err := model.ApplyDocumentBodyEdit(doc, *p.BodyEdit)
+			if err != nil {
+				return nil, err
+			}
+			if strings.TrimSpace(body) == "" {
+				return nil, errors.New("title and body are required")
+			}
+			return payload, nil
+		}
 		if typ == "document.patch" {
 			doc, exists := st.Documents[id]
 			if p.SectionPatch == nil || !exists || doc.Status == "SUPERSEDED" {

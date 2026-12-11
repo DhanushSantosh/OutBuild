@@ -76,4 +76,8 @@ func TestDaemonLifecycleEndsIdleAndOrphanedDaemons(t *testing.T) {
 	if run(newActivityTracker(), -1, "", "") {
 		t.Fatal("a daemon with idle exit disabled and no project stopped")
 	}
+	// cmd/outbuild-daemon serves every project ("*") from no project folder.
+	if run(newActivityTracker(), -1, t.TempDir(), "*") {
+		t.Fatal("the standalone multi-project daemon stopped for want of a project folder")
+	}
 }

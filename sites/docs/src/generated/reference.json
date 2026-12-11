@@ -2347,7 +2347,7 @@
     },
     {
       "path": "outbuild attention",
-      "use": "outbuild attention",
+      "use": "outbuild attention [flags]",
       "summary": "List everything currently needing operator intervention",
       "flags": [
         {
@@ -2367,6 +2367,12 @@
           "usage": "emit a versioned JSON envelope",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "limit",
+          "usage": "items per section (default 100, at most 500)",
+          "default": "0",
+          "type": "int"
         },
         {
           "name": "no-color",
@@ -4337,6 +4343,12 @@
           "type": "string"
         },
         {
+          "name": "cursor",
+          "usage": "next_cursor from the previous page",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "details",
           "usage": "show secondary and nested fields in human output",
           "default": "false",
@@ -4356,7 +4368,7 @@
         },
         {
           "name": "limit",
-          "usage": "max results (0 = unlimited)",
+          "usage": "messages per page (default 100, at most 500)",
           "default": "0",
           "type": "int"
         },
@@ -6647,12 +6659,18 @@
     },
     {
       "path": "outbuild task list",
-      "use": "outbuild task list",
-      "summary": "List tasks",
+      "use": "outbuild task list [flags]",
+      "summary": "List tasks, most recently updated first, one page at a time",
       "flags": [
         {
           "name": "actor",
           "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "cursor",
+          "usage": "next_cursor from the previous page",
           "default": "",
           "type": "string"
         },
@@ -6667,6 +6685,12 @@
           "usage": "emit a versioned JSON envelope",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "limit",
+          "usage": "tasks per page (default 100, at most 500)",
+          "default": "0",
+          "type": "int"
         },
         {
           "name": "no-color",
@@ -6687,6 +6711,12 @@
           "type": "string"
         },
         {
+          "name": "owner",
+          "usage": "only tasks claimed by this principal",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "profile",
           "usage": "deprecated: use --actor",
           "default": "",
@@ -6704,6 +6734,12 @@
           "usage": "suppress non-essential output",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "status",
+          "usage": "only tasks with this status (repeatable)",
+          "default": "[]",
+          "type": "stringSlice"
         },
         {
           "name": "timeout",
@@ -8143,14 +8179,18 @@
       "name": "workspace"
     },
     {
-      "description": "List messages addressed to you, newest posted first; _meta.order gives the order",
+      "description": "List one page of messages addressed to you, newest posted first; _meta.order gives the order and _meta.next_cursor the next page",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "cursor": {
+            "type": "string"
+          },
           "from": {
             "type": "string"
           },
           "limit": {
+            "maximum": 500,
             "minimum": 0,
             "type": "integer"
           },
@@ -8162,6 +8202,34 @@
         "type": "object"
       },
       "name": "message_inbox"
+    },
+    {
+      "description": "List one page of tasks, most recently updated first; _meta.order gives the order and _meta.next_cursor the next page",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "status": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "task_list"
     },
     {
       "description": "Read a bounded page of immutable signed events",
@@ -8302,10 +8370,16 @@
       "name": "task_complete"
     },
     {
-      "description": "Show this principal's assignments, offers, reviews and open ACTIONs",
+      "description": "Show this principal's assignments, offers, reviews and open ACTIONs; each section holds at most limit items and truncated counts the rest",
       "inputSchema": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "limit": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "required": [],
         "type": "object"
       },

@@ -126,6 +126,27 @@ func (s *Service) StateSelection(id string, kinds ...string) (model.State, error
 	return state, nil
 }
 
+// View reads one bounded page of a list view for actor (R1 D14).
+func (s *Service) View(actor string, request model.ViewRequest) (model.ViewPage, error) {
+	if s.remoteErr != nil {
+		return model.ViewPage{}, s.remoteErr
+	}
+	cfg, err := s.Store.Config()
+	if err != nil {
+		return model.ViewPage{}, err
+	}
+	request.Actor = actor
+	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
+	defer cancel()
+	var page model.ViewPage
+	err = s.retryOnDaemonOffline(ctx, func() error {
+		var viewErr error
+		page, _, viewErr = s.remote.View(ctx, cfg.ProjectID, request)
+		return viewErr
+	})
+	return page, err
+}
+
 // RequestApprovalForOperation creates an approval whose digest is derived
 // from the exact operation clients will later submit. Callers never handle
 // approval digests directly.
@@ -832,7 +853,7 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
 	defer cancel()
 	if cfg.RuntimeMode == "service" {
-		client, clientErr := remote.NewWithToken(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")))
+		client, clientErr := remote.ForProject(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, cfg.ProjectID, strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")), s.Store.Credentials)
 		if clientErr != nil {
 			return DeleteProjectResult{}, clientErr
 		}
@@ -893,8 +914,10 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 			result.KeyringRemoved = append(result.KeyringRemoved, identity.ElevatedActor(id))
 		}
 	}
-	if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, identity.PersonalAuthorityActor); deleteErr == nil {
-		result.KeyringRemoved = append(result.KeyringRemoved, identity.PersonalAuthorityActor)
+	for _, account := range []string{identity.PersonalAuthorityActor, identity.AuthorityAccessActor} {
+		if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, account); deleteErr == nil {
+			result.KeyringRemoved = append(result.KeyringRemoved, account)
+		}
 	}
 	cachePath := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH"))
 	if cachePath == "" {

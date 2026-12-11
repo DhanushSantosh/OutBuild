@@ -12,9 +12,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 )
 
 const maxResponseBytes = 8 * 1024 * 1024
@@ -32,6 +34,55 @@ type Client struct {
 	baseURL string
 	http    *http.Client
 	token   string
+	// access is set when the client authenticates with join grants rather
+	// than the shared authority token (R1 L8).
+	access *grantAccess
+}
+
+// grantAccess is the join grant access a checkout stored for one project.
+// The client keeps using the grant that last worked. When the authority
+// refuses it, for example because its agent was suspended, the client
+// re-reads the store, which may hold a grant another agent added since,
+// and tries each grant it has not tried for that request.
+type grantAccess struct {
+	project string
+	store   identity.Store
+	mu      sync.Mutex
+	current identity.AuthorityGrant
+}
+
+// ForProject returns a client for projectID's authority. It uses the
+// shared OUTBUILD_AUTHORITY_TOKEN when that is set, and otherwise the
+// grant access joins stored for the project in store, read when needed.
+func ForProject(baseURL string, timeout time.Duration, projectID, sharedToken string, store identity.Store) (*Client, error) {
+	client, err := NewWithToken(baseURL, timeout, sharedToken)
+	if err != nil || client.token != "" || store == nil {
+		return client, err
+	}
+	client.access = &grantAccess{project: projectID, store: store}
+	return client, nil
+}
+
+// grant returns the grant to try next: the current one unless tried holds
+// it, otherwise the first stored grant not yet tried. ok is false when
+// none is left.
+func (g *grantAccess) grant(tried map[identity.AuthorityGrant]bool) (identity.AuthorityGrant, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current.Token != "" && !tried[g.current] {
+		return g.current, true, nil
+	}
+	stored, err := identity.AuthorityAccess(g.store, g.project)
+	if err != nil {
+		return identity.AuthorityGrant{}, false, err
+	}
+	for _, candidate := range stored {
+		if !tried[candidate] {
+			g.current = candidate
+			return candidate, true, nil
+		}
+	}
+	return identity.AuthorityGrant{}, false, nil
 }
 
 func NewWithToken(baseURL string, timeout time.Duration, token string) (*Client, error) {
@@ -115,28 +166,60 @@ func (c *Client) DeleteProject(ctx context.Context, command controlplane.Command
 }
 
 func (c *Client) doJSON(ctx context.Context, method, path string, requestBody, responseBody any) error {
-	var body io.Reader
+	var raw []byte
 	if requestBody != nil {
-		raw, err := json.Marshal(requestBody)
+		var err error
+		if raw, err = json.Marshal(requestBody); err != nil {
+			return err
+		}
+	}
+	// Each stored grant is tried at most once per call.
+	tried := map[identity.AuthorityGrant]bool{}
+	for {
+		var body io.Reader
+		if requestBody != nil {
+			body = bytes.NewReader(raw)
+		}
+		request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 		if err != nil {
 			return err
 		}
-		body = bytes.NewReader(raw)
+		if requestBody != nil {
+			request.Header.Set("Content-Type", "application/json")
+		}
+		var grant identity.AuthorityGrant
+		hasGrant := false
+		switch {
+		case c.access != nil:
+			var err error
+			if grant, hasGrant, err = c.access.grant(tried); err != nil {
+				return &controlplane.Error{Code: controlplane.CodeAuthorization, Message: "read this checkout's Team access: " + err.Error()}
+			}
+			if hasGrant {
+				request.Header.Set("Authorization", "Bearer "+grant.Token)
+				request.Header.Set("OutBuild-Project", c.access.project)
+				request.Header.Set("OutBuild-Agent", grant.Agent)
+			}
+		case c.token != "":
+			request.Header.Set("Authorization", "Bearer "+c.token)
+		}
+		response, err := c.http.Do(request)
+		if err != nil {
+			return &controlplane.Error{Code: controlplane.CodeOffline, Message: "authority is unreachable: " + err.Error()}
+		}
+		if response.StatusCode == http.StatusUnauthorized && hasGrant {
+			tried[grant] = true
+			if _, more, _ := c.access.grant(tried); more {
+				_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxResponseBytes))
+				response.Body.Close()
+				continue
+			}
+		}
+		return c.readResponse(response, responseBody)
 	}
-	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
-	if err != nil {
-		return err
-	}
-	if requestBody != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
-	if c.token != "" {
-		request.Header.Set("Authorization", "Bearer "+c.token)
-	}
-	response, err := c.http.Do(request)
-	if err != nil {
-		return &controlplane.Error{Code: controlplane.CodeOffline, Message: "authority is unreachable: " + err.Error()}
-	}
+}
+
+func (c *Client) readResponse(response *http.Response, responseBody any) error {
 	defer response.Body.Close()
 	limited := io.LimitReader(response.Body, maxResponseBytes+1)
 	raw, err := io.ReadAll(limited)

@@ -52,6 +52,8 @@ type Attention struct {
 	BlockedTasks     map[string]Task       `json:"blocked_tasks"`
 	PendingApprovals map[string]Approval   `json:"pending_approvals"`
 	OpenActions      map[string]OpenAction `json:"open_actions"`
+	// Truncated counts, per section, the items a capped view left out.
+	Truncated map[string]int `json:"truncated,omitempty"`
 }
 
 func AttentionFor(state State, actor string, now time.Time) Attention {

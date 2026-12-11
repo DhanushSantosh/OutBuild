@@ -41,6 +41,9 @@ type Credential struct {
 	Encrypted bool   `json:"encrypted,omitempty"`
 	Salt      string `json:"salt,omitempty"`
 	Nonce     string `json:"nonce,omitempty"`
+	// Access is set only on the Team authority access entry
+	// (AuthorityAccessActor), which holds no key.
+	Access []AuthorityGrant `json:"access,omitempty"`
 }
 
 // ElevatedActor is the credential-store account name for actor's elevated

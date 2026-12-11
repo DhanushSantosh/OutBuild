@@ -206,6 +206,7 @@ type DecisionPayload struct {
 }
 type DocumentPayload struct {
 	SectionPatch  *DocumentSectionPatch `json:"section_patch,omitempty"`
+	BodyEdit      *DocumentBodyEdit     `json:"body_edit,omitempty"`
 	Title         string                `json:"title,omitempty"`
 	Body          string                `json:"body,omitempty"`
 	Tags          []string              `json:"tags,omitempty"`
@@ -222,7 +223,7 @@ var payloadFactories = map[string]func() any{
 	"provider.retire":         func() any { return &ProviderRetired{} },
 	"approval.request":        func() any { return &ApprovalRequested{} }, "approval.approve": func() any { return &ApprovalResponse{} }, "approval.reject": func() any { return &ApprovalResponse{} },
 	"artifact.add": func() any { return &ArtifactAdded{} }, "archive.run": func() any { return &ArchiveRun{} },
-	"document.create": func() any { return &DocumentPayload{} }, "document.update": func() any { return &DocumentPayload{} }, "document.patch": func() any { return &DocumentPayload{} }, "document.supersede": func() any { return &DocumentPayload{} },
+	"document.create": func() any { return &DocumentPayload{} }, "document.update": func() any { return &DocumentPayload{} }, "document.patch": func() any { return &DocumentPayload{} }, "document.edit": func() any { return &DocumentPayload{} }, "document.supersede": func() any { return &DocumentPayload{} },
 }
 
 // retiredPayloadFactories are event types that may no longer be written but

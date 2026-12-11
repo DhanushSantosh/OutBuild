@@ -10,6 +10,7 @@ import (
 
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 )
 
 // Postgres projection state: rebuilding model.State from the per-table
@@ -31,93 +32,49 @@ func cloneState(state model.State) (model.State, error) {
 }
 
 func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, error) {
+	return loadScopedState(ctx, tx, projectID, nil)
+}
+
+// loadScopedState loads the projection rows keys names, or every row when
+// keys is nil (R1 D3). Rows that don't exist are simply absent, exactly as
+// in a full load, so the validator sees the same answer either way.
+func loadScopedState(ctx context.Context, tx *sql.Tx, projectID string, keys []protocol.StateKey) (model.State, error) {
 	state := model.EmptyState()
-	loaders := []func() error{
-		func() error {
-			return loadProjection(ctx, tx, "agents", "agent_id", projectID, func(id string, raw []byte) error {
-				var v model.Agent
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Agents[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "tasks", "task_id", projectID, func(id string, raw []byte) error {
-				var v model.Task
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Tasks[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "messages", "message_id", projectID, func(id string, raw []byte) error {
-				var v model.Message
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Messages[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "approvals", "approval_id", projectID, func(id string, raw []byte) error {
-				var v model.Approval
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Approvals[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "documents", "document_id", projectID, func(id string, raw []byte) error {
-				var v model.Document
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Documents[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "artifacts", "sha256", projectID, func(id string, raw []byte) error {
-				var v model.Artifact
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Artifacts[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "providers", "provider_name", projectID, func(id string, raw []byte) error {
-				var v model.Provider
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Providers[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "grants", "agent_id", projectID, func(id string, raw []byte) error {
-				var v model.Grant
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Grants[id] = v
-				return nil
-			})
-		},
+	ids := map[string][]string{}
+	settings := keys == nil
+	for _, key := range keys {
+		if key.Kind == "settings" {
+			settings = true
+			continue
+		}
+		ids[key.Kind] = append(ids[key.Kind], key.ID)
 	}
-	for _, load := range loaders {
-		if err := load(); err != nil {
+	tables := []struct {
+		kind, table, idColumn string
+		accept                func(string, []byte) error
+	}{
+		{"agents", "agents", "agent_id", decodeInto(state.Agents)},
+		{"tasks", "tasks", "task_id", decodeInto(state.Tasks)},
+		{"messages", "messages", "message_id", decodeInto(state.Messages)},
+		{"approvals", "approvals", "approval_id", decodeInto(state.Approvals)},
+		{"documents", "documents", "document_id", decodeInto(state.Documents)},
+		{"artifacts", "artifacts", "sha256", decodeInto(state.Artifacts)},
+		{"providers", "providers", "provider_name", decodeInto(state.Providers)},
+		{"grants", "grants", "agent_id", decodeInto(state.Grants)},
+	}
+	for _, table := range tables {
+		var only []string
+		if keys != nil {
+			if only = ids[table.kind]; len(only) == 0 {
+				continue
+			}
+		}
+		if err := loadProjection(ctx, tx, table.table, table.idColumn, projectID, only, table.accept); err != nil {
 			return state, unavailable(err)
 		}
+	}
+	if !settings {
+		return state, nil
 	}
 	var settingsRaw []byte
 	err := tx.QueryRowContext(ctx, "SELECT state FROM project_settings WHERE project_id=$1", projectID).Scan(&settingsRaw)
@@ -131,7 +88,20 @@ func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, 
 	return state, nil
 }
 
-func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID string, accept func(string, []byte) error) error {
+func decodeInto[T any](values map[string]T) func(string, []byte) error {
+	return func(id string, raw []byte) error {
+		var value T
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return err
+		}
+		values[id] = value
+		return nil
+	}
+}
+
+// loadProjection reads a projection table's rows, all of them when only is
+// nil, otherwise just those IDs.
+func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID string, only []string, accept func(string, []byte) error) error {
 	allowed := map[string]bool{
 		"agents.agent_id": true, "tasks.task_id": true, "messages.message_id": true,
 		"approvals.approval_id": true,
@@ -142,7 +112,13 @@ func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID 
 	if !allowed[table+"."+idColumn] {
 		return errors.New("invalid projection query")
 	}
-	rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT %s, state FROM %s WHERE project_id=$1", idColumn, table), projectID)
+	query := fmt.Sprintf("SELECT %s, state FROM %s WHERE project_id=$1", idColumn, table)
+	args := []any{projectID}
+	if only != nil {
+		query += fmt.Sprintf(" AND %s = ANY($2)", idColumn)
+		args = append(args, only)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

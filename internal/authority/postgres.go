@@ -416,13 +416,11 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err = command.Validate(now); err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
-	// Payload is decoded here, ahead of the full loadState below, so
+	// Payload is decoded here, ahead of loading state below, so
 	// commandPublicKey can classify the transitions governed by
-	// protocol.RequiresElevatedKey without
-	// paying loadState's cost on every signature check -- it uses its own
-	// small, targeted queries instead (kept cheap deliberately: signature
-	// verification runs before an attacker's invalid-signature command gets
-	// to touch the full project state).
+	// protocol.RequiresElevatedKey with its own small, targeted queries:
+	// signature verification runs before an invalid-signature command gets
+	// to touch project state.
 	payload, err := model.DecodePayloadValue(command.Type, command.Payload)
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()}
@@ -442,7 +440,9 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 		}
 	}
 
-	state, err := loadState(ctx, tx, command.ProjectID)
+	// Load only the rows this command's validation and projection use;
+	// commands that search across entities still get the whole state.
+	state, err := loadScopedState(ctx, tx, command.ProjectID, protocol.MutationScope(command.Type, command.Actor, command.EntityID, payload))
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}

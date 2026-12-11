@@ -136,6 +136,11 @@ func (c *cli) emitTableFullOrdered(command string, v any, order []string, header
 	}).RenderTable(cliui.Table{Headers: headers, Priorities: priorities, Rows: rows, Empty: empty}); err != nil {
 		return err
 	}
+	if c.nextCursor != "" {
+		if _, err := fmt.Fprintf(c.out, "More results: rerun with --cursor %s\n", c.nextCursor); err != nil {
+			return err
+		}
+	}
 	presenter := cliui.Presenter{Out: c.out, Mode: mode, Capabilities: cliui.DetectCapabilities(c.out, c.noColor)}
 	if c.verbose {
 		if err := presenter.RenderSection("Operational context", map[string]any{"command": c.cmd, "project": c.project, "actor": c.actor}); err != nil {
@@ -199,7 +204,7 @@ func (c *cli) emitWithDeliveryAndOrder(command string, v, delivery any, order []
 		}
 		return json.NewEncoder(c.out).Encode(Envelope{
 			APIVersion: APIVersion, OK: true, Command: command,
-			Result: v, Order: order, Delivery: delivery, Warnings: warnings,
+			Result: v, Order: order, NextCursor: c.nextCursor, Delivery: delivery, Warnings: warnings,
 		})
 	}
 	if c.quiet {

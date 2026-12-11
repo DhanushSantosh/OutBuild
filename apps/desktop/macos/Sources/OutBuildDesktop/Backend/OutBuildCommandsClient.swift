@@ -13,7 +13,7 @@ extension OutBuildClient {
 
     func fetchFullHydrationBundle() async -> FullHydrationBundle {
         async let stateTask = tryOptional(FullProjectState.self, ["status"])
-        async let inboxTask = tryFallback([String: InboxMessage].self, ["message", "inbox"], fallback: [:])
+        async let inboxTask = tryFallback([String: InboxMessage].self, ["message", "inbox", "--limit", "500"], fallback: [:])
         async let providersTask = tryFallback([String: ProviderListing].self, ["provider", "list"], fallback: [:])
         async let draftsTask = tryFallback(DraftListResult.self, ["draft", "list"], fallback: DraftListResult(drafts: [], authoritative: false))
         async let historyTask = tryFallback(SignedHistoryPage.self, ["history", "--all"], fallback: SignedHistoryPage(items: [], next_cursor: nil))

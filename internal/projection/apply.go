@@ -285,6 +285,18 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			d.Title, d.Body, d.Tags = p.Title, p.Body, p.Tags
 			d.Version++
 			s.Documents[e.EntityID] = d
+		case "document.edit":
+			d := s.Documents[e.EntityID]
+			if p.BodyEdit == nil {
+				return fmt.Errorf("document.edit has no body edit")
+			}
+			body, err := model.ApplyDocumentBodyEdit(d, *p.BodyEdit)
+			if err != nil {
+				return err
+			}
+			d.Title, d.Body, d.Tags = p.Title, body, p.Tags
+			d.Version++
+			s.Documents[e.EntityID] = d
 		case "document.patch":
 			d := s.Documents[e.EntityID]
 			if p.SectionPatch == nil {

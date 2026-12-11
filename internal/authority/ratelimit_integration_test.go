@@ -122,3 +122,76 @@ func TestReplayedEventsReportUTC(t *testing.T) {
 		}
 	}
 }
+
+// TestRetryAfterKeyRotationNeedsTheOriginalSignature covers the one way past
+// the pre-rate-limit signature check: a retry of an already committed
+// command whose signing key has since been rotated. Only the exact stored
+// signature passes; the same request re-signed with another key does not.
+func TestRetryAfterKeyRotationNeedsTheOriginalSignature(t *testing.T) {
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
+	if databaseURL == "" {
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
+	}
+	serviceSigner, _ := controlplane.GenerateSigner()
+	engine, err := Open(context.Background(), Config{DatabaseURL: databaseURL}, serviceSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	projectID := "retry-" + uuid.NewString()
+	if err = engine.CreateProject(context.Background(), projectID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(NewHTTPServer(engine, HTTPConfig{}).Handler())
+	defer server.Close()
+	first, _ := controlplane.GenerateSigner()
+	second, _ := controlplane.GenerateSigner()
+	forger, _ := controlplane.GenerateSigner()
+	build := func(signer *controlplane.Signer, typ, id string, payload any) controlplane.Command {
+		t.Helper()
+		raw, _ := model.EncodePayload(typ, payload)
+		cmd := controlplane.Command{ProjectID: projectID, Actor: "owner", Type: typ, EntityID: id, Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC()}
+		if typ == "agent.register" {
+			cmd.PublicKey = signer.PublicKey()
+		}
+		if err := cmd.Sign(signer.PrivateKey()); err != nil {
+			t.Fatal(err)
+		}
+		return cmd
+	}
+	send := func(cmd controlplane.Command) int {
+		t.Helper()
+		body, _ := json.Marshal(cmd)
+		response, err := http.Post(server.URL+"/v1/projects/"+projectID+"/commands", "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response.StatusCode
+	}
+	for _, cmd := range []controlplane.Command{
+		build(first, "agent.register", "owner", model.AgentRegistered{PublicKey: first.PublicKey(), PrincipalType: model.PrincipalHuman}),
+		build(first, "agent.activate", "owner", model.AgentActivated{Role: model.RoleOwner, Scopes: []string{"*"}}),
+	} {
+		if code := send(cmd); code != http.StatusOK {
+			t.Fatalf("%s: %d", cmd.Type, code)
+		}
+	}
+	original := build(first, "document.create", "d1", model.DocumentPayload{Title: "Plan", Body: "# Plan\n"})
+	if code := send(original); code != http.StatusOK {
+		t.Fatalf("document.create: %d", code)
+	}
+	if code := send(build(first, "agent.rotate-key", "owner", model.AgentKeyRotated{PublicKey: second.PublicKey()})); code != http.StatusOK {
+		t.Fatalf("rotate key: %d", code)
+	}
+	if code := send(original); code != http.StatusOK {
+		t.Fatalf("the exact retry of a committed command must replay after rotation, got %d", code)
+	}
+	forged := original
+	if err = forged.Sign(forger.PrivateKey()); err != nil {
+		t.Fatal(err)
+	}
+	if code := send(forged); code == http.StatusOK {
+		t.Fatal("a retry re-signed with an unrelated key was accepted")
+	}
+}

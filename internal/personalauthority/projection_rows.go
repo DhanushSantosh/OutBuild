@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 )
 
 const projectionSchema = `
@@ -68,48 +68,7 @@ func MigrateProjectionRows(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
-type projectionKey struct {
-	kind string
-	id   string
-}
-
-// The bounded paths declare exactly the state the shared validator and
-// projector use. Commands with cross-entity rules use the full projection.
-func mutationProjection(command controlplane.Command, payload any) []projectionKey {
-	var keys []projectionKey
-	switch command.Type {
-	case "document.create", "document.update", "document.patch", "document.supersede":
-		keys = append(keys, projectionKey{"documents", command.EntityID})
-		if document, ok := payload.(model.DocumentPayload); ok && document.ReplacementID != "" {
-			keys = append(keys, projectionKey{"documents", document.ReplacementID})
-		}
-	case "task.create", "task.start", "task.complete", "task.block", "task.cancel",
-		"task.release", "task.renew", "task.review", "task.handoff", "task.handoff.accept":
-		keys = append(keys, projectionKey{"tasks", command.EntityID}, projectionKey{"settings", ""})
-		if status, ok := payload.(model.TaskStatus); ok && status.Reviewer != "" {
-			keys = append(keys, projectionKey{"agents", status.Reviewer})
-		}
-	case "message.ack", "message.reject", "message.complete":
-		keys = append(keys, projectionKey{"messages", command.EntityID})
-	case "message.post":
-		message, ok := payload.(model.MessagePosted)
-		if !ok || message.Kind == "CONTRACT" || len(message.To) > controlplane.MaxRecipients {
-			return nil
-		}
-		keys = append(keys, projectionKey{"messages", command.EntityID})
-		if message.TaskID != "" {
-			keys = append(keys, projectionKey{"tasks", message.TaskID}, projectionKey{"settings", ""})
-		}
-		for _, recipient := range message.To {
-			keys = append(keys, projectionKey{"agents", recipient})
-		}
-	default:
-		return nil
-	}
-	return append(keys, projectionKey{"agents", command.Actor})
-}
-
-func readProjection(ctx context.Context, tx *sql.Tx, projectID string, keys []projectionKey) (model.State, error) {
+func readProjection(ctx context.Context, tx *sql.Tx, projectID string, keys []protocol.StateKey) (model.State, error) {
 	state := model.EmptyState()
 	query := "SELECT kind, entity_id, body FROM projections WHERE project_id=?"
 	args := []any{projectID}
@@ -119,12 +78,12 @@ func readProjection(ctx context.Context, tx *sql.Tx, projectID string, keys []pr
 			if i > 0 {
 				query += " OR "
 			}
-			if key.id == "" {
+			if key.ID == "" {
 				query += "kind=?"
-				args = append(args, key.kind)
+				args = append(args, key.Kind)
 			} else {
 				query += "(kind=? AND entity_id=?)"
-				args = append(args, key.kind, key.id)
+				args = append(args, key.Kind, key.ID)
 			}
 		}
 		query += ")"

@@ -699,3 +699,61 @@ func TestDocumentLifecycleCreateUpdateSupersede(t *testing.T) {
 // -- invocation.policy.update -------------------------------------------
 
 // -- invocation.request policy-gated branches ----------------------------
+
+// A named reviewer must not open a path around the elevated-task rule:
+// only an owner or orchestrator may be named for, and complete, an
+// elevated task. ROUTINE tasks can be reviewed by any active member.
+func TestNamedReviewerCannotBypassElevatedReview(t *testing.T) {
+	now := time.Now()
+	st := taskState(func(s *model.State) {
+		s.Agents["codex-lead"] = model.Agent{ID: "codex-lead", Status: "ACTIVE", Role: model.RoleOrchestrator, PrincipalType: model.PrincipalAgent, Scopes: []string{"*"}}
+		s.Tasks["high"] = model.Task{ID: "high", Status: "IN_PROGRESS", Owner: "claude-builder", Resources: []string{"repo/a"}, Risk: "HIGH"}
+		s.Tasks["routine"] = model.Task{ID: "routine", Status: "IN_PROGRESS", Owner: "claude-builder", Resources: []string{"repo/b"}, Risk: "ROUTINE"}
+	})
+	if _, err := ValidateTransition(st, "claude-builder", "task.review", "high", model.TaskStatus{Reviewer: "other"}, now); err == nil {
+		t.Fatal("a member must not be named to review an elevated task")
+	}
+	if _, err := ValidateTransition(st, "claude-builder", "task.review", "high", model.TaskStatus{Reviewer: "codex-lead"}, now); err != nil {
+		t.Fatalf("an orchestrator can review an elevated task: %v", err)
+	}
+	if _, err := ValidateTransition(st, "claude-builder", "task.review", "routine", model.TaskStatus{Reviewer: "other"}, now); err != nil {
+		t.Fatalf("a member can review a routine task: %v", err)
+	}
+	// A review recorded before this rule named a member: completing it
+	// still needs an eligible reviewer.
+	st.Tasks["high"] = model.Task{ID: "high", Status: "REVIEW", Owner: "claude-builder", Reviewer: "other", Resources: []string{"repo/a"}, Risk: "HIGH"}
+	if _, err := ValidateTransition(st, "other", "task.complete", "high", model.TaskStatus{}, now); err == nil {
+		t.Fatal("a member named as reviewer must not complete an elevated task")
+	}
+	if _, err := ValidateTransition(st, "owner", "task.complete", "high", model.TaskStatus{}, now); err != nil {
+		t.Fatalf("the project owner can still complete it: %v", err)
+	}
+	st.Tasks["routine"] = model.Task{ID: "routine", Status: "REVIEW", Owner: "claude-builder", Reviewer: "other", Resources: []string{"repo/b"}, Risk: "ROUTINE"}
+	if _, err := ValidateTransition(st, "other", "task.complete", "routine", model.TaskStatus{}, now); err != nil {
+		t.Fatalf("the named member completes a routine review: %v", err)
+	}
+}
+
+// A task waiting on its reviewer keeps its holder: it does not lapse,
+// leave the reviewer's queue, or become claimable.
+func TestTaskInReviewDoesNotLapse(t *testing.T) {
+	now := time.Now().UTC()
+	long := now.Add(-48 * time.Hour)
+	st := taskState(func(s *model.State) {
+		s.Tasks["t1"] = model.Task{ID: "t1", Status: "REVIEW", Owner: "claude-builder", Reviewer: "other", Resources: []string{"repo/a"},
+			Risk: "ROUTINE", LeaseUntil: long, StaleUntil: long}
+	})
+	if st.Tasks["t1"].HasLapsedLease(now) {
+		t.Fatal("a task in REVIEW lapsed")
+	}
+	if _, err := ValidateTransition(st, "owner", "task.claim", "t1", model.TaskClaimed{}, now); err == nil {
+		t.Fatal("a task in REVIEW was claimable after its lease time")
+	}
+	if attention := model.AttentionFor(st, "other", now); len(attention.ReviewTasks) != 1 || len(attention.ExpiredLeases) != 0 {
+		t.Fatalf("the reviewer's attention lost the review: %+v", attention)
+	}
+	st.Tasks["t1"] = model.Task{ID: "t1", Status: "IN_PROGRESS", Owner: "claude-builder", Resources: []string{"repo/a"}, LeaseUntil: long, StaleUntil: long}
+	if !st.Tasks["t1"].HasLapsedLease(now) {
+		t.Fatal("an IN_PROGRESS task past its grace period must still lapse")
+	}
+}

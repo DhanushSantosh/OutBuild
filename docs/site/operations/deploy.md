@@ -50,6 +50,24 @@ outbuild init --mode service \
 
 Initialization creates the project and owner in PostgreSQL, then writes the local service bootstrap. Existing personal projects are not converted in place.
 
+## Add an agent on another machine
+
+Agents don't need the shared authority token. The owner issues a grant:
+
+```sh
+outbuild agent grant --id codex-builder --role MEMBER --scope src
+```
+
+In a Team project the printed launch line carries the authority's address and public key along with a single-use token. In the agent's checkout, which may not have a `.outbuild` folder yet, run that line and then:
+
+```sh
+outbuild agent join
+```
+
+The join sets up the checkout, creates the agent's own key, and stores the grant's access in the agent machine's credential store. That access works only for this project's reads and signed commands. It can't create or delete projects or read metrics. It lasts while the grant is unused and unexpired, and after the join for as long as the agent stays ACTIVE. Suspending or revoking the agent ends it, including any event stream it has open.
+
+Several agents can join the same checkout. Each keeps its own access, so suspending one agent doesn't cut off the others. A join that fails leaves the checkout's earlier access as it was. Deleting the project or running `outbuild profile remove-project` removes the stored access.
+
 ## Health surfaces
 
 - `/health/live` reports process liveness.

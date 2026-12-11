@@ -22,6 +22,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/draftstore"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
 	"github.com/DhanushSantosh/OutBuild/internal/remote"
@@ -37,8 +38,12 @@ const (
 )
 
 type RunConfig struct {
-	AuthorityURL         string
-	AuthorityToken       string
+	AuthorityURL   string
+	AuthorityToken string
+	// GrantStore holds the join grant access this checkout uses instead of
+	// AuthorityToken when that is unset (R1 L8). It is read when needed, so
+	// an agent joining later is picked up without a restart.
+	GrantStore           identity.Store
 	ServicePublicKey     string
 	CachePath            string
 	Endpoint             string
@@ -101,7 +106,7 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		defer personalEngine.Close()
 		client = personalEngine
 	} else {
-		remoteClient, remoteErr := remote.NewWithToken(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, cfg.AuthorityToken)
+		remoteClient, remoteErr := remote.ForProject(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, cfg.ProjectID, cfg.AuthorityToken, cfg.GrantStore)
 		if remoteErr != nil {
 			return remoteErr
 		}
@@ -224,7 +229,9 @@ func watchLifecycle(ctx context.Context, activity *activityTracker, idleTimeout 
 				stop()
 				return
 			}
-			if projectID != "" {
+			// The standalone multi-project daemon ("*") has no project
+			// folder to watch.
+			if projectID != "" && projectID != "*" {
 				if cfg, err := store.Open(projectRoot).Config(); err != nil || cfg.ProjectID != projectID {
 					stop()
 					return

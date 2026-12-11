@@ -90,6 +90,7 @@ type Envelope struct {
 	Command    string     `json:"command"`
 	Result     any        `json:"result,omitempty"`
 	Order      []string   `json:"order,omitzero"`
+	NextCursor string     `json:"next_cursor,omitempty"`
 	Delivery   any        `json:"delivery,omitempty"`
 	Error      *ErrorBody `json:"error,omitempty"`
 	Warnings   []string   `json:"warnings,omitempty"`
@@ -147,11 +148,16 @@ type cli struct {
 	cmd                                         string
 	actorResolution                             identity.ActorResolution
 	pendingWarnings                             []string
-	processExitCode                             int
-	handoffRunner                               commandRunner
-	in                                          io.Reader
-	fetchReleaseFn                              func(ctx context.Context, channel, version string) (githubRelease, error)
-	installReleaseFn                            func(ctx context.Context, r githubRelease) (map[string]any, error)
+	// nextCursor is a paged list's cursor for its next page (R1 D14).
+	nextCursor string
+	// restoreTeamAccess undoes the Team access prepareTeamJoin stored, for
+	// a join that then fails (R1 L8).
+	restoreTeamAccess func() error
+	processExitCode   int
+	handoffRunner     commandRunner
+	in                io.Reader
+	fetchReleaseFn    func(ctx context.Context, channel, version string) (githubRelease, error)
+	installReleaseFn  func(ctx context.Context, r githubRelease) (map[string]any, error)
 }
 
 type commandRunner func(
@@ -385,6 +391,11 @@ func (c *cli) root() *cobra.Command {
 			if scope == projectRequired {
 				if absoluteRoot, absErr := filepath.Abs(root); absErr == nil {
 					root = absoluteRoot
+				}
+				if cmd.CommandPath() == "outbuild agent join" {
+					if e := c.prepareTeamJoin(cmd, root); e != nil {
+						return e
+					}
 				}
 				if !initializedProject(root) {
 					return &projectlifecycle.Error{

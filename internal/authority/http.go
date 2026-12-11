@@ -27,10 +27,13 @@ const (
 	defaultRatePerSecond   = 100
 	defaultRateBurst       = 200
 	streamPollInterval     = 250 * time.Millisecond
-	streamHeartbeat        = 15 * time.Second
 	maxRateBuckets         = 10_000
 	rateBucketIdleTTL      = 10 * time.Minute
 )
+
+// streamHeartbeat is how often a stream sends a heartbeat and re-checks a
+// join grant's access. A variable so tests can shorten it.
+var streamHeartbeat = 15 * time.Second
 
 type HTTPConfig struct {
 	MaxInFlight   int
@@ -107,14 +110,18 @@ func (s *HTTPServer) Handler() http.Handler {
 func (s *HTTPServer) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.metrics.requests.Add(1)
-		if !s.authorized(r) {
+		admitted, authorized := s.authorized(r)
+		if !admitted {
 			s.metrics.rejected.Add(1)
 			w.Header().Set("WWW-Authenticate", `Bearer realm="outbuild-authority"`)
-			writeError(w, http.StatusUnauthorized, &controlplane.Error{
-				Code: controlplane.CodeAuthorization, Message: "authority token is required",
-			})
+			message := "authority token is required"
+			if r.Header.Get(HeaderAgent) != "" {
+				message = "Team access refused: the join grant is unknown or expired, or its agent is no longer ACTIVE"
+			}
+			writeError(w, http.StatusUnauthorized, &controlplane.Error{Code: controlplane.CodeAuthorization, Message: message})
 			return
 		}
+		r = authorized
 		if isStreamRequest(r) {
 			next.ServeHTTP(w, r)
 			return
@@ -138,22 +145,88 @@ func (s *HTTPServer) middleware(next http.Handler) http.Handler {
 	})
 }
 
-func (s *HTTPServer) authorized(r *http.Request) bool {
+// authorized reports whether r may proceed, and returns the request to
+// serve: one admitted by a join grant carries that grant in its context,
+// so a long-lived stream can check it again (see grantStillAdmitted).
+func (s *HTTPServer) authorized(r *http.Request) (bool, *http.Request) {
 	if isPublicRequest(r) || s.bearerToken == "" {
-		return true
+		return true, r
 	}
 	raw := r.Header.Get("Authorization")
 	const prefix = "Bearer "
 	if !strings.HasPrefix(raw, prefix) {
-		return false
+		return false, r
 	}
 	presented := strings.TrimSpace(strings.TrimPrefix(raw, prefix))
 	if presented == "" {
-		return false
+		return false, r
 	}
 	presentedDigest := sha256.Sum256([]byte(presented))
 	expectedDigest := sha256.Sum256([]byte(s.bearerToken))
-	return subtle.ConstantTimeCompare(presentedDigest[:], expectedDigest[:]) == 1
+	if subtle.ConstantTimeCompare(presentedDigest[:], expectedDigest[:]) == 1 {
+		return true, r
+	}
+	if !s.grantAuthorized(r, presented) {
+		return false, r
+	}
+	access := grantAccess{project: r.Header.Get(HeaderProject), agent: r.Header.Get(HeaderAgent), token: presented}
+	return true, r.WithContext(context.WithValue(r.Context(), grantAccessKey{}, access))
+}
+
+type grantAccessKey struct{}
+
+type grantAccess struct{ project, agent, token string }
+
+// grantStillAdmitted reports whether a request admitted by a join grant
+// would still be admitted now. Requests admitted by the shared token
+// always are.
+func (s *HTTPServer) grantStillAdmitted(r *http.Request) bool {
+	access, ok := r.Context().Value(grantAccessKey{}).(grantAccess)
+	if !ok {
+		return true
+	}
+	admitted, err := s.engine.GrantAdmits(r.Context(), access.project, access.agent, access.token)
+	return err == nil && admitted
+}
+
+// grantAuthorized admits a request made with a join grant's token (R1 L8),
+// but only to the named project's own reads and commands. Creating or
+// deleting projects and reading metrics still need the shared token.
+// Commands are signed, so this decides only who may reach the authority.
+func (s *HTTPServer) grantAuthorized(r *http.Request, token string) bool {
+	projectID, agent := r.Header.Get(HeaderProject), r.Header.Get(HeaderAgent)
+	// Join tokens are 32 random bytes in base64url; anything else can't
+	// match, so it never reaches the database.
+	if projectID == "" || agent == "" || len(token) != 43 {
+		return false
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	allowed := r.Method == http.MethodGet && r.URL.Path == "/v1/capabilities"
+	if len(parts) == 4 && parts[0] == "v1" && parts[1] == "projects" && parts[2] == projectID {
+		switch r.Method + " " + parts[3] {
+		case "GET state", "GET events", "GET stream", "POST commands", "POST verify":
+			allowed = true
+		}
+	}
+	if !allowed {
+		return false
+	}
+	// Each check reads the database, so an address that keeps presenting
+	// tokens that fail is limited like an unauthenticated mutation. Only
+	// failures use up its allowance.
+	failureKey := "grant-failures:" + clientAddress(r)
+	if s.rates.exhausted(failureKey, time.Now()) {
+		return false
+	}
+	admitted, err := s.engine.GrantAdmits(r.Context(), projectID, agent, token)
+	if err != nil {
+		s.logger.Warn("grant access check failed", "project", projectID, "error", err)
+	}
+	if err != nil || !admitted {
+		s.rates.allow(failureKey, time.Now())
+		return false
+	}
+	return true
 }
 
 func isPublicRequest(r *http.Request) bool {
@@ -352,6 +425,11 @@ func (s *HTTPServer) stream(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-heartbeat.C:
+			// A stream opened with a join grant ends once that grant no
+			// longer admits, for example after its agent was suspended.
+			if !s.grantStillAdmitted(r) {
+				return
+			}
 			_, _ = fmt.Fprint(w, ": heartbeat\n\n")
 			flusher.Flush()
 		case <-poll.C:
@@ -492,6 +570,18 @@ type rateBucket struct {
 
 func newRateRegistry(rate, burst float64) *rateRegistry {
 	return &rateRegistry{rate: rate, burst: burst, buckets: map[string]rateBucket{}}
+}
+
+// exhausted reports whether key has no allowance left now, without using
+// any.
+func (r *rateRegistry) exhausted(key string, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bucket, ok := r.buckets[key]
+	if !ok {
+		return false
+	}
+	return min(r.burst, bucket.tokens+now.Sub(bucket.at).Seconds()*r.rate) < 1
 }
 
 func (r *rateRegistry) allow(key string, now time.Time) (bool, time.Duration) {

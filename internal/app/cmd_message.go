@@ -83,17 +83,23 @@ func (c *cli) messageCmd() *cobra.Command {
 				Message: "`outbuild message resolve` was removed: a BLOCKER closes when its recipient runs `message ack`"}
 		}})
 	inbox := &cobra.Command{Use: "inbox", Short: "List messages addressed to you", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.StateSelection("", "messages")
-		if e != nil {
-			return e
-		}
 		unread, _ := cmd.Flags().GetBool("unread")
 		from, _ := cmd.Flags().GetString("from")
 		limit, _ := cmd.Flags().GetInt("limit")
+		cursor, _ := cmd.Flags().GetString("cursor")
 		filtered := unread || from != ""
-		// RFC 0041: filter, order newest posted first, then limit -- shared
-		// with MCP's message_inbox so both transports agree on order.
-		out, ids, addressedToActor := model.Inbox(st, c.actor, model.InboxOptions{Unread: unread, From: from, Limit: limit})
+		// RFC 0041: filter, order newest posted first, then page -- the
+		// daemon computes the page, shared with MCP's message_inbox so both
+		// transports agree on order (R1 D14).
+		page, e := c.svc.View(c.actor, model.ViewRequest{View: model.ViewInbox, Unread: unread, From: from, Limit: limit, Cursor: cursor})
+		if e != nil {
+			return e
+		}
+		c.nextCursor = page.NextCursor
+		out, ids, addressedToActor := page.Messages, page.Order, page.Addressed
+		if out == nil {
+			out = map[string]model.Message{}
+		}
 		rows := make([][]string, 0, len(ids))
 		for _, id := range ids {
 			message := out[id]
@@ -119,7 +125,8 @@ func (c *cli) messageCmd() *cobra.Command {
 	}}
 	inbox.Flags().Bool("unread", false, "show only unread messages")
 	inbox.Flags().String("from", "", "filter by sender")
-	inbox.Flags().Int("limit", 0, "max results (0 = unlimited)")
+	inbox.Flags().Int("limit", 0, fmt.Sprintf("messages per page (default %d, at most %d)", model.DefaultViewLimit, controlplane.MaxPageSize))
+	inbox.Flags().String("cursor", "", "next_cursor from the previous page")
 	// UX-04 / RFC 0032: every other domain RFC 0027 touched (task, agent,
 	// approval, decision) got a uniform `show`; messages were missed. This
 	// is the one place to read a message's subject and body directly

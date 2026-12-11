@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -9,7 +10,9 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
 	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -43,7 +46,18 @@ func (c *cli) agentGrantCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		env := append(identity.LaunchEnvironment(cfg.ProjectID, id), identity.JoinTokenVariable+"="+token)
+		// A Team grant carries the authority's address and key, so the
+		// agent can join from a new machine without the shared authority
+		// token (R1 L8). The grant's token admits it to this project only.
+		joinValue, hint := token, "Run the line below in the agent's terminal before starting it; then the agent runs `outbuild agent join`."
+		if cfg.RuntimeMode == "service" {
+			joinValue = identity.TeamJoinGrant{
+				AuthorityURL: cfg.AuthorityURL, ServicePublicKey: cfg.ServicePublicKey,
+				ProjectID: cfg.ProjectID, Owner: cfg.Owner, Agent: id, Token: token,
+			}.Encode()
+			hint = "Run the line below in the agent's terminal, in its checkout of the repository, before starting it; then the agent runs `outbuild agent join`. It needs no authority token."
+		}
+		env := append(identity.LaunchEnvironment(cfg.ProjectID, id), identity.JoinTokenVariable+"="+joinValue)
 		expiresAt := time.Now().Add(expires).UTC()
 		if state, stateErr := c.svc.State(); stateErr == nil {
 			if grant, ok := state.Grants[id]; ok {
@@ -53,6 +67,9 @@ func (c *cli) agentGrantCmd() *cobra.Command {
 		result := map[string]any{
 			"event": event, "agent_id": id, "role": strings.TrimSpace(role), "scopes": scopes,
 			"expires_at": expiresAt, "token": token, "env": env,
+		}
+		if joinValue != token {
+			result["join_grant"] = joinValue
 		}
 		if c.json {
 			return c.emit("agent.grant", result)
@@ -67,7 +84,7 @@ func (c *cli) agentGrantCmd() *cobra.Command {
 				{Label: "Expires", Value: expiresAt.Local().Format(time.RFC1123)},
 				{Label: "Issued by", Value: c.actor},
 			},
-			Hint: "Run the line below in the agent's terminal before starting it; then the agent runs `outbuild agent join`. Anyone with this line can join as " + id + " until it is used or expires.",
+			Hint: hint + " Anyone with this line can join as " + id + " until it is used or expires.",
 		}); err != nil {
 			return err
 		}
@@ -99,8 +116,19 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 		if token == "" {
 			token = os.Getenv(identity.JoinTokenVariable)
 		}
+		if grant, team, err := identity.ParseJoinGrant(token); err != nil {
+			return err
+		} else if team {
+			// prepareTeamJoin already connected the checkout.
+			token = grant.Token
+		}
 		event, fresh, err := c.svc.Join(id, display, token)
 		if err != nil {
+			if c.restoreTeamAccess != nil {
+				if restoreErr := c.restoreTeamAccess(); restoreErr != nil {
+					return errors.Join(err, fmt.Errorf("restore this checkout's earlier Team access: %w", restoreErr))
+				}
+			}
 			return err
 		}
 		state, _ := c.svc.State()
@@ -128,4 +156,41 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 	cmd.Flags().StringVar(&token, "token", "", "join token (default: "+identity.JoinTokenVariable+")")
 	cmd.Flags().StringVar(&display, "display-name", "", "display name")
 	return cmd
+}
+
+// prepareTeamJoin runs before `agent join` opens the project. When the join
+// token is a Team grant it connects a checkout that has no OutBuild runtime
+// yet, and adds the grant's access so the project daemon can reach the
+// authority without the shared token (R1 L8). Access already stored for
+// other agents in this checkout is kept.
+func (c *cli) prepareTeamJoin(cmd *cobra.Command, root string) error {
+	value, _ := cmd.Flags().GetString("token")
+	if strings.TrimSpace(value) == "" {
+		value = os.Getenv(identity.JoinTokenVariable)
+	}
+	grant, team, err := identity.ParseJoinGrant(value)
+	if err != nil || !team {
+		return err
+	}
+	agent, _ := cmd.Flags().GetString("id")
+	if agent = strings.TrimSpace(agent); agent == "" {
+		agent = strings.TrimSpace(os.Getenv("OUTBUILD_ACTOR"))
+	}
+	if agent != "" && agent != grant.Agent {
+		return fmt.Errorf("agent join: this grant is for %q, not %q", grant.Agent, agent)
+	}
+	if !initializedProject(root) {
+		if _, err = runtimeinit.Connect(root, grant); err != nil {
+			return fmt.Errorf("agent join: connect this checkout: %w", err)
+		}
+	}
+	cfg, err := store.Open(root).Config()
+	if err != nil {
+		return err
+	}
+	if cfg.ProjectID != grant.ProjectID || cfg.RuntimeMode != "service" {
+		return fmt.Errorf("agent join: this grant is for Team project %s, but this checkout is %s project %s", grant.ProjectID, cfg.RuntimeMode, cfg.ProjectID)
+	}
+	c.restoreTeamAccess, err = identity.AddAuthorityAccess(identity.DefaultStore(), grant.ProjectID, grant.Agent, grant.Token)
+	return err
 }

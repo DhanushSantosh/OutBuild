@@ -86,6 +86,35 @@ func (c *Client) StateSelection(ctx context.Context, projectID string, kinds []s
 	return response.State, response.Metadata, err
 }
 
+// View reads one bounded page of a list view from the daemon.
+func (c *Client) View(ctx context.Context, projectID string, request model.ViewRequest) (model.ViewPage, controlplane.ResultMetadata, error) {
+	var response struct {
+		Page     model.ViewPage              `json:"page"`
+		Metadata controlplane.ResultMetadata `json:"metadata"`
+	}
+	query := url.Values{}
+	for key, value := range map[string]string{"actor": request.Actor, "cursor": request.Cursor, "from": request.From, "owner": request.Owner} {
+		if value != "" {
+			query.Set(key, value)
+		}
+	}
+	if request.Limit != 0 {
+		query.Set("limit", strconv.Itoa(request.Limit))
+	}
+	if request.Unread {
+		query.Set("unread", "true")
+	}
+	for _, status := range request.Status {
+		query.Add("status", status)
+	}
+	path := fmt.Sprintf("/v1/projects/%s/views/%s", url.PathEscape(projectID), url.PathEscape(request.View))
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &response)
+	return response.Page, response.Metadata, err
+}
+
 func (c *Client) Command(ctx context.Context, command controlplane.Command) (controlplane.Event, controlplane.ResultMetadata, error) {
 	var response struct {
 		Event    controlplane.Event          `json:"event"`

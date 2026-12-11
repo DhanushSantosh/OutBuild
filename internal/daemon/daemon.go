@@ -95,6 +95,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/admin/shutdown", d.shutdownDaemon)
 	mux.HandleFunc("POST /v1/projects/{project}/commands", d.command)
 	mux.HandleFunc("GET /v1/projects/{project}/state", d.state)
+	mux.HandleFunc("GET /v1/projects/{project}/views/{view}", d.view)
 	mux.HandleFunc("GET /v1/projects/{project}/events", d.events)
 	mux.HandleFunc("POST /v1/projects/{project}/sync", d.sync)
 	mux.HandleFunc("POST /v1/projects/{project}/verify", d.verify)
@@ -203,10 +204,6 @@ func (d *Daemon) command(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) state(w http.ResponseWriter, r *http.Request) {
-	projectID := r.PathValue("project")
-	ctx, cancel := context.WithTimeout(r.Context(), syncTimeout)
-	defer cancel()
-	syncErr := d.Sync(ctx, projectID)
 	kinds := r.URL.Query()["kind"]
 	for _, kind := range kinds {
 		switch kind {
@@ -216,6 +213,21 @@ func (d *Daemon) state(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	state, metadata, err := d.loadSelection(r, r.PathValue("project"), kinds, r.URL.Query().Get("id"))
+	if err != nil {
+		writeControlError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"state": state, "metadata": metadata})
+}
+
+// loadSelection syncs the project, then reads the named collections (all
+// of them when kinds is empty). A cached read is served after a failed
+// sync; only when both fail is the sync error returned.
+func (d *Daemon) loadSelection(r *http.Request, projectID string, kinds []string, id string) (model.State, controlplane.ResultMetadata, error) {
+	ctx, cancel := context.WithTimeout(r.Context(), syncTimeout)
+	defer cancel()
+	syncErr := d.Sync(ctx, projectID)
 	var state model.State
 	var metadata controlplane.ResultMetadata
 	var cacheErr error
@@ -223,22 +235,58 @@ func (d *Daemon) state(w http.ResponseWriter, r *http.Request) {
 		StateSelection(context.Context, string, []string, string) (model.State, controlplane.ResultMetadata, error)
 	})
 	if scoped && len(kinds) > 0 {
-		state, metadata, cacheErr = reader.StateSelection(r.Context(), projectID, kinds, r.URL.Query().Get("id"))
+		state, metadata, cacheErr = reader.StateSelection(r.Context(), projectID, kinds, id)
 	} else {
 		state, metadata, cacheErr = d.cache.State(r.Context(), projectID)
 	}
 	if cacheErr != nil {
 		if syncErr != nil {
-			writeControlError(w, syncErr)
-		} else {
-			writeControlError(w, cacheErr)
+			return state, metadata, syncErr
 		}
-		return
+		return state, metadata, cacheErr
 	}
 	if syncErr == nil {
 		metadata = d.metadata(metadata.CacheSequence, nil)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"state": state, "metadata": metadata})
+	return state, metadata, nil
+}
+
+// view serves one bounded page of a list view, computed here next to the
+// data so the client never receives the whole collection (R1 D14).
+func (d *Daemon) view(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	request := model.ViewRequest{
+		View: r.PathValue("view"), Actor: query.Get("actor"), Cursor: query.Get("cursor"),
+		Unread: query.Get("unread") == "true", From: query.Get("from"),
+		Status: query["status"], Owner: query.Get("owner"),
+	}
+	if raw := query.Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil {
+			writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "limit must be an integer"})
+			return
+		}
+		request.Limit = limit
+	}
+	kinds, err := request.Kinds()
+	if err == nil {
+		_, err = request.BoundedLimit()
+	}
+	if err != nil {
+		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()})
+		return
+	}
+	state, metadata, err := d.loadSelection(r, r.PathValue("project"), kinds, "")
+	if err != nil {
+		writeControlError(w, err)
+		return
+	}
+	page, err := request.Compute(state, time.Now().UTC())
+	if err != nil {
+		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"page": page, "metadata": metadata})
 }
 
 func (d *Daemon) events(w http.ResponseWriter, r *http.Request) {

@@ -674,12 +674,13 @@ func (c *cli) statusCmd() *cobra.Command {
 type attentionAction = model.OpenAction
 
 func (c *cli) attentionCmd() *cobra.Command {
-	return &cobra.Command{Use: "attention", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		state, err := c.svc.StateSelection("", "agents", "tasks", "approvals", "messages")
+	var limit int
+	cmd := &cobra.Command{Use: "attention", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		page, err := c.svc.View(c.actor, model.ViewRequest{View: model.ViewAttention, Limit: limit})
 		if err != nil {
 			return err
 		}
-		attention := model.AttentionFor(state, c.actor, time.Now().UTC())
+		attention := *page.Attention
 		total := len(attention.BlockedTasks) + len(attention.PendingApprovals) + len(attention.OpenActions) +
 			len(attention.AssignedTasks) + len(attention.OfferedTasks) + len(attention.ReviewTasks) + len(attention.ExpiredLeases)
 		status := cliui.StatusSuccess
@@ -695,11 +696,21 @@ func (c *cli) attentionCmd() *cobra.Command {
 			{Label: "Blocked tasks", Value: fmt.Sprint(len(attention.BlockedTasks))},
 			{Label: "Pending approvals", Value: fmt.Sprint(len(attention.PendingApprovals))},
 		}
+		hint := "Use --details or --json to inspect items requiring intervention."
+		if len(attention.Truncated) > 0 {
+			shown := limit
+			if shown == 0 {
+				shown = model.DefaultViewLimit
+			}
+			hint = fmt.Sprintf("Each section shows its newest %d items; %v more are left out. Use `task list` or `message inbox --unread` to page through them.",
+				shown, attention.Truncated)
+		}
 		return c.emitDocument("attention", attention, cliui.Document{
-			Title: "Attention queue", Status: status, Fields: fields,
-			Hint: "Use --details or --json to inspect items requiring intervention.",
+			Title: "Attention queue", Status: status, Fields: fields, Hint: hint,
 		})
 	}}
+	cmd.Flags().IntVar(&limit, "limit", 0, fmt.Sprintf("items per section (default %d, at most %d)", model.DefaultViewLimit, controlplane.MaxPageSize))
+	return cmd
 }
 func (c *cli) historyCmd() *cobra.Command {
 	var cursor string

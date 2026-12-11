@@ -86,8 +86,17 @@ func TestWorkflowToolsCoverTheSkills(t *testing.T) {
 	if owner := c.call("codex-dev", "task_show", map[string]any{"id": "parser"})["owner"]; owner != "codex-dev" {
 		t.Fatalf("handoff not accepted: owner %v", owner)
 	}
-	c.call("codex-dev", "task_review", map[string]any{"id": "parser", "reviewer": "claude-dev"})
-	c.call("claude-dev", "task_complete", map[string]any{"id": "parser"})
+	review := c.call("codex-dev", "task_review", map[string]any{"id": "parser", "reviewer": "claude-dev", "summary": "Check parser tests"})
+	complete := c.call("claude-dev", "task_complete", map[string]any{"id": "parser", "summary": "Parser tests passed"})
+	for _, receipt := range []struct {
+		event map[string]any
+		want  string
+	}{{review, "Check parser tests"}, {complete, "Parser tests passed"}} {
+		payload, _ := receipt.event["data"].(map[string]any)
+		if payload["summary"] != receipt.want {
+			t.Fatalf("task event dropped the summary: %v", payload)
+		}
+	}
 	if got := taskStatus("parser"); got != "COMPLETED" {
 		t.Fatalf("after review: %s", got)
 	}

@@ -8636,6 +8636,9 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "summary": {
+            "type": "string"
           }
         },
         "required": [
@@ -8655,6 +8658,9 @@
           },
           "reviewer": {
             "type": "string"
+          },
+          "summary": {
+            "type": "string"
           }
         },
         "required": [
@@ -8671,6 +8677,9 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "type": "string"
+          },
+          "summary": {
             "type": "string"
           }
         },

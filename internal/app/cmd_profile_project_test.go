@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -255,6 +256,41 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 		}
 		if got := countCacheRows(t, cachePath, table, "proj-other"); got == 0 {
 			t.Fatalf("cache.db %s lost rows for unrelated proj-other", table)
+		}
+	}
+}
+
+func TestProfileUseAcceptsOneName(t *testing.T) {
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "profile-use-fixture")
+	const name = "proj-fixture:claude-fixture"
+	config := identity.UserConfig{Profiles: map[string]identity.Profile{
+		name: {Name: name, ProjectID: "proj-fixture", Actor: "claude-fixture"},
+	}}
+	if err := identity.SaveUserConfig(config); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		args      []string
+		wantError string
+	}{
+		{args: []string{name}},
+		{args: []string{"--name", name}},
+		{wantError: "a profile name is required"},
+		{args: []string{name, "--name", name}, wantError: "positional name or with --name"},
+		{args: []string{name, "extra"}, wantError: "accepts at most 1 arg"},
+		{args: []string{"missing"}, wantError: `profile "missing" not found`},
+	}
+	for _, test := range tests {
+		var out, diagnostics bytes.Buffer
+		args := append([]string{"--json", "profile", "use"}, test.args...)
+		err := Run(args, &out, &diagnostics)
+		if test.wantError == "" {
+			if err != nil || !bytes.Contains(out.Bytes(), []byte(`"active":"`+name+`"`)) {
+				t.Fatalf("%v: got %v, %s %s", args, err, &out, &diagnostics)
+			}
+		} else if err == nil || !bytes.Contains(diagnostics.Bytes(), []byte(test.wantError)) && !strings.Contains(err.Error(), test.wantError) {
+			t.Fatalf("%v: wanted %q, got %v, %s", args, test.wantError, err, &diagnostics)
 		}
 	}
 }

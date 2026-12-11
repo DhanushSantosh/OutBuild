@@ -318,7 +318,7 @@ func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 		result.Actor, result.Source = request.ProjectOwner, ActorSourceProjectOwner
 		return result, nil
 	}
-	if name := request.UserConfig.ActiveProfileFor(request.ProviderSessionID); name != "" {
+	if name := request.UserConfig.ActiveProfileFor(request.ProviderSessionID, request.ProjectID); name != "" {
 		profile, found := request.UserConfig.Profiles[name]
 		if found && profile.ProjectID == request.ProjectID {
 			source := ActorSourceActiveProfile
@@ -358,80 +358,89 @@ func ProfilesByProjectAndHost(profiles map[string]Profile, projectID, hostLabel 
 
 type UserConfig struct {
 	ActiveProfile string `json:"active_profile,omitempty"`
-	// ActiveProfileBySession scopes "which local profile is active by
-	// default" to the exact agent/human session that set it, keyed by a
-	// provider session ID (see DetectProviderSessionID) -- see RFC 0016.
-	// ActiveProfile alone is a single value in one file shared by every
-	// process under this OS account: one agent session running
-	// `profile use` for its own ordinary convenience ("default my own
-	// commands to me") silently redirected every OTHER concurrent
-	// session's default actor too, including genuine signing, since every
-	// registered actor's real private key lives in the same shared OS
-	// keyring (KeyringStore). ActiveProfile remains the fallback used only
-	// when no recognized session ID is present at all -- a genuine plain
-	// interactive terminal, which never had this problem in the first
-	// place and keeps behaving exactly as before.
-	ActiveProfileBySession map[string]SessionProfile `json:"active_profile_by_session,omitempty"`
-	UpdateChannel          string                    `json:"update_channel"`
-	CheckUpdates           bool                      `json:"check_updates"`
-	Profiles               map[string]Profile        `json:"profiles"`
+	// Keep reading the previous format so existing sessions keep their binding
+	// to the project that owns the saved profile.
+	ActiveProfileBySession map[string]SessionProfile            `json:"active_profile_by_session,omitempty"`
+	SessionProfiles        map[string]map[string]SessionProfile `json:"active_profiles_by_session_project,omitempty"`
+	UpdateChannel          string                               `json:"update_channel"`
+	CheckUpdates           bool                                 `json:"check_updates"`
+	Profiles               map[string]Profile                   `json:"profiles"`
 }
 
-// SessionProfile is one entry in UserConfig.ActiveProfileBySession: which
-// profile a specific session made active, and when. The timestamp lets a
-// long-finished session's entry be pruned instead of accumulating forever
-// across every agent conversation ever run on the machine.
+// SessionProfile records a local profile selection and when it was made.
 type SessionProfile struct {
 	Profile string    `json:"profile"`
 	SetAt   time.Time `json:"set_at"`
 }
 
-// sessionProfileTTL bounds how long an unrefreshed session-scoped active
-// profile is honored before being treated as stale and pruned -- long
-// enough that an actual ongoing agent conversation never loses it (the
-// entry refreshes on every profile-changing call, not just once), short
-// enough that a session that's genuinely over doesn't leave a phantom
-// entry around indefinitely.
 const sessionProfileTTL = 30 * 24 * time.Hour
 
-// ActiveProfileFor returns the profile name active for sessionID -- the
-// legacy machine-wide ActiveProfile only when sessionID is empty (no
-// recognized provider session in the environment, i.e. a genuine plain
-// interactive terminal). A real, recognized session with no profile of
-// its own set yet returns "" rather than falling through to the shared
-// legacy field: that fallthrough is exactly the cross-session leak this
-// type exists to close, so a session must resolve to the safe
-// project-owner default until it explicitly sets its own.
-func (c UserConfig) ActiveProfileFor(sessionID string) string {
+// ActiveProfileFor resolves a provider session within projectID. Outside a
+// project, it reports the session's last selection for profile discovery.
+// A provider session never inherits the machine-wide terminal selection.
+func (c UserConfig) ActiveProfileFor(sessionID, projectID string) string {
 	if sessionID == "" {
 		return c.ActiveProfile
 	}
-	entry, ok := c.ActiveProfileBySession[sessionID]
-	if !ok || time.Since(entry.SetAt) > sessionProfileTTL {
+	candidates := c.SessionProfiles[sessionID]
+	legacy := c.ActiveProfileBySession[sessionID]
+	valid := func(entry SessionProfile, project string) bool {
+		profile, ok := c.Profiles[entry.Profile]
+		return ok && (project == "" || profile.ProjectID == project) && time.Since(entry.SetAt) <= sessionProfileTTL
+	}
+	if projectID != "" {
+		if entry := candidates[projectID]; valid(entry, projectID) {
+			return entry.Profile
+		}
+		if valid(legacy, projectID) {
+			return legacy.Profile
+		}
 		return ""
 	}
-	return entry.Profile
+	var latest SessionProfile
+	if valid(legacy, "") {
+		latest = legacy
+	}
+	for project, entry := range candidates {
+		if valid(entry, project) && (entry.SetAt.After(latest.SetAt) ||
+			(entry.SetAt.Equal(latest.SetAt) && entry.Profile < latest.Profile)) {
+			latest = entry
+		}
+	}
+	return latest.Profile
 }
 
-// SetActiveProfileFor sets the active profile for sessionID (the legacy
-// machine-wide field when sessionID is empty), and opportunistically
-// prunes any other session entries that have aged past sessionProfileTTL
-// so ActiveProfileBySession doesn't grow forever.
-func (c *UserConfig) SetActiveProfileFor(sessionID, profile string) {
+func (c *UserConfig) SetActiveProfileFor(sessionID, projectID, profile string) {
 	if sessionID == "" {
 		c.ActiveProfile = profile
 		return
 	}
-	if c.ActiveProfileBySession == nil {
-		c.ActiveProfileBySession = map[string]SessionProfile{}
+	if c.SessionProfiles == nil {
+		c.SessionProfiles = make(map[string]map[string]SessionProfile)
 	}
 	now := time.Now().UTC()
-	for id, entry := range c.ActiveProfileBySession {
-		if id != sessionID && now.Sub(entry.SetAt) > sessionProfileTTL {
-			delete(c.ActiveProfileBySession, id)
+	for session, projects := range c.SessionProfiles {
+		for project, entry := range projects {
+			if now.Sub(entry.SetAt) > sessionProfileTTL {
+				delete(projects, project)
+			}
+		}
+		if len(projects) == 0 {
+			delete(c.SessionProfiles, session)
 		}
 	}
-	c.ActiveProfileBySession[sessionID] = SessionProfile{Profile: profile, SetAt: now}
+	for session, entry := range c.ActiveProfileBySession {
+		if now.Sub(entry.SetAt) > sessionProfileTTL {
+			delete(c.ActiveProfileBySession, session)
+		}
+	}
+	if c.SessionProfiles[sessionID] == nil {
+		c.SessionProfiles[sessionID] = make(map[string]SessionProfile)
+	}
+	c.SessionProfiles[sessionID][projectID] = SessionProfile{Profile: profile, SetAt: now}
+	if legacy := c.ActiveProfileBySession[sessionID]; c.Profiles[legacy.Profile].ProjectID == projectID {
+		delete(c.ActiveProfileBySession, sessionID)
+	}
 }
 
 // ProfileCountForProject counts locally-saved profiles scoped to projectID
@@ -474,6 +483,12 @@ func (c UserConfig) RemoveProfilesForProject(projectID string) (UserConfig, []Pr
 	for session, sp := range c.ActiveProfileBySession {
 		if removedNames[sp.Profile] {
 			delete(c.ActiveProfileBySession, session)
+		}
+	}
+	for session, projects := range c.SessionProfiles {
+		delete(projects, projectID)
+		if len(projects) == 0 {
+			delete(c.SessionProfiles, session)
 		}
 	}
 	sort.Slice(removed, func(i, j int) bool { return removed[i].Name < removed[j].Name })

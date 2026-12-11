@@ -321,59 +321,45 @@ func TestProfileCountForProject(t *testing.T) {
 	}
 }
 
-func TestActiveProfileForAndSetActiveProfileFor(t *testing.T) {
-	var c UserConfig
-
-	// Plain terminal (no session ID): legacy field, exactly the pre-RFC
-	// behavior, unchanged.
-	c.SetActiveProfileFor("", "legacy-profile")
-	if got := c.ActiveProfileFor(""); got != "legacy-profile" {
-		t.Fatalf("ActiveProfileFor(\"\") = %q, want legacy-profile", got)
+func TestActiveProfilesAreScopedBySessionAndProject(t *testing.T) {
+	c := UserConfig{
+		Profiles: map[string]Profile{
+			"first:agent":  {ProjectID: "first"},
+			"first:other":  {ProjectID: "first"},
+			"second:agent": {ProjectID: "second"},
+		},
+		ActiveProfileBySession: map[string]SessionProfile{
+			"session": {Profile: "first:agent", SetAt: time.Now().Add(-time.Hour)},
+			"stale":   {Profile: "second:agent", SetAt: time.Now().Add(-2 * sessionProfileTTL)},
+		},
 	}
-	if c.ActiveProfile != "legacy-profile" {
-		t.Fatalf("legacy ActiveProfile field = %q, want legacy-profile", c.ActiveProfile)
+	c.SetActiveProfileFor("", "first", "first:other")
+	c.SetActiveProfileFor("session", "second", "second:agent")
+	c.SetActiveProfileFor("another", "first", "first:other")
+	for _, test := range []struct{ session, project, want string }{
+		{"session", "first", "first:agent"},
+		{"session", "second", "second:agent"},
+		{"session", "unrelated", ""},
+		{"session", "", "second:agent"},
+		{"another", "first", "first:other"},
+		{"another", "second", ""},
+		{"unset", "first", ""},
+		{"", "first", "first:other"},
+	} {
+		if got := c.ActiveProfileFor(test.session, test.project); got != test.want {
+			t.Errorf("ActiveProfileFor(%q, %q) = %q, want %q", test.session, test.project, got, test.want)
+		}
 	}
-
-	// Two different sessions: fully isolated from each other and from the
-	// legacy field.
-	c.SetActiveProfileFor("session-A", "profile-A")
-	c.SetActiveProfileFor("session-B", "profile-B")
-	if got := c.ActiveProfileFor("session-A"); got != "profile-A" {
-		t.Fatalf("session-A resolved %q, want profile-A", got)
-	}
-	if got := c.ActiveProfileFor("session-B"); got != "profile-B" {
-		t.Fatalf("session-B resolved %q, want profile-B", got)
-	}
-	if got := c.ActiveProfileFor(""); got != "legacy-profile" {
-		t.Fatalf("legacy field changed to %q after setting session profiles, want it untouched (legacy-profile)", got)
-	}
-
-	// A real, recognized session with nothing set for it yet must resolve
-	// to "" -- never fall through to the legacy field. This is the exact
-	// leak this type exists to close.
-	if got := c.ActiveProfileFor("session-C"); got != "" {
-		t.Fatalf("unset session-C resolved %q, want \"\" (must not inherit the legacy field)", got)
-	}
-}
-
-// TestSetActiveProfileForPrunesStaleSessions confirms the TTL-bounded
-// pruning: an old session entry doesn't accumulate forever, but a fresh
-// one (or the session currently being written) is never pruned regardless
-// of age.
-func TestSetActiveProfileForPrunesStaleSessions(t *testing.T) {
-	c := UserConfig{ActiveProfileBySession: map[string]SessionProfile{
-		"stale":   {Profile: "old", SetAt: time.Now().Add(-2 * sessionProfileTTL)},
-		"current": {Profile: "current-profile", SetAt: time.Now()},
-	}}
-	c.SetActiveProfileFor("new-session", "new-profile")
 	if _, ok := c.ActiveProfileBySession["stale"]; ok {
-		t.Fatal("expected the stale session entry to be pruned")
+		t.Fatal("stale legacy entry survived pruning")
 	}
-	if got := c.ActiveProfileFor("current"); got != "current-profile" {
-		t.Fatalf("expected the fresh session entry to survive pruning, got %q", got)
+	c.SetActiveProfileFor("session", "first", "first:other")
+	c, _ = c.RemoveProfilesForProject("second")
+	if got := c.ActiveProfileFor("session", "first"); got != "first:other" {
+		t.Fatalf("removing second project changed first project's selection: %q", got)
 	}
-	if got := c.ActiveProfileFor("new-session"); got != "new-profile" {
-		t.Fatalf("expected the just-set session entry to be present, got %q", got)
+	if _, ok := c.SessionProfiles["session"]["second"]; ok {
+		t.Fatal("binding for the removed project survived")
 	}
 }
 

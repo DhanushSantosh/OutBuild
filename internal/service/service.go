@@ -728,8 +728,8 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 	// further action from anyone. A session-less caller must already pass
 	// --actor/OUTBUILD_ACTOR explicitly on every write regardless (see
 	// RFC 0017), so it never needed this convenience to begin with.
-	if sessionID != "" && user.ActiveProfileFor(sessionID) == "" {
-		user.SetActiveProfileFor(sessionID, name)
+	if sessionID != "" && user.ActiveProfileFor(sessionID, cfg.ProjectID) == "" {
+		user.SetActiveProfileFor(sessionID, cfg.ProjectID, name)
 	}
 	if e = identity.SaveUserConfig(user); e != nil {
 		// The registration itself is already durably recorded above --

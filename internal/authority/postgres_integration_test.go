@@ -81,6 +81,15 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 		model.AgentActivated{Role: model.RoleOwner, Capabilities: []string{"*"}, Scopes: []string{"*"}}, uuid.NewString()); err != nil {
 		t.Fatal(err)
 	}
+	page, err := engine.Events(context.Background(), projectID, controlplane.PageRequest{Limit: 2})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("bootstrap history: got %d events, %v", len(page.Items), err)
+	}
+	for _, record := range page.Items {
+		if record.Event.Time.Location() != time.UTC || !controlplane.VerifyEventHash(record.Event) {
+			t.Fatalf("expected a valid UTC bootstrap event, got %+v", record.Event)
+		}
+	}
 	register("claude-alpha", alpha)
 	register("claude-beta", beta)
 	for _, id := range []string{"claude-alpha", "claude-beta"} {
@@ -108,6 +117,9 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 	}
 	if replayed.ID != created.ID || replayReceipt.Signature != receipt.Signature {
 		t.Fatal("idempotent replay returned a different event or receipt")
+	}
+	if replayed.Time.Location() != time.UTC || !replayed.Time.Equal(created.Time) || !controlplane.VerifyEventHash(replayed) {
+		t.Fatalf("idempotent replay changed the UTC timestamp or event hash: %v", replayed.Time)
 	}
 
 	start := make(chan struct{})

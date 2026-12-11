@@ -21,7 +21,7 @@ func (c *cli) configureSigner(cfg store.Config, profiles identity.UserConfig, se
 		}
 	}
 
-	sessionProfile, hasSessionProfile := profiles.Profiles[profiles.ActiveProfileFor(session)]
+	sessionProfile, hasSessionProfile := profiles.Profiles[profiles.ActiveProfileFor(session, cfg.ProjectID)]
 	hasSessionProfile = session != "" && hasSessionProfile
 	hostProfiles := identity.ProfilesByProjectAndHost(profiles.Profiles, cfg.ProjectID, host)
 	resolvedActor := c.actor

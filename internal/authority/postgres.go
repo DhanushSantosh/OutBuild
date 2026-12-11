@@ -15,6 +15,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/projection"
 	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -57,7 +58,16 @@ func Open(ctx context.Context, cfg Config, signer *controlplane.Signer) (*Engine
 		statementTimeout = controlplane.DefaultRequestTimeout
 	}
 	connectionConfig.RuntimeParams["statement_timeout"] = fmt.Sprintf("%d", statementTimeout.Milliseconds())
-	db := stdlib.OpenDB(*connectionConfig)
+	connectionConfig.RuntimeParams["timezone"] = "UTC"
+	db := stdlib.OpenDB(*connectionConfig, stdlib.OptionAfterConnect(func(_ context.Context, conn *pgx.Conn) error {
+		// PostgreSQL's binary timestamptz carries an instant without a
+		// zone. Set the decoder's location as well as the SQL session zone.
+		conn.TypeMap().RegisterType(&pgtype.Type{
+			Name: "timestamptz", OID: pgtype.TimestamptzOID,
+			Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC},
+		})
+		return nil
+	}))
 	maxConnections := cfg.MaxConnections
 	if maxConnections <= 0 {
 		maxConnections = defaultMaxConnections

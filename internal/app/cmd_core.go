@@ -792,6 +792,11 @@ func (c *cli) historyCmd() *cobra.Command {
 				v.NextCursor = next.NextCursor
 			}
 		}
+		// Older daemon caches can contain offsets. Search the same UTC
+		// timestamps that history displays and returns in JSON.
+		for i := range v.Items {
+			v.Items[i].Event.Time = v.Items[i].Event.Time.UTC()
+		}
 		if grep != "" {
 			needle := strings.ToLower(grep)
 			matched := make([]controlplane.EventRecord, 0, len(v.Items))

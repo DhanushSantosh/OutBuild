@@ -64,6 +64,18 @@ func TestProviderSessionUsesItsOwnSigner(t *testing.T) {
 	if err := run("agent", "rotate-key", "--actor", "codex-two"); err == nil || !strings.Contains(err.Error(), "provider session is bound") {
 		t.Fatalf("key rotation should use the bound agent: %v", err)
 	}
+	otherProject := t.TempDir()
+	cleanupProjectDaemon(t, otherProject)
+	if err := Run([]string{"init", "--project", otherProject, "--non-interactive", "--owner", "other-owner"}, &out, &stderr); err != nil {
+		t.Fatalf("initialize another project in the same session: %v", err)
+	}
+	must("message", "post", "--id", "original-project", "--to", "owner", "--subject", "Still signed in")
+	if !strings.Contains(out.String(), `"actor":"codex-one"`) {
+		t.Fatalf("initializing another project changed the original signer: %s", out.String())
+	}
+	if err := run("agent", "rotate-key", "--actor", "codex-two"); err == nil || !strings.Contains(err.Error(), "provider session is bound") {
+		t.Fatalf("the original project's other identity must still be refused: %v", err)
+	}
 
 	t.Setenv("OUTBUILD_AGENT_ID", "codex-one")
 	t.Setenv("OUTBUILD_PROJECT_ID", "different-project")

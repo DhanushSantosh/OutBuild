@@ -3,7 +3,9 @@
 package identity
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/windows"
 )
@@ -24,4 +26,22 @@ func lockConfig(path string) (func(), error) {
 		_ = windows.UnlockFileEx(windows.Handle(file.Fd()), 0, 1, 0, &overlapped)
 		_ = file.Close()
 	}, nil
+}
+
+// readConfigSnapshot serializes opens with replacement on Windows, where a
+// read handle can prevent config.json from being renamed by another process.
+func readConfigSnapshot() (UserConfig, bool, error) {
+	dir, err := ConfigDir()
+	if err != nil {
+		return UserConfig{}, false, err
+	}
+	unlock, err := lockConfig(filepath.Join(dir, "config.lock"))
+	if os.IsNotExist(err) {
+		return emptyUserConfig(), false, nil
+	}
+	if err != nil {
+		return UserConfig{}, false, fmt.Errorf("lock identity profiles: %w", err)
+	}
+	defer unlock()
+	return readUserConfig()
 }

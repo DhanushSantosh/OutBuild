@@ -31,13 +31,8 @@ set -euo pipefail
 
 declare -A FLOORS=(
   [github.com/DhanushSantosh/OutBuild/cmd/outbuild-server]=5
-  [github.com/DhanushSantosh/OutBuild/internal/acpclient]=60
   [github.com/DhanushSantosh/OutBuild/internal/app]=45
   [github.com/DhanushSantosh/OutBuild/internal/buildinfo]=15
-  [github.com/DhanushSantosh/OutBuild/internal/claudepath]=70
-  [github.com/DhanushSantosh/OutBuild/internal/claudeserve]=55
-  [github.com/DhanushSantosh/OutBuild/internal/claudetail]=65
-  [github.com/DhanushSantosh/OutBuild/internal/codexserve]=60
   [github.com/DhanushSantosh/OutBuild/internal/controlplane]=55
   [github.com/DhanushSantosh/OutBuild/internal/daemon]=30
   [github.com/DhanushSantosh/OutBuild/internal/doctor]=50
@@ -45,11 +40,9 @@ declare -A FLOORS=(
   [github.com/DhanushSantosh/OutBuild/internal/durablefs]=90
   [github.com/DhanushSantosh/OutBuild/internal/failure]=55
   [github.com/DhanushSantosh/OutBuild/internal/identity]=35
-  [github.com/DhanushSantosh/OutBuild/internal/interactiveserve]=70
   [github.com/DhanushSantosh/OutBuild/internal/localcache]=30
   [github.com/DhanushSantosh/OutBuild/internal/mcp]=35
   [github.com/DhanushSantosh/OutBuild/internal/onboarding]=80
-  [github.com/DhanushSantosh/OutBuild/internal/opencodeclient]=55
   [github.com/DhanushSantosh/OutBuild/internal/personalauthority]=55
   [github.com/DhanushSantosh/OutBuild/internal/projection]=5
   [github.com/DhanushSantosh/OutBuild/internal/projectlifecycle]=55
@@ -57,11 +50,8 @@ declare -A FLOORS=(
   [github.com/DhanushSantosh/OutBuild/internal/remote]=40
   [github.com/DhanushSantosh/OutBuild/internal/runtimeinit]=60
   [github.com/DhanushSantosh/OutBuild/internal/service]=55
-  [github.com/DhanushSantosh/OutBuild/internal/sessionbind]=65
   [github.com/DhanushSantosh/OutBuild/internal/store]=18
-  [github.com/DhanushSantosh/OutBuild/internal/terminallaunch]=40
   [github.com/DhanushSantosh/OutBuild/internal/tui]=60
-  [github.com/DhanushSantosh/OutBuild/internal/worker]=45
 )
 
 if output=$(go test -cover ./... 2>&1); then

@@ -29,3 +29,7 @@ func lockConfig(path string) (func(), error) {
 		_ = file.Close()
 	}, nil
 }
+
+func readConfigSnapshot() (UserConfig, bool, error) {
+	return readUserConfig()
+}

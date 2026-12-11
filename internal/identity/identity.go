@@ -533,12 +533,10 @@ func readHostID(path string, securePermissions bool) (string, error) {
 	return value, nil
 }
 
-// LoadUserConfig reads the user's profile index. It never writes: pre-R5
-// fields are dropped and an agent primary profile is cleared in memory, and
-// when that changed anything the rewrite is done under the config lock by
-// UpdateUserConfig, so it can't race another process's update.
+// LoadUserConfig reads the user profile index. If it needs migration,
+// UpdateUserConfig rereads and rewrites the current file under the config lock.
 func LoadUserConfig() (UserConfig, error) {
-	c, migrate, err := readUserConfig()
+	c, migrate, err := readConfigSnapshot()
 	if err != nil || !migrate {
 		return c, err
 	}
@@ -599,6 +597,10 @@ func LockCredential(projectID, actor string) (func(), error) {
 	return lockConfig(filepath.Join(locks, projectID+"--"+actor+".lock"))
 }
 
+func emptyUserConfig() UserConfig {
+	return UserConfig{UpdateChannel: "stable", Profiles: map[string]Profile{}}
+}
+
 // readUserConfig parses config.json, applying the R5 migration in memory and
 // reporting whether the file needs rewriting.
 func readUserConfig() (UserConfig, bool, error) {
@@ -608,7 +610,7 @@ func readUserConfig() (UserConfig, bool, error) {
 	}
 	b, e := os.ReadFile(filepath.Join(d, "config.json"))
 	if os.IsNotExist(e) {
-		return UserConfig{UpdateChannel: "stable", Profiles: map[string]Profile{}}, false, nil
+		return emptyUserConfig(), false, nil
 	}
 	if e != nil {
 		return UserConfig{}, false, e

@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -147,6 +148,7 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 	}
 	defer rows.Close()
 	items := make([]controlplane.EventRecord, 0, limit)
+	pageBytes, byteCut := 0, false
 	for rows.Next() {
 		var event controlplane.Event
 		var receiptJSON []byte
@@ -155,10 +157,18 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 			&event.ActorIntentHash, &event.IdempotencyKey, &receiptJSON); err != nil {
 			return controlplane.EventPage{}, unavailable(err)
 		}
+		// Payload and receipt plus a fixed allowance for the other fields.
+		size := len(event.Payload) + len(receiptJSON) + 1024
+		if len(items) > 0 && len(items) < limit && pageBytes+size > controlplane.MaxPageBytes {
+			byteCut = true
+			break
+		}
+		pageBytes += size
 		var receipt controlplane.Receipt
 		if err = json.Unmarshal(receiptJSON, &receipt); err != nil {
 			return controlplane.EventPage{}, unavailable(err)
 		}
+		event.Time = event.Time.UTC()
 		items = append(items, controlplane.EventRecord{Event: event, Receipt: receipt})
 	}
 	if err = rows.Err(); err != nil {
@@ -167,6 +177,8 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 	nextCursor := ""
 	if len(items) > limit {
 		items = items[:limit]
+		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
+	} else if byteCut {
 		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
 	}
 	serverSequence := after
@@ -254,10 +266,8 @@ func (e *Engine) CreateProject(ctx context.Context, projectID, ownerID string) e
 // already checked client-side: actor must be the project's OWNER (from
 // live state, not the client's own claim) and must have a registered
 // elevated key, and command must carry that exact key's signature.
-// Idempotent: deleting an already-deleted or never-existing project_id
-// returns a plain CodeValidation "not found" rather than erroring
-// ambiguously, so a client retrying after a dropped response is always
-// safe.
+// The tombstone recognizes the exact authenticated request after a lost
+// response, without retaining the original signing key.
 func (e *Engine) DeleteProject(ctx context.Context, command controlplane.Command) error {
 	now := e.now().Truncate(time.Microsecond)
 	if err := command.Validate(now); err != nil {
@@ -266,6 +276,11 @@ func (e *Engine) DeleteProject(ctx context.Context, command controlplane.Command
 	if command.Type != "project.delete" {
 		return &controlplane.Error{Code: controlplane.CodeValidation, Message: "command type must be project.delete"}
 	}
+	intent, err := command.IntentHash()
+	if err != nil {
+		return &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()}
+	}
+	requestHash := fmt.Sprintf("%x", sha256.Sum256([]byte(intent+":"+command.Signature)))
 	tx, err := e.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return unavailable(err)
@@ -275,10 +290,19 @@ func (e *Engine) DeleteProject(ctx context.Context, command controlplane.Command
 	var ownerID string
 	if err = tx.QueryRowContext(ctx, `SELECT owner_id FROM projects WHERE project_id = $1 FOR UPDATE`,
 		command.ProjectID).Scan(&ownerID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return &controlplane.Error{Code: controlplane.CodeValidation, Message: "project not found or already deleted"}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return unavailable(err)
 		}
-		return unavailable(err)
+		var retry bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM deleted_projects
+			WHERE project_id = $1 AND delete_request_hash = $2)`, command.ProjectID, requestHash).Scan(&retry)
+		if err != nil {
+			return unavailable(err)
+		}
+		if retry {
+			return nil
+		}
+		return &controlplane.Error{Code: controlplane.CodeValidation, Message: "project not found or already deleted"}
 	}
 
 	var stateJSON []byte
@@ -305,8 +329,9 @@ func (e *Engine) DeleteProject(ctx context.Context, command controlplane.Command
 	}
 	actorKeyFingerprint := identity.Fingerprint(agent.ElevatedPublicKey)
 	if _, err = tx.ExecContext(ctx,
-		`INSERT INTO deleted_projects (project_id, owner_id, deleted_by, actor_key_fingerprint) VALUES ($1,$2,$3,$4)`,
-		command.ProjectID, ownerID, command.Actor, actorKeyFingerprint,
+		`INSERT INTO deleted_projects (project_id, owner_id, deleted_by, actor_key_fingerprint, delete_request_hash)
+		VALUES ($1,$2,$3,$4,$5)`,
+		command.ProjectID, ownerID, command.Actor, actorKeyFingerprint, requestHash,
 	); err != nil {
 		return unavailable(err)
 	}
@@ -317,6 +342,37 @@ func (e *Engine) DeleteProject(ctx context.Context, command controlplane.Command
 		return unavailable(err)
 	}
 	return nil
+}
+
+// Authenticate checks command's signature against its actor's registered
+// key without taking the project lock, so the HTTP server can refuse a
+// forged command before charging the named actor's rate limit (R1 D5).
+// A retry of an already committed command passes, as Mutate replays it.
+// Mutate still verifies authoritatively inside its transaction.
+func (e *Engine) Authenticate(ctx context.Context, command controlplane.Command) error {
+	payload, err := model.DecodePayloadValue(command.Type, command.Payload)
+	if err != nil {
+		return &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()}
+	}
+	tx, err := e.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return unavailable(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	publicKey, err := commandPublicKey(ctx, tx, command, payload)
+	if err == nil && command.Verify(publicKey) {
+		return nil
+	}
+	intentHash, hashErr := command.IntentHash()
+	if hashErr == nil {
+		if _, _, found, lookupErr := replay(ctx, tx, command.ProjectID, command.IdempotencyKey, intentHash); lookupErr == nil && found {
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return &controlplane.Error{Code: controlplane.CodeIntegrity, Message: "actor command signature is invalid"}
 }
 
 func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (controlplane.Event, controlplane.Receipt, error) {
@@ -428,7 +484,10 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
 
-	next := cloneState(state)
+	next, err := cloneState(state)
+	if err != nil {
+		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
+	}
 	if err = projection.ApplyEvent(&next, model.Event{
 		SchemaVersion: model.SchemaVersion, PayloadVersion: 1, ID: event.ID,
 		Sequence: event.Sequence, Time: event.Time, Actor: event.Actor, Type: event.Type,
@@ -439,8 +498,14 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err = persistProjectionChanges(ctx, tx, command.ProjectID, sequence, state, next); err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
-	eventJSON, _ := json.Marshal(event)
-	receiptJSON, _ := json.Marshal(receipt)
+	eventJSON, err := json.Marshal(event)
+	if err != nil {
+		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
+	}
+	receiptJSON, err := json.Marshal(receipt)
+	if err != nil {
+		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
+	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO events
 		(project_id, sequence, event_id, event_time, actor_id, actor_key_fingerprint, event_type, entity_id,
 		 payload, previous_hash, event_hash, actor_intent_hash, actor_signature,
@@ -490,6 +555,9 @@ func replay(ctx context.Context, tx *sql.Tx, projectID, key, intentHash string) 
 	if err = json.Unmarshal(receiptJSON, &receipt); err != nil {
 		return event, receipt, false, err
 	}
+	// Stored times come back in the database session's time zone; every
+	// other path reports UTC (R1 D12).
+	event.Time = event.Time.UTC()
 	return event, receipt, true, nil
 }
 

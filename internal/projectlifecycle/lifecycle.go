@@ -120,6 +120,16 @@ func Inspect(root, version, buildID string) (Plan, store.Config, error) {
 			To: expectedDaemonEndpoint, Operation: "move local daemon control endpoint", Automatic: true,
 		})
 	}
+	if config.RuntimeMode == "personal" {
+		if moved, moveErr := personalDatabaseMoved(root); moveErr != nil {
+			return plan, config, moveErr
+		} else if !moved {
+			plan.Actions = append(plan.Actions, Action{
+				Component: "personal_authority_location", From: runtimeinit.LegacyDatabasePath(root),
+				To: runtimeinit.DatabasePath(root), Operation: "move the project database out of the cache folder", Automatic: true,
+			})
+		}
+	}
 	databaseVersions, versionErr := inspectDatabases(root, config)
 	if versionErr != nil {
 		return plan, config, versionErr
@@ -331,7 +341,7 @@ type databaseVersion struct {
 func inspectDatabases(root string, config store.Config) ([]databaseVersion, error) {
 	result := []databaseVersion{}
 	if config.RuntimeMode == "personal" {
-		version, err := sqliteVersion(filepath.Join(root, store.Runtime, "cache", "personal-authority.db"))
+		version, err := sqliteVersion(personalDatabaseOnDisk(root))
 		if err != nil {
 			return nil, err
 		}
@@ -476,9 +486,71 @@ func sqliteVersion(path string) (int, error) {
 	return version, nil
 }
 
+// personalDatabaseOnDisk is the Personal authority database's current
+// path: the R7 location once moved, otherwise the legacy one.
+func personalDatabaseOnDisk(root string) string {
+	if _, err := os.Lstat(runtimeinit.DatabasePath(root)); err == nil {
+		return runtimeinit.DatabasePath(root)
+	}
+	if _, err := os.Lstat(runtimeinit.LegacyDatabasePath(root)); err == nil {
+		return runtimeinit.LegacyDatabasePath(root)
+	}
+	return runtimeinit.DatabasePath(root)
+}
+
+// personalDatabaseMoved reports whether the database is at its R7 path.
+// Both paths existing means something wrote to each, and is refused so
+// neither copy of the history is silently discarded.
+func personalDatabaseMoved(root string) (bool, error) {
+	_, legacyErr := os.Lstat(runtimeinit.LegacyDatabasePath(root))
+	_, currentErr := os.Lstat(runtimeinit.DatabasePath(root))
+	switch {
+	case legacyErr == nil && currentErr == nil:
+		return false, &Error{Code: CodeUpgradeFailed, Message: fmt.Sprintf(
+			"both %s and %s exist; keep the one with the project's history and move the other away",
+			runtimeinit.LegacyDatabasePath(root), runtimeinit.DatabasePath(root))}
+	case legacyErr == nil:
+		return false, nil
+	case !os.IsNotExist(legacyErr):
+		return false, legacyErr
+	}
+	return true, nil
+}
+
+// movePersonalDatabase checkpoints the stopped authority before moving
+// its database. An interrupted checkpoint or rename always leaves a
+// coherent database at one of the two locations.
+func movePersonalDatabase(root string) error {
+	moved, err := personalDatabaseMoved(root)
+	if err != nil || moved {
+		return err
+	}
+	legacy, current := runtimeinit.LegacyDatabasePath(root), runtimeinit.DatabasePath(root)
+	if err = os.MkdirAll(filepath.Dir(current), 0o700); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", legacy)
+	if err != nil {
+		return err
+	}
+	var busy, frames, checkpointed int
+	checkpointErr := db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &checkpointed)
+	if err := errors.Join(checkpointErr, db.Close()); err != nil {
+		return fmt.Errorf("checkpoint Personal authority before moving it: %w", err)
+	}
+	if busy != 0 {
+		return errors.New("Personal authority is still in use; retry after closing the old daemon")
+	}
+
+	return os.Rename(legacy, current)
+}
+
 func migrateDatabases(ctx context.Context, root string, config store.Config) error {
 	if config.RuntimeMode == "personal" {
-		path := filepath.Join(root, store.Runtime, "cache", "personal-authority.db")
+		if err := movePersonalDatabase(root); err != nil {
+			return err
+		}
+		path := runtimeinit.DatabasePath(root)
 		if err := foldDecisionsIntoDocuments(path); err != nil {
 			return err
 		}
@@ -871,7 +943,7 @@ func backupProject(root string, config store.Config, id string, legacyBootstrapM
 		}
 	}
 	if config.RuntimeMode == "personal" {
-		source := filepath.Join(root, store.Runtime, "cache", "personal-authority.db")
+		source := personalDatabaseOnDisk(root)
 		target := filepath.Join(destination, "personal-authority.db")
 		if err := backupSQLite(source, target); err != nil {
 			return "", err

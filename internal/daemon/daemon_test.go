@@ -113,3 +113,54 @@ func TestDeleteDraftRouteRemovesTheDraft(t *testing.T) {
 		t.Fatalf("deleting an absent draft returned 200: %s", recorder.Body.String())
 	}
 }
+
+// TestSyncShrinksThePageWhenAResponseIsTooLarge covers an authority that
+// predates byte-bounded pages (R1 D2): an oversized response makes the
+// daemon ask for fewer events instead of failing every later sync.
+func TestSyncShrinksThePageWhenAResponseIsTooLarge(t *testing.T) {
+	signer, _ := controlplane.GenerateSigner()
+	payload, _ := model.EncodePayload("agent.register", model.AgentRegistered{
+		PublicKey: signer.PublicKey(), PrincipalType: model.PrincipalHuman, DisplayName: "Owner",
+	})
+	event := controlplane.Event{
+		ProjectID: "project", Sequence: 1, ID: "evt-1", Time: time.Now().UTC(),
+		Actor: "owner", Type: "agent.register", EntityID: "owner", Payload: payload,
+		ActorIntentHash: "intent", IdempotencyKey: "request",
+	}
+	event.Hash, _ = controlplane.HashEvent(event)
+	receipt := controlplane.Receipt{
+		ProjectID: "project", Sequence: 1, EventID: event.ID, EventHash: event.Hash,
+		ActorIntentHash: event.ActorIntentHash, CommittedAt: event.Time,
+	}
+	_ = signer.SignReceipt(&receipt)
+	var limits []string
+	authority := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit := r.URL.Query().Get("limit")
+		limits = append(limits, limit)
+		if limit != "1" {
+			_, _ = w.Write(make([]byte, 9*1024*1024))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(controlplane.EventPage{
+			Items:    []controlplane.EventRecord{{Event: event, Receipt: receipt}},
+			Metadata: controlplane.ResultMetadata{Consistency: "AUTHORITATIVE", ServerSequence: 1, Connectivity: "ONLINE"},
+		})
+	}))
+	defer authority.Close()
+	client, _ := remote.NewWithToken(authority.URL, 5*time.Second, "")
+	cache, err := localcache.Open(filepath.Join(t.TempDir(), "cache.db"), signer.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache.Close()
+	instance, _ := New(cache, client)
+	if err = instance.Sync(context.Background(), "project"); err != nil {
+		t.Fatalf("sync must recover by shrinking the page: %v (limits asked: %v)", err, limits)
+	}
+	if _, metadata, err := cache.State(context.Background(), "project"); err != nil || metadata.CacheSequence != 1 {
+		t.Fatalf("cache after sync: %+v %v", metadata, err)
+	}
+	if limits[0] != "500" || limits[len(limits)-1] != "1" {
+		t.Fatalf("page sizes asked: %v", limits)
+	}
+}

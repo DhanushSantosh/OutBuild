@@ -14,7 +14,7 @@ import (
 //go:embed schema.sql
 var schema string
 
-const CurrentSchemaVersion = 9
+const CurrentSchemaVersion = 10
 
 const addActorKeyFingerprintMigration = `
 ALTER TABLE events
@@ -97,6 +97,28 @@ CREATE TABLE IF NOT EXISTS grants (
 	PRIMARY KEY (project_id, agent_id)
 );
 `
+
+// retireLegacyProjections removes only derived tables for retired features.
+// Signed events are retained for verification and replay.
+const retireLegacyProjections = `
+DROP TABLE IF EXISTS invocation_deliveries;
+DROP TABLE IF EXISTS invocations;
+DROP TABLE IF EXISTS agent_runtimes;
+DROP TABLE IF EXISTS invocation_policies;
+DROP TABLE IF EXISTS environment_entries;
+ALTER TABLE deleted_projects ADD COLUMN delete_request_hash TEXT;
+`
+
+func legacyProjectionsContainData(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `SELECT
+	    EXISTS (SELECT 1 FROM invocation_deliveries) OR
+	    EXISTS (SELECT 1 FROM invocations) OR
+	    EXISTS (SELECT 1 FROM agent_runtimes) OR
+	    EXISTS (SELECT 1 FROM invocation_policies) OR
+	    EXISTS (SELECT 1 FROM environment_entries)`).Scan(&exists)
+	return exists, err
+}
 
 // dropSessionsMigration removes the unconsumed session-lifecycle table
 // (RFC 0028). Nothing read `State.Sessions`; the `session start/end`
@@ -182,6 +204,7 @@ var schemaMigrations = []schemaMigration{
 		Run: backfillEntityTimestamps, NeedsConfirmation: backfillNeedsConfirmation},
 	{Version: 8, Name: "project-registered-providers", Automatic: true, SQL: addProvidersMigration},
 	{Version: 9, Name: "agent-join-grants", Automatic: true, SQL: addGrantsMigration},
+	{Version: 10, Name: "retire-legacy-projections", SQL: retireLegacyProjections, NeedsConfirmation: legacyProjectionsContainData},
 }
 
 type SchemaMigrationStatus struct {

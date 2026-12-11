@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
@@ -144,5 +145,19 @@ func TestInitializeRollsBackRuntimeAndCredentialsWhenProfilePublishFails(t *test
 	}
 	if len(entries) != 0 {
 		t.Fatalf("failed initialization retained credentials: %v", entries)
+	}
+}
+
+func TestInitializeRefusesBroadDirectories(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip(err)
+	}
+	root := filepath.VolumeName(home) + string(filepath.Separator)
+	for _, dir := range []string{home, root} {
+		_, err := Initialize(context.Background(), Config{ProjectRoot: dir, Owner: "owner", Mode: "personal"})
+		if err == nil || !strings.Contains(err.Error(), "without --force") {
+			t.Fatalf("init %s should require --force, got %v", dir, err)
+		}
 	}
 }

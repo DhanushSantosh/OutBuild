@@ -19,6 +19,15 @@ import (
 
 const maxResponseBytes = 8 * 1024 * 1024
 
+const responseTooLarge = "authority response exceeds the configured limit"
+
+// IsResponseTooLarge reports whether err is a response over the client's
+// size limit, which a smaller page can avoid.
+func IsResponseTooLarge(err error) bool {
+	var failure *controlplane.Error
+	return errors.As(err, &failure) && failure.Message == responseTooLarge
+}
+
 type Client struct {
 	baseURL string
 	http    *http.Client
@@ -98,9 +107,8 @@ func (c *Client) CreateProject(ctx context.Context, projectID, ownerID string) e
 // DeleteProject permanently deletes projectID and every row scoped to it
 // from the authority -- see RFC 0020. command must be signed with the
 // OWNER actor's elevated key; authorization is verified server-side, not
-// trusted from the caller. Idempotent: deleting an already-deleted or
-// never-existing project returns a CodeValidation error, not a panic or an
-// ambiguous success -- safe to retry after a dropped response.
+// trusted from the caller. Schema 10 and newer recognize an exact retry
+// of a committed request without treating arbitrary missing projects as success.
 func (c *Client) DeleteProject(ctx context.Context, command controlplane.Command) error {
 	return c.doJSON(ctx, http.MethodDelete,
 		fmt.Sprintf("/v1/projects/%s", url.PathEscape(command.ProjectID)), command, &map[string]any{})
@@ -136,7 +144,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, requestBody, r
 		return &controlplane.Error{Code: controlplane.CodeUnavailable, Message: err.Error()}
 	}
 	if len(raw) > maxResponseBytes {
-		return &controlplane.Error{Code: controlplane.CodeUnavailable, Message: "authority response exceeds the configured limit"}
+		return &controlplane.Error{Code: controlplane.CodeUnavailable, Message: responseTooLarge}
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		var failure struct {

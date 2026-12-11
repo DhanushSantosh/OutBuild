@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -239,7 +240,23 @@ func (s *HTTPServer) command(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, &controlplane.Error{Code: controlplane.CodeValidation, Message: "path and command project IDs differ"})
 		return
 	}
+	// Authenticate first, so a forged command can't use up a named
+	// actor's quota (R1 D5). Failures are limited per client address.
 	rateKey := projectID + ":" + command.Actor
+	if err := s.engine.Authenticate(r.Context(), command); err != nil {
+		s.metrics.signatureFails.Add(1)
+		rateKey = "unauthenticated:" + clientAddress(r)
+		if allowed, retryAfter := s.rates.allow(rateKey, time.Now()); !allowed {
+			s.metrics.rejected.Add(1)
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retryAfter.Seconds()))))
+			writeError(w, http.StatusTooManyRequests, &controlplane.Error{
+				Code: controlplane.CodeRateLimited, Message: "unauthenticated mutation rate exceeded", RetryAfter: retryAfter,
+			})
+			return
+		}
+		writeControlError(w, err)
+		return
+	}
 	allowed, retryAfter := s.rates.allow(rateKey, time.Now())
 	if !allowed {
 		s.metrics.rejected.Add(1)
@@ -270,6 +287,14 @@ func (s *HTTPServer) command(w http.ResponseWriter, r *http.Request) {
 			Consistency: "AUTHORITATIVE", ServerSequence: event.Sequence, Receipt: &receipt, Connectivity: "ONLINE",
 		},
 	})
+}
+
+// clientAddress is the request's remote host, without the port.
+func clientAddress(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 func (s *HTTPServer) state(w http.ResponseWriter, r *http.Request) {

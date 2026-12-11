@@ -16,11 +16,18 @@ import (
 // projection rows (loadState / loadProjection) and writing State deltas
 // back (persist*Changes). Split out of postgres.go.
 
-func cloneState(state model.State) model.State {
-	raw, _ := json.Marshal(state)
+// cloneState deep-copies state. An error is returned, never a partial
+// copy: the diff against a partial "before" would rewrite every row (R1 D8).
+func cloneState(state model.State) (model.State, error) {
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return model.State{}, fmt.Errorf("copy project state: %w", err)
+	}
 	var clone model.State
-	_ = json.Unmarshal(raw, &clone)
-	return clone
+	if err = json.Unmarshal(raw, &clone); err != nil {
+		return model.State{}, fmt.Errorf("copy project state: %w", err)
+	}
+	return clone, nil
 }
 
 func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, error) {
@@ -127,12 +134,10 @@ func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, 
 func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID string, accept func(string, []byte) error) error {
 	allowed := map[string]bool{
 		"agents.agent_id": true, "tasks.task_id": true, "messages.message_id": true,
-		"invocations.invocation_id": true, "invocation_deliveries.delivery_id": true,
-		"agent_runtimes.runtime_id": true, "invocation_policies.agent_id": true,
 		"approvals.approval_id": true,
 		"documents.document_id": true, "artifacts.sha256": true,
-		"environment_entries.entry_key": true, "providers.provider_name": true,
-		"grants.agent_id": true,
+		"providers.provider_name": true,
+		"grants.agent_id":         true,
 	}
 	if !allowed[table+"."+idColumn] {
 		return errors.New("invalid projection query")
@@ -210,8 +215,11 @@ func persistProjectionChanges(ctx context.Context, tx *sql.Tx, projectID string,
 }
 
 func upsertAgent(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, agent model.Agent) error {
-	raw, _ := json.Marshal(agent)
-	_, err := tx.ExecContext(ctx, `INSERT INTO agents (project_id,agent_id,state,updated_sequence) VALUES ($1,$2,$3,$4)
+	raw, err := json.Marshal(agent)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO agents (project_id,agent_id,state,updated_sequence) VALUES ($1,$2,$3,$4)
 		ON CONFLICT (project_id,agent_id) DO UPDATE SET state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
 		projectID, agent.ID, raw, sequence)
 	if err != nil {
@@ -226,8 +234,11 @@ func upsertAgent(ctx context.Context, tx *sql.Tx, projectID string, sequence uin
 }
 
 func upsertTask(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, task model.Task) error {
-	raw, _ := json.Marshal(task)
-	_, err := tx.ExecContext(ctx, `INSERT INTO tasks
+	raw, err := json.Marshal(task)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO tasks
 		(project_id,task_id,status,owner_id,worktree,lease_until,archived,state,updated_sequence)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		ON CONFLICT (project_id,task_id) DO UPDATE SET status=EXCLUDED.status,owner_id=EXCLUDED.owner_id,
@@ -255,8 +266,8 @@ func upsertTask(ctx context.Context, tx *sql.Tx, projectID string, sequence uint
 func persistSimpleChanges[V any](ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, table, idColumn string, before, after map[string]V) error {
 	allowed := map[string]bool{
 		"messages.message_id": true, "approvals.approval_id": true,
-		"documents.document_id": true,
-		"artifacts.sha256":      true, "environment_entries.entry_key": true,
+		"documents.document_id":   true,
+		"artifacts.sha256":        true,
 		"providers.provider_name": true, "grants.agent_id": true,
 	}
 	if !allowed[table+"."+idColumn] {
@@ -266,7 +277,10 @@ func persistSimpleChanges[V any](ctx context.Context, tx *sql.Tx, projectID stri
 		if reflect.DeepEqual(before[id], value) {
 			continue
 		}
-		raw, _ := json.Marshal(value)
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
 		query := fmt.Sprintf(`INSERT INTO %s (project_id,%s,state,updated_sequence) VALUES ($1,$2,$3,$4)
 			ON CONFLICT (project_id,%s) DO UPDATE SET state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
 			table, idColumn, idColumn)

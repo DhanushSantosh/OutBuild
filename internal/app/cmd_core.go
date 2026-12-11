@@ -269,7 +269,7 @@ func countChangedProjects(results []projectlifecycle.Result) int {
 func (c *cli) initCmd() *cobra.Command {
 	var owner string
 	var mode string
-	var yes bool
+	var yes, force bool
 	var authorityURL, servicePublicKey, daemonEndpoint string
 	cmd := &cobra.Command{Use: "init", Short: "Initialize an OutBuild project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		root := c.project
@@ -300,7 +300,7 @@ func (c *cli) initCmd() *cobra.Command {
 			}
 		}
 		initialized, e := runtimeinit.Initialize(cmd.Context(), runtimeinit.Config{
-			ProjectRoot: root, Owner: owner, Mode: mode, AuthorityURL: authorityURL,
+			ProjectRoot: root, Force: force, Owner: owner, Mode: mode, AuthorityURL: authorityURL,
 			AuthorityToken:   strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 			ServicePublicKey: servicePublicKey, DaemonEndpoint: daemonEndpoint,
 		})
@@ -384,6 +384,7 @@ func (c *cli) initCmd() *cobra.Command {
 	cmd.Flags().StringVar(&servicePublicKey, "service-public-key", "", "base64 Ed25519 service public key")
 	cmd.Flags().StringVar(&daemonEndpoint, "daemon-endpoint", "", "local daemon socket or named pipe")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "confirm initialization")
+	cmd.Flags().BoolVar(&force, "force", false, "allow initialization in the home directory or at the filesystem root")
 	return cmd
 }
 func (c *cli) doctorCmd() *cobra.Command {

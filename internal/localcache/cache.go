@@ -179,9 +179,18 @@ func (c *Cache) Apply(ctx context.Context, event controlplane.Event, receipt con
 	if err = projection.ApplyEvent(&state, modelEvent); err != nil {
 		return err
 	}
-	eventJSON, _ := json.Marshal(event)
-	receiptJSON, _ := json.Marshal(receipt)
-	stateJSON, _ := json.Marshal(state)
+	eventJSON, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	receiptJSON, err := json.Marshal(receipt)
+	if err != nil {
+		return err
+	}
+	stateJSON, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO events (project_id,sequence,event_json,receipt_json) VALUES (?,?,?,?)`,
 		event.ProjectID, event.Sequence, eventJSON, receiptJSON); err != nil {
 		return err
@@ -236,11 +245,18 @@ func (c *Cache) Events(ctx context.Context, projectID string, page controlplane.
 	}
 	defer rows.Close()
 	items := make([]controlplane.EventRecord, 0, limit)
+	pageBytes, byteCut := 0, false
 	for rows.Next() {
 		var raw, receiptRaw []byte
 		var event controlplane.Event
 		if err = rows.Scan(&raw, &receiptRaw); err != nil {
 			return controlplane.EventPage{}, err
+		}
+		if size := len(raw) + len(receiptRaw); len(items) > 0 && len(items) < limit && pageBytes+size > controlplane.MaxPageBytes {
+			byteCut = true
+			break
+		} else {
+			pageBytes += size
 		}
 		if err = json.Unmarshal(raw, &event); err != nil {
 			return controlplane.EventPage{}, err
@@ -258,6 +274,8 @@ func (c *Cache) Events(ctx context.Context, projectID string, page controlplane.
 	if len(items) > limit {
 		items = items[:limit]
 		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
+	} else if byteCut {
+		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
 	}
 	sequence := after
 	if len(items) > 0 {
@@ -269,54 +287,6 @@ func (c *Cache) Events(ctx context.Context, projectID string, page controlplane.
 			Consistency: "CACHED", CacheSequence: sequence, Connectivity: "OFFLINE",
 		},
 	}, nil
-}
-
-func (c *Cache) Rebuild(ctx context.Context, projectID string) error {
-	tx, err := c.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `DELETE FROM projects WHERE project_id=?`, projectID); err != nil {
-		return err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT event_json,receipt_json FROM events WHERE project_id=? ORDER BY sequence`, projectID)
-	if err != nil {
-		return err
-	}
-	type pair struct{ event, receipt []byte }
-	var records []pair
-	for rows.Next() {
-		var record pair
-		if err = rows.Scan(&record.event, &record.receipt); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		records = append(records, record)
-	}
-	if err = rows.Close(); err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	// Preserve the verified event log and rebuild only the projection. Applying
-	// outside the transaction keeps one small transaction per event and makes
-	// interruption safely resumable.
-	for _, record := range records {
-		var event controlplane.Event
-		var receipt controlplane.Receipt
-		if err = json.Unmarshal(record.event, &event); err != nil {
-			return err
-		}
-		if err = json.Unmarshal(record.receipt, &receipt); err != nil {
-			return err
-		}
-		if err = c.Apply(ctx, event, receipt); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (c *Cache) VerifyRange(ctx context.Context, projectID string, from, to uint64) error {

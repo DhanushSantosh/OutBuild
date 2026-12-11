@@ -177,7 +177,6 @@ type Integrity struct {
 	Verified       bool   `json:"verified"`
 	EventCount     int    `json:"event_count"`
 	Head           string `json:"head,omitempty"`
-	UnknownEvents  int    `json:"unknown_events"`
 	Remote         string `json:"remote,omitempty"`
 	SyncState      string `json:"sync_state"`
 	Consistency    string `json:"consistency,omitempty"`

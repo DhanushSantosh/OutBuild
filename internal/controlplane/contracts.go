@@ -19,6 +19,10 @@ const (
 	MaxRecipients              = 100
 	DefaultPageSize            = 100
 	MaxPageSize                = 500
+	// MaxPageBytes bounds the stored bytes an event page carries, so one
+	// page always fits the 8 MiB response limit however large its events
+	// are (R1 D2). A page always holds at least one event.
+	MaxPageBytes = 2 * 1024 * 1024
 	MaxDraftBytes              = 5 * 1024 * 1024
 	MaxDraftsPerProject        = 1_000
 	MaxDraftStorageBytes       = 50 * 1024 * 1024

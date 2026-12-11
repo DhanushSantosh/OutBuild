@@ -3919,6 +3919,12 @@
           "type": "bool"
         },
         {
+          "name": "force",
+          "usage": "allow initialization in the home directory or at the filesystem root",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "json",
           "usage": "emit a versioned JSON envelope",
           "default": "false",

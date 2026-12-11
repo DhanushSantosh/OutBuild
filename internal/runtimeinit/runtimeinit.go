@@ -23,6 +23,7 @@ const personalAuthorityActor = "__personal_authority__"
 
 type Config struct {
 	ProjectRoot      string
+	Force            bool
 	Owner            string
 	Mode             string
 	AuthorityURL     string
@@ -39,7 +40,15 @@ type Result struct {
 	DaemonEndpoint string `json:"daemon_endpoint"`
 }
 
+// DatabasePath is the Personal authority's database: the project's only
+// copy of its history, so it lives under data/, never cache/ (R1 D6).
 func DatabasePath(projectRoot string) string {
+	return filepath.Join(projectRoot, store.Runtime, "data", "authority.db")
+}
+
+// LegacyDatabasePath is where projects before R7 kept that database. A
+// project upgrade moves it to DatabasePath.
+func LegacyDatabasePath(projectRoot string) string {
 	return filepath.Join(projectRoot, store.Runtime, "cache", "personal-authority.db")
 }
 
@@ -51,8 +60,33 @@ func DraftPath(projectRoot string) string {
 	return filepath.Join(projectRoot, store.Runtime, "data", "drafts.db")
 }
 
+// validateProjectDirectory protects both direct and symlinked references
+// to broad user directories. --force is required to initialize them.
+func validateProjectDirectory(path string) error {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	if filepath.Dir(path) == path {
+		return errors.New("refusing to initialize at the filesystem root without --force")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if resolved, err := filepath.EvalSymlinks(home); err == nil {
+			home = resolved
+		}
+		if path == home {
+			return errors.New("refusing to initialize in the home directory without --force")
+		}
+		rootInfo, rootErr := os.Stat(path)
+		homeInfo, homeErr := os.Stat(home)
+		if rootErr == nil && homeErr == nil && os.SameFile(rootInfo, homeInfo) {
+			return errors.New("refusing to initialize in the home directory without --force")
+		}
+	}
+	return nil
+}
+
 func Initialize(ctx context.Context, config Config) (Result, error) {
-	config.ProjectRoot = filepath.Clean(config.ProjectRoot)
+	config.ProjectRoot = strings.TrimSpace(config.ProjectRoot)
 	config.Owner = strings.TrimSpace(config.Owner)
 	config.Mode = strings.ToLower(strings.TrimSpace(config.Mode))
 	if config.ProjectRoot == "" || config.Owner == "" {
@@ -60,6 +94,16 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}
 	if config.Mode != "personal" && config.Mode != "service" {
 		return Result{}, errors.New("runtime mode must be personal or service")
+	}
+	absoluteRoot, err := filepath.Abs(config.ProjectRoot)
+	if err != nil {
+		return Result{}, fmt.Errorf("resolve project root: %w", err)
+	}
+	config.ProjectRoot = absoluteRoot
+	if !config.Force {
+		if err := validateProjectDirectory(absoluteRoot); err != nil {
+			return Result{}, err
+		}
 	}
 	runtimePath := filepath.Join(config.ProjectRoot, store.Runtime)
 	if _, err := os.Stat(runtimePath); err == nil {
@@ -104,7 +148,7 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}()
 
 	stagePath := filepath.Join(config.ProjectRoot, "."+strings.TrimPrefix(store.Runtime, ".")+"-init-"+uuid.NewString())
-	if err = os.MkdirAll(filepath.Join(stagePath, "cache"), 0o700); err != nil {
+	if err = os.MkdirAll(filepath.Join(stagePath, "data"), 0o700); err != nil {
 		return Result{}, err
 	}
 	defer os.RemoveAll(stagePath)
@@ -123,13 +167,15 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	result := Result{ProjectID: projectID, RuntimeMode: config.Mode, DaemonEndpoint: config.DaemonEndpoint}
 	switch config.Mode {
 	case "personal":
-		databasePath := filepath.Join(stagePath, "cache", "personal-authority.db")
+		// The stage directory becomes the runtime folder, so this is
+		// DatabasePath once it is renamed into place.
+		databasePath := filepath.Join(stagePath, "data", filepath.Base(DatabasePath(config.ProjectRoot)))
 		publicKey, initializeErr := initializePersonal(ctx, databasePath, projectID, config.Owner, ownerCredential, credentialStore)
 		if initializeErr != nil {
 			return Result{}, initializeErr
 		}
 		runtimeConfig.ServicePublicKey = publicKey
-		result.Database = filepath.Join(runtimePath, "cache", "personal-authority.db")
+		result.Database = DatabasePath(config.ProjectRoot)
 	case "service":
 		if config.AuthorityURL == "" || config.ServicePublicKey == "" {
 			return Result{}, errors.New("service mode requires authority URL and service public key")
@@ -267,7 +313,7 @@ func writeRuntimeFiles(runtimePath string, config store.Config) error {
 	if err = os.WriteFile(filepath.Join(runtimePath, "AGENT_INSTRUCTIONS.md"), store.AgentInstructions(), 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(runtimePath, ".gitignore"), []byte("cache/\ntmp/\n"), 0o644)
+	return os.WriteFile(filepath.Join(runtimePath, ".gitignore"), store.RuntimeGitignore(), 0o644)
 }
 
 func writeExclusive(path string, data []byte, mode os.FileMode) error {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
@@ -321,9 +322,17 @@ func (d *Daemon) syncProject(ctx context.Context, projectID string) error {
 		sequence = metadata.CacheSequence
 	}
 	cursor := controlplane.EncodeCursor(sequence)
+	limit := syncPageSize
 	for {
-		page, err := d.remote.Events(ctx, projectID, controlplane.PageRequest{Cursor: cursor, Limit: syncPageSize})
+		page, err := d.remote.Events(ctx, projectID, controlplane.PageRequest{Cursor: cursor, Limit: limit})
 		if err != nil {
+			// An authority that predates byte-bounded pages can still send
+			// a page over the response limit; ask for fewer events rather
+			// than failing every sync from here on (R1 D2).
+			if limit > 1 && remote.IsResponseTooLarge(err) {
+				limit /= 2
+				continue
+			}
 			return err
 		}
 		for _, record := range page.Items {

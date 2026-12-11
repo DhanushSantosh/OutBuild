@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -109,4 +110,68 @@ func TestGrantAndJoinAuthority(t *testing.T) {
 	}
 	// The joined agent signs its own work with the key it joined with.
 	must("codex-2", "message.post", "hello", model.MessagePosted{Kind: "FYI", To: []string{"owner"}, Subject: "joined"})
+}
+
+// TestPostgresEventPagesStayUnderTheByteBudget is R1 D2 on the Team
+// authority: pages of large events stop at MaxPageBytes.
+func TestPostgresEventPagesStayUnderTheByteBudget(t *testing.T) {
+	databaseURL := os.Getenv("OUTBUILD_TEST_POSTGRES_URL")
+	if databaseURL == "" {
+		t.Skip("OUTBUILD_TEST_POSTGRES_URL is not configured")
+	}
+	serviceSigner, err := controlplane.GenerateSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine, err := Open(context.Background(), Config{DatabaseURL: databaseURL}, serviceSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	projectID := "paging-" + uuid.NewString()
+	if err = engine.CreateProject(context.Background(), projectID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	owner, _ := controlplane.GenerateSigner()
+	mutate := func(typ, id string, payload any) {
+		t.Helper()
+		raw, _ := model.EncodePayload(typ, payload)
+		cmd := controlplane.Command{ProjectID: projectID, Actor: "owner", Type: typ, EntityID: id, Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC()}
+		if typ == "agent.register" {
+			cmd.PublicKey = owner.PublicKey()
+		}
+		if err := cmd.Sign(owner.PrivateKey()); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := engine.Mutate(context.Background(), cmd); err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+	}
+	mutate("agent.register", "owner", model.AgentRegistered{PublicKey: owner.PublicKey(), PrincipalType: model.PrincipalHuman})
+	mutate("agent.activate", "owner", model.AgentActivated{Role: model.RoleOwner, Scopes: []string{"*"}})
+	body := strings.Repeat("x", 200*1024)
+	for i := 0; i < 30; i++ {
+		mutate("document.create", "doc-"+strconv.Itoa(i), model.DocumentPayload{Title: "big", Body: body})
+	}
+	head, cursor, pages := uint64(0), "", 0
+	for {
+		page, err := engine.Events(context.Background(), projectID, controlplane.PageRequest{Cursor: cursor, Limit: controlplane.MaxPageSize})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages++
+		for _, item := range page.Items {
+			if item.Event.Sequence != head+1 {
+				t.Fatalf("page %d skipped from %d to %d", pages, head, item.Event.Sequence)
+			}
+			head = item.Event.Sequence
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		cursor = page.NextCursor
+	}
+	if pages < 3 || head != 32 {
+		t.Fatalf("read %d events over %d pages; want all 32 over at least 3 pages", head, pages)
+	}
 }

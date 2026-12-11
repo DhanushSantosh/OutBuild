@@ -90,7 +90,6 @@ struct DetailedIntegrity: Decodable, Hashable, Sendable {
     let verified: Bool?
     let event_count: Int?
     let head: String?
-    let unknown_events: Int?
     let remote: String?
     let sync_state: String?
     let consistency: String?

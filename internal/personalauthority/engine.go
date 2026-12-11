@@ -323,10 +323,17 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 	}
 	defer rows.Close()
 	items := make([]controlplane.EventRecord, 0, limit+1)
+	pageBytes, byteCut := 0, false
 	for rows.Next() {
 		var eventJSON, receiptJSON []byte
 		if err = rows.Scan(&eventJSON, &receiptJSON); err != nil {
 			return controlplane.EventPage{}, unavailable(err)
+		}
+		if size := len(eventJSON) + len(receiptJSON); len(items) > 0 && len(items) < limit && pageBytes+size > controlplane.MaxPageBytes {
+			byteCut = true
+			break
+		} else {
+			pageBytes += size
 		}
 		var record controlplane.EventRecord
 		if err = json.Unmarshal(eventJSON, &record.Event); err != nil {
@@ -343,6 +350,8 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 	nextCursor := ""
 	if len(items) > limit {
 		items = items[:limit]
+		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
+	} else if byteCut {
 		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
 	}
 	last := after

@@ -781,6 +781,12 @@ type DeleteProjectResult struct {
 // remote deletion is confirmed. The daemon is stopped next, before any
 // local file removal, because the daemon (personal mode especially) may
 // still hold the runtime directory's files open.
+func ambiguousDeleteResult(err error) bool {
+	var controlErr *controlplane.Error
+	return errors.As(err, &controlErr) &&
+		(controlErr.Code == controlplane.CodeOffline || controlErr.Code == controlplane.CodeUnavailable)
+}
+
 func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) (DeleteProjectResult, error) {
 	if err := s.authorizeSigner(actor, "project.delete"); err != nil {
 		return DeleteProjectResult{}, err
@@ -832,7 +838,16 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 			return DeleteProjectResult{}, errors.New(
 				"project delete: the authority server does not yet support project deletion -- it needs upgrading first")
 		}
-		if deleteErr := client.DeleteProject(ctx, command); deleteErr != nil {
+		deleteErr := client.DeleteProject(ctx, command)
+		if schemaVersion, _ := capabilities["schema_version"].(float64); schemaVersion >= 10 && ambiguousDeleteResult(deleteErr) {
+			// A disconnected response can hide a committed DELETE. The
+			// authority recognizes this exact signed request, so re-send it
+			// with a fresh timeout rather than guessing from a missing project.
+			retryCtx, retryCancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
+			deleteErr = client.DeleteProject(retryCtx, command)
+			retryCancel()
+		}
+		if deleteErr != nil {
 			return DeleteProjectResult{}, fmt.Errorf("project delete: %w", deleteErr)
 		}
 		result.RemoteDeleted = true

@@ -15,6 +15,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
 	"github.com/DhanushSantosh/OutBuild/internal/remote"
+	"github.com/DhanushSantosh/OutBuild/internal/skills"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/google/uuid"
 )
@@ -38,6 +39,7 @@ type Result struct {
 	Database       string `json:"database,omitempty"`
 	AuthorityURL   string `json:"authority_url,omitempty"`
 	DaemonEndpoint string `json:"daemon_endpoint"`
+	SkillWarning   string `json:"-"`
 }
 
 // DatabasePath is the Personal authority's database: the project's only
@@ -209,6 +211,9 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}
 	keepOwnerCredential = true
 	keepAuthorityCredential = true
+	if _, skillErr := skills.Install(config.ProjectRoot, false); skillErr != nil {
+		result.SkillWarning = "could not install OutBuild skills: " + skillErr.Error() + "; run `outbuild skill install`"
+	}
 	return result, nil
 }
 

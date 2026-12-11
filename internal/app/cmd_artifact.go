@@ -202,10 +202,10 @@ func (c *cli) documentCmd() *cobra.Command {
 	_ = update.MarkFlagRequired("id")
 	update.Flags().Int("base-version", 0, "require this exact current document version")
 	update.Flags().StringVar(&section, "section", "", "replace the section under this exact Markdown heading")
-	update.Flags().StringVar(&title, "title", "", "title")
+	update.Flags().StringVar(&title, "title", "", "new title (default: keep the current title)")
 	update.Flags().StringVar(&body, "body", "", "body")
 	update.Flags().StringVar(&bodyFile, "body-file", "", "read body from file (bypasses CLI arg limits)")
-	update.Flags().StringSliceVar(&tags, "tag", nil, "tag (repeatable)")
+	update.Flags().StringSliceVar(&tags, "tag", nil, "replace the tags (repeatable; default: keep the current tags)")
 	supersede := &cobra.Command{Use: "supersede", Short: "Replace a document with a newer one", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
 		docReplacement, _ = cmd.Flags().GetString("replacement")

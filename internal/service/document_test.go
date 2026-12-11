@@ -124,3 +124,40 @@ func TestLargeDocumentUpdatesAreSignedAsEdits(t *testing.T) {
 		t.Fatalf("a rewrite must stay document.update: %s %v", event.Type, err)
 	}
 }
+
+// R8 addition 5: an update without a title or tags keeps the current ones,
+// for a small body change (document.edit) and a rewrite (document.update),
+// with or without a base version.
+func TestDocumentUpdateKeepsTitleAndTagsWhenOmitted(t *testing.T) {
+	s := setup(t)
+	base := strings.Repeat("A line of the long-running plan that rarely changes.\n", 200)
+	must(t, s, "owner", "document.create", "plan", model.DocumentPayload{Title: "Plan", Body: base, Tags: []string{"decision"}})
+	check := func(wantType, wantBody string, event model.Event, err error) {
+		t.Helper()
+		if err != nil || event.Type != wantType {
+			t.Fatalf("expected %s, got %s: %v", wantType, event.Type, err)
+		}
+		st, err := s.State()
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := st.Documents["plan"]
+		if doc.Title != "Plan" || len(doc.Tags) != 1 || doc.Tags[0] != "decision" || doc.Body != wantBody {
+			t.Fatalf("update dropped metadata: title %q, tags %v, body matches=%v", doc.Title, doc.Tags, doc.Body == wantBody)
+		}
+	}
+	edited := base + "One more line.\n"
+	event, err := s.UpdateDocument("owner", "plan", 1, model.DocumentPayload{Body: edited})
+	check("document.edit", edited, event, err)
+	rewritten := "A short rewrite.\n"
+	event, err = s.UpdateDocumentLatest("owner", "plan", model.DocumentPayload{Body: rewritten})
+	check("document.update", rewritten, event, err)
+	// An explicit title and tags still replace the current ones.
+	if _, err = s.UpdateDocument("owner", "plan", 3, model.DocumentPayload{Title: "Renamed", Body: rewritten + "x\n", Tags: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := s.State()
+	if doc := st.Documents["plan"]; doc.Title != "Renamed" || len(doc.Tags) != 0 {
+		t.Fatalf("explicit title and empty tags not applied: %q %v", doc.Title, doc.Tags)
+	}
+}

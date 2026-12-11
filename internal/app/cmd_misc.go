@@ -63,17 +63,10 @@ func (c *cli) agentInstructionsCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		instructions := guide + fmt.Sprintf(`
-## Additional commands
-
-  document_create: %[1]s document create --id <id> --title <title> --body <body> --tag <tag>
-  decision_create:  %[1]s document create --decision --id <id> --title <title> --body <body>
-  message_post:     %[1]s message post --id <id> --kind ACTION --to <actor> --subject <subject> --body <body>  (or --body-file <path> for multi-line)
-
-Use "message post --kind CONTRACT" for binding agreements. Personal mode
-coordinates one machine through SQLite; use service mode with PostgreSQL for
-multi-host coordination. Git is not an authority.
-`, exe)
+		instructions := guide + `
+Personal mode coordinates one machine through SQLite; Team mode uses a
+PostgreSQL authority for several machines. Git is not an authority.
+`
 		result := map[string]any{"instructions": instructions, "binary": exe, "actor_resolution": c.actorResolution}
 		if c.json {
 			return c.emit("agent-instructions", result)

@@ -315,6 +315,7 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 	path := cmd.CommandPath()
 	switch {
 	case name == "version", name == "init", name == "completion", name == "command-catalog",
+		path == "outbuild skill list", path == "outbuild skill show",
 		strings.HasPrefix(path, "outbuild project upgrade"),
 		path == "outbuild daemon serve",
 		cmd.HasParent() && cmd.Parent() == cmd.Root() && removedCommandGroups[name] != "",
@@ -412,6 +413,12 @@ func (c *cli) root() *cobra.Command {
 						Message: fmt.Sprintf("%s is not an OutBuild project", root),
 					}
 				}
+			}
+			if cmd.CommandPath() == "outbuild skill install" {
+				// Skill files are local. Checking or installing them does
+				// not start a daemon or reconcile other registered projects.
+				c.svc = service.NewTolerant(root)
+				return nil
 			}
 			// projectOptional commands run project-less when the current
 			// directory has no initialized project. They set c.svc to nil
@@ -555,7 +562,7 @@ func (c *cli) root() *cobra.Command {
 		Use: "whoami", Short: "Show which identity this process signs as", Args: cobra.NoArgs,
 		RunE: current.RunE,
 	})
-	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), profile, c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd())
+	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), profile, c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.skillCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd())
 	r.AddCommand(c.commandCatalogCmd())
 	for name := range removedCommandGroups {
 		r.AddCommand(removedCommand(name, removedCommandGroups[name]))
@@ -571,6 +578,7 @@ func configureRootHelp(root *cobra.Command) {
 		"agent": "identity", "profile": "identity", "whoami": "identity",
 		"artifact": "knowledge", "document": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
 		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations",
+		"skill": "start",
 	}
 	descriptions := map[string]string{
 		"agent": "Manage governed identities, roles, scopes, and keys", "approval": "Request and resolve governed approvals",
@@ -582,6 +590,7 @@ func configureRootHelp(root *cobra.Command) {
 		"export":   "Export project history as JSONL or Markdown", "history": "Inspect and search the signed event timeline",
 		"message": "Post messages and manage recipient obligations", "mcp": "Serve the protocol-only MCP stdio interface",
 		"profile": "Inspect and select local signing profiles",
+		"skill":   "List, show and install OutBuild's agent skills",
 		"status":  "Show a concise project operational summary",
 		"task":    "Coordinate ownership, leases, handoffs, and task lifecycle", "tui": "Open the full-screen control room",
 		"update": "Check for and install verified OutBuild releases", "verify": "Verify the signed project event chain",

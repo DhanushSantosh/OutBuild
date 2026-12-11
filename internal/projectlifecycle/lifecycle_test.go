@@ -188,6 +188,10 @@ func TestReconcileRenamesLegacyBootstrapFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A project that old had no .agents/skills folder (RFC 0053) either.
+	if err = os.RemoveAll(legacyBootstrap); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.Rename(currentBootstrap, legacyBootstrap); err != nil {
 		t.Fatal(err)
 	}
@@ -894,4 +898,54 @@ func setSQLiteVersionForTest(path string, version int) error {
 	defer db.Close()
 	_, err = db.Exec("PRAGMA user_version=" + strconv.Itoa(version))
 	return err
+}
+
+// TestReconcileLeavesAnAgentsSkillsFolderAlone: a project old enough to have
+// used .agents as its bootstrap file can also hold a .agents/skills folder
+// (RFC 0053, or Codex's own). The migration must treat only a regular file
+// there as the old bootstrap: backing the folder up or removing it used to
+// fail the whole upgrade.
+func TestReconcileLeavesAnAgentsSkillsFolderAlone(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	store.RuntimeVersion = "0.1.0"
+	store.RuntimeBuildID = "old-build"
+	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{
+		ProjectRoot: root, Owner: "owner", Mode: "personal",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	skill := filepath.Join(root, ".agents", "skills", "outbuild-review", "SKILL.md")
+	before, err := os.ReadFile(skill)
+	if err != nil {
+		t.Fatalf("init did not install skills: %v", err)
+	}
+	configPath := filepath.Join(root, store.Runtime, "config.json")
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	if err = json.Unmarshal(raw, &config); err != nil {
+		t.Fatal(err)
+	}
+	config["managed_files_version"] = 1
+	delete(config, "managed_file_hashes")
+	raw, _ = json.MarshalIndent(config, "", "  ")
+	if err = os.WriteFile(configPath, append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := Reconcile(context.Background(), Options{
+		Root: root, Version: "0.2.0", BuildID: "new-build", Apply: true, Approved: true, StopDaemon: false,
+	})
+	if err != nil {
+		t.Fatalf("upgrade with a .agents folder failed: %v", err)
+	}
+	if !result.Changed || !result.Verified {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if after, err := os.ReadFile(skill); err != nil || string(after) != string(before) {
+		t.Fatalf("the upgrade changed the skills folder: %v", err)
+	}
 }

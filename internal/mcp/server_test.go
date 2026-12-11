@@ -180,8 +180,8 @@ func TestGetStartedToolReportsRegistrationState(t *testing.T) {
 	if !strings.Contains(before.String(), `"registered":false`) || !strings.Contains(before.String(), `"active":false`) {
 		t.Fatalf("expected unregistered state before registration: %s", before.String())
 	}
-	if !strings.Contains(before.String(), `agent_register`) {
-		t.Fatalf("expected get_started's guide to mention agent_register: %s", before.String())
+	if !strings.Contains(before.String(), "outbuild agent join") || !strings.Contains(before.String(), "outbuild agent grant") {
+		t.Fatalf("expected get_started's guide to teach joining with a grant: %s", before.String())
 	}
 
 	if _, err := instance.Register("claude-fresh-agent", "Fresh Agent", model.PrincipalAgent); err != nil {

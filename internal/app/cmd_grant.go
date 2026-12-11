@@ -132,6 +132,7 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		warnings := installProjectSkills(c.svc.Store.Root)
 		state, _ := c.svc.State()
 		joined := state.Agents[id]
 		title := "Joined · ACTIVE"
@@ -150,8 +151,8 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 				{Label: "Key", Value: joined.KeyFingerprint},
 				{Label: "Sequence", Value: fmt.Sprint(event.Sequence)},
 			},
-			Hint: "The grant is used up. Keep OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID set for this agent's whole run; the join token can be unset.",
-		})
+			Hint: "The grant is used up. Keep OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID set for this agent's whole run; the join token can be unset. Next: the outbuild-core-workflow skill, or `outbuild attention`.",
+		}, warnings...)
 	}}
 	cmd.Flags().StringVar(&id, "id", "", "agent ID (default: the launch-bound OUTBUILD_ACTOR)")
 	cmd.Flags().StringVar(&token, "token", "", "join token (default: "+identity.JoinTokenVariable+")")

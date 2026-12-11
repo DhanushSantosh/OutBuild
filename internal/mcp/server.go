@@ -58,7 +58,7 @@ func tool(name, description string, properties map[string]any, required ...strin
 	return map[string]any{"name": name, "description": description, "inputSchema": map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}}
 }
 func tools() []map[string]any {
-	return []map[string]any{
+	return append([]map[string]any{
 		tool("identity", "Show the actor identity bound to this MCP connection: actor, how it was resolved, and the project ID", map[string]any{}),
 		tool("get_started", "Learn how to participate in this project right now: your current identity/registration state and the exact next steps", map[string]any{}),
 		tool("project_upgrade_status", "Read project compatibility and pending maintenance; this tool never applies an upgrade", map[string]any{}),
@@ -79,16 +79,16 @@ func tools() []map[string]any {
 			"cursor": map[string]any{"type": "string"},
 			"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": controlplane.MaxPageSize},
 		}),
-		tool("task_create", "Create a coordination task", map[string]any{"id": map[string]any{"type": "string"}, "title": map[string]any{"type": "string"}, "repository": map[string]any{"type": "string"}, "branch": map[string]any{"type": "string"}, "resources": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "id", "title", "repository", "branch", "resources"),
+		tool("task_create", "Create a coordination task", map[string]any{"id": map[string]any{"type": "string"}, "title": map[string]any{"type": "string"}, "summary": map[string]any{"type": "string"}, "risk": map[string]any{"type": "string"}, "repository": map[string]any{"type": "string"}, "branch": map[string]any{"type": "string"}, "resources": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "id", "title", "repository", "branch", "resources"),
 		tool("task_claim", "Claim an open task with a protected lease", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
 		tool("task_take", "Claim and start a task in one operation", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
-		tool("task_release", "Release the lease and reopen a task", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
-		tool("task_review", "Send a task to a named reviewer", map[string]any{"id": map[string]any{"type": "string"}, "reviewer": map[string]any{"type": "string"}}, "id", "reviewer"),
-		tool("task_complete", "Complete a task as its authorized reviewer or holder", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
+		tool("task_release", "Release the lease and reopen a task", withSummary(nil), "id"),
+		tool("task_review", "Send a task to a named reviewer", withSummary(map[string]any{"reviewer": str}), "id", "reviewer"),
+		tool("task_complete", "Complete a task as its authorized reviewer or holder", withSummary(nil), "id"),
 		tool("attention", "Show this principal's assignments, offers, reviews and open ACTIONs; each section holds at most limit items and truncated counts the rest", map[string]any{
 			"limit": map[string]any{"type": "integer", "minimum": 0, "maximum": controlplane.MaxPageSize},
 		}),
-		tool("message_post", "Post a typed durable message, or request payload-bound approval for a CONTRACT", map[string]any{"id": map[string]any{"type": "string"}, "kind": map[string]any{"type": "string", "enum": []string{"FYI", "ACTION", "CONTRACT", "BLOCKER", "DECISION"}}, "to": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "subject": map[string]any{"type": "string"}, "body": map[string]any{"type": "string"}, "request_approval": map[string]any{"type": "boolean"}, "approval_id": map[string]any{"type": "string"}, "approval_reason": map[string]any{"type": "string"}, "approval_expires_seconds": map[string]any{"type": "integer", "minimum": 1}}, "id", "kind", "to", "subject"),
+		tool("message_post", "Post a typed durable message, or request payload-bound approval for a CONTRACT", map[string]any{"id": map[string]any{"type": "string"}, "kind": map[string]any{"type": "string", "enum": []string{"FYI", "ACTION", "CONTRACT", "BLOCKER", "DECISION"}}, "to": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "subject": map[string]any{"type": "string"}, "body": map[string]any{"type": "string"}, "task": map[string]any{"type": "string"}, "request_approval": map[string]any{"type": "boolean"}, "approval_id": map[string]any{"type": "string"}, "approval_reason": map[string]any{"type": "string"}, "approval_expires_seconds": map[string]any{"type": "integer", "minimum": 1}}, "id", "kind", "to", "subject"),
 		tool("agent_register", "Register a new agent principal, generating its own fresh signing keypair. Any connection may always self-register (id equal to this connection's own actor). Registering a different id requires this connection's actor to be an active orchestrator or human principal — otherwise rejected. An AGENT id must be <provider> or <provider>-<suffix>, using a provider from provider_list; register a new provider with provider_register first.", map[string]any{
 			"id":             map[string]any{"type": "string"},
 			"display_name":   map[string]any{"type": "string"},
@@ -115,7 +115,7 @@ func tools() []map[string]any {
 			"name": map[string]any{"type": "string"}, "reason": map[string]any{"type": "string"},
 		}, "name", "reason"),
 		tool("verify", "Verify signatures and hash-chain integrity", map[string]any{}),
-	}
+	}, workflowTools()...)
 }
 
 // Serve runs the stdio MCP loop for one connection, bound to resolution's
@@ -342,17 +342,17 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 	case "task_create":
 		id, _ := p.Arguments["id"].(string)
 		res := stringsArg(p.Arguments["resources"])
-		return s.Execute(actor, "task.create", id, model.TaskCreated{Title: stringArg(p.Arguments, "title"), Repository: stringArg(p.Arguments, "repository"), Branch: stringArg(p.Arguments, "branch"), Resources: res})
+		return s.Execute(actor, "task.create", id, model.TaskCreated{Title: stringArg(p.Arguments, "title"), Summary: stringArg(p.Arguments, "summary"), Risk: stringArg(p.Arguments, "risk"), Repository: stringArg(p.Arguments, "repository"), Branch: stringArg(p.Arguments, "branch"), Resources: res})
 	case "task_claim":
 		return s.Execute(actor, "task.claim", stringArg(p.Arguments, "id"), model.TaskClaimed{})
 	case "task_take":
 		return s.Execute(actor, "task.take", stringArg(p.Arguments, "id"), model.TaskClaimed{})
 	case "task_release":
-		return s.Execute(actor, "task.release", stringArg(p.Arguments, "id"), model.TaskStatus{})
+		return s.Execute(actor, "task.release", stringArg(p.Arguments, "id"), model.TaskStatus{Summary: stringArg(p.Arguments, "summary")})
 	case "task_review":
-		return s.Execute(actor, "task.review", stringArg(p.Arguments, "id"), model.TaskStatus{Reviewer: stringArg(p.Arguments, "reviewer")})
+		return s.Execute(actor, "task.review", stringArg(p.Arguments, "id"), model.TaskStatus{Reviewer: stringArg(p.Arguments, "reviewer"), Summary: stringArg(p.Arguments, "summary")})
 	case "task_complete":
-		return s.Execute(actor, "task.complete", stringArg(p.Arguments, "id"), model.TaskStatus{})
+		return s.Execute(actor, "task.complete", stringArg(p.Arguments, "id"), model.TaskStatus{Summary: stringArg(p.Arguments, "summary")})
 	case "attention":
 		page, err := s.View(actor, model.ViewRequest{View: model.ViewAttention, Limit: intArg(p.Arguments, "limit")})
 		if err != nil {
@@ -361,7 +361,7 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 		return *page.Attention, nil
 	case "message_post":
 		id := stringArg(p.Arguments, "id")
-		payload := model.MessagePosted{Kind: stringArg(p.Arguments, "kind"), To: stringsArg(p.Arguments["to"]), Subject: stringArg(p.Arguments, "subject"), Body: stringArg(p.Arguments, "body")}
+		payload := model.MessagePosted{Kind: stringArg(p.Arguments, "kind"), To: stringsArg(p.Arguments["to"]), Subject: stringArg(p.Arguments, "subject"), Body: stringArg(p.Arguments, "body"), TaskID: stringArg(p.Arguments, "task")}
 		if boolArg(p.Arguments, "request_approval", false) {
 			approvalID := stringArg(p.Arguments, "approval_id")
 			if approvalID == "" {
@@ -374,6 +374,9 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 			return s.RequestApprovalForOperation(actor, approvalID, "ORCHESTRATOR", "message.post", id, payload, stringArg(p.Arguments, "approval_reason"), time.Duration(seconds)*time.Second)
 		}
 		return s.Execute(actor, "message.post", id, payload)
+	}
+	if result, handled, err := callWorkflow(s, actor, p); handled {
+		return result, err
 	}
 	return nil, fmt.Errorf("unknown tool %s", p.Name)
 }

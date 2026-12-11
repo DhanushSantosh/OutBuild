@@ -4,7 +4,7 @@ description: Initialize a Personal project, hand a task from one agent to anothe
 section: Start here
 order: 3
 audience: Human operators
-lastVerified: 2026-12-07
+lastVerified: 2026-12-11
 related: [start/tui, guide/agents, agents/integrations]
 ---
 
@@ -28,26 +28,25 @@ authority. Follow the terminal prompt to enroll an elevated passphrase
 for the owner. You can open the same project in the terminal control room
 with `outbuild --actor owner tui`.
 
-## Register two agent identities
+## Issue two join grants
 
 ```sh
-outbuild --actor owner agent register --id codex-builder
-outbuild --actor owner agent activate --id codex-builder --role Builder --scope src
-outbuild --actor owner agent register --id claude-reviewer
-outbuild --actor owner agent activate --id claude-reviewer --role Reviewer --scope src
+outbuild --actor owner agent grant --id codex-builder --role MEMBER --scope src
+outbuild --actor owner agent grant --id claude-reviewer --role MEMBER --scope src
 ```
 
-Registration creates a project credential. Activation gives each agent a
-scope. The example uses `src` as a concrete resource prefix. A scope records
-which work the identity can claim. Your operating system and agent host
-control access to files.
+Run each grant's printed launch line in a separate shell for the named
+agent. Confirm the identity with `outbuild whoami`. The grant enrolls the
+agent with its own signing key and permits claims on resources under
+`src`. The operating system and agent host control filesystem access.
+
+OutBuild installs its [five project skills](/agents/skills/) on init and join.
 
 ## Transfer the task with context
 
 ```sh
 outbuild --actor owner task create --id first-handoff --title "Review the example change" --branch practice --resource src/example
-outbuild --actor codex-builder task claim --id first-handoff
-outbuild --actor codex-builder task start --id first-handoff
+outbuild --actor codex-builder task take --id first-handoff
 outbuild --actor codex-builder document create --id handoff-notes --title "Handoff notes" --body "Review the example change before it ships."
 outbuild --actor codex-builder task handoff --id first-handoff --to claude-reviewer
 outbuild --actor claude-reviewer task handoff --id first-handoff --accept

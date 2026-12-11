@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"os"
 	"path/filepath"
@@ -972,8 +973,12 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	// .agents file left by other tooling would have had it silently
 	// deleted here. Only remove it when cfg confirms this project's own
 	// managed files genuinely predate the rename.
-	if cfg.ManagedFilesVersion < store.LegacyBootstrapManagedFilesVersion {
-		_ = os.Remove(filepath.Join(s.Store.Root, store.LegacyBootstrap))
+	if legacy := filepath.Join(s.Store.Root, store.LegacyBootstrap); cfg.ManagedFilesVersion < store.LegacyBootstrapManagedFilesVersion {
+		// Only a regular file there is the old bootstrap; a .agents
+		// directory holds agent skills (RFC 0053).
+		if info, err := os.Lstat(legacy); err == nil && info.Mode().IsRegular() {
+			_ = os.Remove(legacy)
+		}
 	}
 	return result, nil
 }
@@ -1003,48 +1008,75 @@ func removeRuntimeDirectoryWithRetry(path string) error {
 }
 
 func (s *Service) AddArtifact(actor, path string) (model.Event, error) {
+	return s.addArtifact(actor, path, os.Open)
+}
+
+// AddProjectArtifact imports a file from this project. An MCP caller can
+// supply either a project-relative path or an absolute path inside it.
+func (s *Service) AddProjectArtifact(actor, path string) (model.Event, error) {
+	if path == "" {
+		return model.Event{}, errors.New("artifact path is required")
+	}
+	root, err := os.OpenRoot(s.Store.Root)
+	if err != nil {
+		return model.Event{}, err
+	}
+	defer root.Close()
+	if filepath.IsAbs(path) {
+		if path, err = filepath.Rel(s.Store.Root, path); err != nil {
+			return model.Event{}, err
+		}
+	}
+	if !filepath.IsLocal(path) {
+		return model.Event{}, errors.New("artifact path must be inside this project")
+	}
+	return s.addArtifact(actor, path, root.Open)
+}
+
+func (s *Service) addArtifact(actor, path string, open func(string) (*os.File, error)) (model.Event, error) {
 	if err := s.authorizeSigner(actor, "artifact.add"); err != nil {
 		return model.Event{}, err
 	}
-	cfg, e := s.Store.Config()
-	if e != nil {
-		return model.Event{}, e
+	cfg, err := s.Store.Config()
+	if err != nil {
+		return model.Event{}, err
 	}
-	f, e := os.Open(path)
-	if e != nil {
-		return model.Event{}, e
+	file, err := open(path)
+	if err != nil {
+		return model.Event{}, err
 	}
-	defer f.Close()
-	h := sha256.New()
-	n, e := io.Copy(h, f)
-	if e != nil {
-		return model.Event{}, e
-	}
+	defer file.Close()
 	settings := model.DefaultProjectSettings()
 	if state, stateErr := s.State(); stateErr == nil {
 		settings = model.EffectiveProjectSettings(state.ProjectSettings)
 	} else if cfg.ArtifactLimitBytes > 0 {
 		settings.ArtifactLimitBytes = cfg.ArtifactLimitBytes
 	}
-	storage := "local"
-	if n > settings.ArtifactLimitBytes {
+	limit := settings.ArtifactLimitBytes
+	if limit < math.MaxInt64 {
+		limit++
+	}
+	body, err := io.ReadAll(io.LimitReader(file, limit))
+	if err != nil {
+		return model.Event{}, err
+	}
+	size := int64(len(body))
+	if size > settings.ArtifactLimitBytes {
 		return model.Event{}, fmt.Errorf("artifact exceeds the project limit of %d bytes", settings.ArtifactLimitBytes)
 	}
-	sum := hex.EncodeToString(h.Sum(nil))
+	hash := sha256.Sum256(body)
+	sum := hex.EncodeToString(hash[:])
 	dst := filepath.Join(s.Store.Root, store.Runtime, "artifacts", "sha256", sum)
-	b, e := os.ReadFile(path)
-	if e != nil {
-		return model.Event{}, e
+	if err = os.WriteFile(dst, body, 0600); err != nil {
+		return model.Event{}, err
 	}
-	if e = os.WriteFile(dst, b, 0600); e != nil {
-		return model.Event{}, e
+	mediaType := mime.TypeByExtension(filepath.Ext(path))
+	if mediaType == "" {
+		mediaType = "application/octet-stream"
 	}
-	mt := mime.TypeByExtension(filepath.Ext(path))
-	if mt == "" {
-		mt = "application/octet-stream"
-	}
-	return s.Execute(actor, "artifact.add", sum, model.ArtifactAdded{SHA256: sum, Size: n, Name: filepath.Base(path), MediaType: mt, Storage: storage})
+	return s.Execute(actor, "artifact.add", sum, model.ArtifactAdded{SHA256: sum, Size: size, Name: filepath.Base(path), MediaType: mediaType, Storage: "local"})
 }
+
 func (s *Service) Archive(actor string) (model.Event, error) {
 	st, e := s.State()
 	if e != nil {

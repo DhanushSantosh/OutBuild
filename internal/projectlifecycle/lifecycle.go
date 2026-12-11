@@ -540,7 +540,7 @@ func movePersonalDatabase(root string) error {
 		return fmt.Errorf("checkpoint Personal authority before moving it: %w", err)
 	}
 	if busy != 0 {
-		return errors.New("Personal authority is still in use; retry after closing the old daemon")
+		return errors.New("the Personal authority is still in use; retry after closing the old daemon")
 	}
 
 	return os.Rename(legacy, current)

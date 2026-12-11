@@ -307,7 +307,10 @@ func (c *cli) initCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		skillWarnings := installProjectSkills(root)
+		var skillWarnings []string
+		if initialized.SkillWarning != "" {
+			skillWarnings = append(skillWarnings, initialized.SkillWarning)
+		}
 		result := map[string]any{
 			"project": root, "runtime": filepath.Join(root, store.Runtime), "owner": owner,
 			"next":         []string{"outbuild tui", "outbuild agent grant --id <agent-id> --role MEMBER --scope <path>"},

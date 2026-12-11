@@ -64,8 +64,8 @@ func (c *cli) skillCmd() *cobra.Command {
 	return root
 }
 
-// installProjectSkills runs after init or enrollment is recorded. A local
-// skill directory must not prevent using the project or joining its Team.
+// installProjectSkills runs after enrollment is recorded. A local skill
+// directory must not block Team enrollment.
 func installProjectSkills(root string) []string {
 	if _, err := skills.Install(root, false); err != nil {
 		return []string{"could not install OutBuild skills: " + err.Error() + "; run `outbuild skill install`"}

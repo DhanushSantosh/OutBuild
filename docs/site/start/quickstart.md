@@ -75,5 +75,4 @@ the signed history, including the handoff and the review response.
 
 To connect an agent process, follow [MCP setup](/agents/mcp/) or choose a
 [provider integration](/agents/integrations/). The exercise works with
-registered identities alone. Add a runtime when you want OutBuild to deliver
-and claim invocations automatically.
+registered identities alone.

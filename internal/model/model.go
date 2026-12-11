@@ -9,21 +9,6 @@ import (
 
 const SchemaVersion = "2.2.0"
 
-type RuntimeKind string
-
-const (
-	RuntimeKindWorker      RuntimeKind = "WORKER"
-	RuntimeKindInteractive RuntimeKind = "INTERACTIVE"
-)
-
-type ConsumerMode string
-
-const (
-	ConsumerModeInteractiveOnly ConsumerMode = "INTERACTIVE_ONLY"
-	ConsumerModeWorkerOnly      ConsumerMode = "WORKER_ONLY"
-	ConsumerModeEither          ConsumerMode = "EITHER"
-)
-
 type Event struct {
 	SchemaVersion  string                `json:"schema_version"`
 	PayloadVersion int                   `json:"payload_version"`
@@ -112,102 +97,6 @@ type Message struct {
 	CreatedSequence uint64           `json:"created_sequence,omitempty"`
 	UpdatedSequence uint64           `json:"updated_sequence,omitempty"`
 }
-type Invocation struct {
-	ID                 string       `json:"id"`
-	RequestedBy        string       `json:"requested_by"`
-	Target             string       `json:"target"`
-	MessageID          string       `json:"message_id,omitempty"`
-	TaskID             string       `json:"task_id,omitempty"`
-	Instruction        string       `json:"instruction"`
-	ExpectedResult     string       `json:"expected_result,omitempty"`
-	Scopes             []string     `json:"scopes,omitempty"`
-	Priority           string       `json:"priority"`
-	ConsumerMode       ConsumerMode `json:"consumer_mode"`
-	PreferredRuntimeID string       `json:"preferred_runtime_id,omitempty"`
-	Status             string       `json:"status"`
-	CreatedAt          time.Time    `json:"created_at"`
-	UpdatedAt          time.Time    `json:"updated_at,omitzero"`
-	CreatedSequence    uint64       `json:"created_sequence,omitempty"`
-	UpdatedSequence    uint64       `json:"updated_sequence,omitempty"`
-	Deadline           *time.Time   `json:"deadline,omitempty"`
-	ClaimedBy          string       `json:"claimed_by,omitempty"`
-	ClaimedAt          *time.Time   `json:"claimed_at,omitempty"`
-	RuntimeID          string       `json:"runtime_id,omitempty"`
-	ClaimUntil         *time.Time   `json:"claim_until,omitempty"`
-	StartedAt          *time.Time   `json:"started_at,omitempty"`
-	CompletedAt        *time.Time   `json:"completed_at,omitempty"`
-	NextAttemptAt      *time.Time   `json:"next_attempt_at,omitempty"`
-	ResultMessageID    string       `json:"result_message_id,omitempty"`
-	Summary            string       `json:"summary,omitempty"`
-	Reason             string       `json:"reason,omitempty"`
-}
-type DeliveryEvidence struct {
-	Stage string    `json:"stage"`
-	At    time.Time `json:"at"`
-}
-type InvocationDelivery struct {
-	ID           string             `json:"id"`
-	InvocationID string             `json:"invocation_id"`
-	RuntimeID    string             `json:"runtime_id,omitempty"`
-	Transport    string             `json:"transport,omitempty"`
-	HostID       string             `json:"host_id,omitempty"`
-	EndpointID   string             `json:"endpoint_id,omitempty"`
-	Attempt      int                `json:"attempt"`
-	Manual       bool               `json:"manual"`
-	Status       string             `json:"status"`
-	AttemptedAt  *time.Time         `json:"attempted_at,omitempty"`
-	AttemptUntil *time.Time         `json:"attempt_until,omitempty"`
-	NotifiedAt   *time.Time         `json:"notified_at,omitempty"`
-	FailedAt     *time.Time         `json:"failed_at,omitempty"`
-	NextRetryAt  *time.Time         `json:"next_retry_at,omitempty"`
-	Evidence     []DeliveryEvidence `json:"evidence,omitempty"`
-	Error        string             `json:"error,omitempty"`
-}
-type AgentRuntime struct {
-	ID                 string                   `json:"id"`
-	AgentID            string                   `json:"agent_id"`
-	Kind               RuntimeKind              `json:"kind"`
-	Connector          string                   `json:"connector"`
-	ConfigReference    string                   `json:"config_reference,omitempty"`
-	HostID             string                   `json:"host_id,omitempty"`
-	EndpointID         string                   `json:"endpoint_id,omitempty"`
-	Status             string                   `json:"status"`
-	Health             string                   `json:"health"`
-	MaxConcurrent      int                      `json:"max_concurrent"`
-	ActiveInvocations  []string                 `json:"active_invocations,omitempty"`
-	Scopes             []string                 `json:"scopes,omitempty"`
-	Capabilities       []string                 `json:"capabilities,omitempty"`
-	RegisteredAt       time.Time                `json:"registered_at"`
-	CreatedAt          time.Time                `json:"created_at,omitzero"`
-	UpdatedAt          time.Time                `json:"updated_at,omitzero"`
-	CreatedSequence    uint64                   `json:"created_sequence,omitempty"`
-	UpdatedSequence    uint64                   `json:"updated_sequence,omitempty"`
-	LastSeenAt         time.Time                `json:"last_seen_at,omitempty"`
-	LastChangedBy      string                   `json:"last_changed_by"`
-	Reason             string                   `json:"reason,omitempty"`
-	InteractiveSession *InteractiveSessionState `json:"interactive_session,omitempty"`
-}
-type InteractiveSessionState struct {
-	Local      bool   `json:"local"`
-	Alive      bool   `json:"alive"`
-	Busy       bool   `json:"busy"`
-	SocketPath string `json:"socket_path,omitempty"`
-}
-type InvocationPolicy struct {
-	AgentID                       string         `json:"agent_id"`
-	Mode                          string         `json:"mode"`
-	TrustedActors                 []string       `json:"trusted_actors,omitempty"`
-	AllowedScopes                 []string       `json:"allowed_scopes,omitempty"`
-	DefaultConsumerMode           ConsumerMode   `json:"default_consumer_mode"`
-	AllowedConsumerModes          []ConsumerMode `json:"allowed_consumer_modes,omitempty"`
-	PreferredInteractiveRuntimeID string         `json:"preferred_interactive_runtime_id,omitempty"`
-	RequireHumanForSensitive      bool           `json:"require_human_for_sensitive"`
-	UpdatedBy                     string         `json:"updated_by"`
-	CreatedAt                     time.Time      `json:"created_at,omitzero"`
-	CreatedSequence               uint64         `json:"created_sequence,omitempty"`
-	UpdatedSequence               uint64         `json:"updated_sequence,omitempty"`
-	UpdatedAt                     time.Time      `json:"updated_at"`
-}
 type Approval struct {
 	EntityClock
 	ID            string     `json:"id"`
@@ -241,15 +130,6 @@ type Document struct {
 	Version    int      `json:"version"`
 	Author     string   `json:"author"`
 	Supersedes string   `json:"supersedes,omitempty"`
-}
-type EnvEntry struct {
-	Key             string    `json:"key"`
-	Value           string    `json:"value"`
-	CreatedAt       time.Time `json:"created_at,omitzero"`
-	CreatedSequence uint64    `json:"created_sequence,omitempty"`
-	UpdatedSequence uint64    `json:"updated_sequence,omitempty"`
-	UpdatedAt       time.Time `json:"updated_at"`
-	UpdatedBy       string    `json:"updated_by"`
 }
 
 // Provider is a project-registered agent provider (RFC 0050). The
@@ -315,20 +195,15 @@ func EffectiveProjectSettings(settings ProjectSettings) ProjectSettings {
 }
 
 type State struct {
-	Agents               map[string]Agent              `json:"agents"`
-	Tasks                map[string]Task               `json:"tasks"`
-	Messages             map[string]Message            `json:"messages"`
-	Invocations          map[string]Invocation         `json:"invocations"`
-	InvocationDeliveries map[string]InvocationDelivery `json:"invocation_deliveries"`
-	AgentRuntimes        map[string]AgentRuntime       `json:"agent_runtimes"`
-	InvocationPolicies   map[string]InvocationPolicy   `json:"invocation_policies"`
-	Approvals            map[string]Approval           `json:"approvals"`
-	Documents            map[string]Document           `json:"documents"`
-	Env                  map[string]EnvEntry           `json:"env"`
-	Artifacts            map[string]Artifact           `json:"artifacts"`
-	Providers            map[string]Provider           `json:"providers"`
-	ProjectSettings      ProjectSettings               `json:"project_settings"`
-	Integrity            Integrity                     `json:"integrity"`
+	Agents          map[string]Agent    `json:"agents"`
+	Tasks           map[string]Task     `json:"tasks"`
+	Messages        map[string]Message  `json:"messages"`
+	Approvals       map[string]Approval `json:"approvals"`
+	Documents       map[string]Document `json:"documents"`
+	Artifacts       map[string]Artifact `json:"artifacts"`
+	Providers       map[string]Provider `json:"providers"`
+	ProjectSettings ProjectSettings     `json:"project_settings"`
+	Integrity       Integrity           `json:"integrity"`
 }
 
 // EmptyState returns a State with every collection allocated and default
@@ -337,18 +212,13 @@ type State struct {
 // collection can never be silently left nil in one backend out of four.
 func EmptyState() State {
 	return State{
-		Agents:               map[string]Agent{},
-		Tasks:                map[string]Task{},
-		Messages:             map[string]Message{},
-		Invocations:          map[string]Invocation{},
-		InvocationDeliveries: map[string]InvocationDelivery{},
-		AgentRuntimes:        map[string]AgentRuntime{},
-		InvocationPolicies:   map[string]InvocationPolicy{},
-		Approvals:            map[string]Approval{},
-		Documents:            map[string]Document{},
-		Env:                  map[string]EnvEntry{},
-		Artifacts:            map[string]Artifact{},
-		Providers:            map[string]Provider{},
-		ProjectSettings:      DefaultProjectSettings(),
+		Agents:          map[string]Agent{},
+		Tasks:           map[string]Task{},
+		Messages:        map[string]Message{},
+		Approvals:       map[string]Approval{},
+		Documents:       map[string]Document{},
+		Artifacts:       map[string]Artifact{},
+		Providers:       map[string]Provider{},
+		ProjectSettings: DefaultProjectSettings(),
 	}
 }

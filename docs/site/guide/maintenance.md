@@ -39,16 +39,14 @@ The lifecycle manager plans the change, creates a backup when required, stops in
 outbuild doctor
 outbuild verify
 outbuild attention
-outbuild runtime list
-outbuild invocation list
 ```
 
-`doctor` detects project compatibility problems, invalid connector references, runtime/owner mismatches, foreign-host interactive endpoints, ambiguous routing, and stale delivery attempts. Follow its repair command exactly rather than modifying `.outbuild/`.
+`doctor` detects project compatibility problems, daemon and cache faults, identity and key mismatches, and revoked agents that still own open tasks. Follow its repair command exactly rather than modifying `.outbuild/`.
 
 `outbuild doctor --fix` applies bounded, routine lifecycle repairs and
 attempts to recover an unavailable local daemon, then rechecks the result.
 It does not approve confirmation-required migrations, change governance,
-take over leases, or choose a connector on your behalf. Remaining findings
+or take over leases on your behalf. Remaining findings
 still require their documented action; an attempted repair is not success.
 
 ## Search and export
@@ -69,7 +67,7 @@ written. Keep a matching backup of the authoritative database and signing
 material before changing managed state. In Team mode, coordinate with the
 authority operator and verify the server/project pair.
 
-For a compatible binary-only rollback, close active UI and worker sessions,
+For a compatible binary-only rollback, close active TUI and MCP sessions,
 then restore the saved `outbuild.previous` or `outbuild.exe.previous` to its
 original executable path. Leave the `ob` entry point beside it. Open a new
 terminal, run `outbuild version`, then run `outbuild --actor owner verify`

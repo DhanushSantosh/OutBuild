@@ -306,7 +306,7 @@ func TestLongFormKeepsFocusedFieldVisibleAtNarrowSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.width, m.height = 60, 20
-	opened, _ := m.openActionForm(invocationRequestForm, "invocation.request", "")
+	opened, _ := m.openActionForm(messagePostForm, "message.post", "")
 	m = opened.(Model)
 	for i := 0; i < len(m.inputs)-1; i++ {
 		m = pressKey(t, m, tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
@@ -366,7 +366,7 @@ func TestOverlaysFitSmallTerminals(t *testing.T) {
 		paletteModel := m
 		paletteModel.palette = true
 		states = append(states, paletteModel)
-		formModel, _ := m.openActionForm(invocationRequestForm, "invocation.request", "")
+		formModel, _ := m.openActionForm(messagePostForm, "message.post", "")
 		states = append(states, formModel.(Model))
 		confirmModel := m
 		confirmModel.confirm = &confirmState{prompt: "Confirm this exact change?"}

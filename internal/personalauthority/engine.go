@@ -301,7 +301,6 @@ func (e *Engine) State(ctx context.Context, projectID string) (model.State, cont
 	state.Integrity = model.Integrity{
 		Verified: true, EventCount: int(sequence), Head: head, SyncState: "personal-authoritative",
 	}
-	protocol.RefreshRuntimePresence(&state, e.now())
 	return state, controlplane.ResultMetadata{
 		Consistency: "PERSONAL_AUTHORITATIVE", ServerSequence: sequence,
 		CacheSequence: sequence, Connectivity: "LOCAL",

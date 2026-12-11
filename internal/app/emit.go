@@ -8,7 +8,6 @@ import (
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
-	"github.com/DhanushSantosh/OutBuild/internal/service"
 )
 
 // CLI output rendering: the emit* helpers turn a command's result into a
@@ -258,12 +257,6 @@ func mutationReceipt(command string, event model.Event, delivery any) cliui.Docu
 	}
 	if event.KeyFingerprint != "" {
 		fields = append(fields, cliui.Field{Label: "Signing key", Value: event.KeyFingerprint})
-	}
-	if outcome, ok := delivery.(service.InvocationDeliveryResult); ok {
-		fields = append(fields,
-			cliui.Field{Label: "Delivery", Value: outcome.Outcome},
-			cliui.Field{Label: "Runtime", Value: outcome.RuntimeID},
-		)
 	}
 	return cliui.Document{
 		Title: domain + " " + operation, Status: cliui.StatusSuccess, Fields: fields,

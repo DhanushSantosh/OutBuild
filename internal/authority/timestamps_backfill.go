@@ -79,13 +79,9 @@ func backfillProject(ctx context.Context, tx *sql.Tx, projectID string, headSequ
 		rewriteChangedStates(ctx, tx, projectID, "agents", "agent_id", stored.Agents, replayed.Agents),
 		rewriteChangedStates(ctx, tx, projectID, "tasks", "task_id", stored.Tasks, replayed.Tasks),
 		rewriteChangedStates(ctx, tx, projectID, "messages", "message_id", stored.Messages, replayed.Messages),
-		rewriteChangedStates(ctx, tx, projectID, "invocations", "invocation_id", stored.Invocations, replayed.Invocations),
-		rewriteChangedStates(ctx, tx, projectID, "agent_runtimes", "runtime_id", stored.AgentRuntimes, replayed.AgentRuntimes),
-		rewriteChangedStates(ctx, tx, projectID, "invocation_policies", "agent_id", stored.InvocationPolicies, replayed.InvocationPolicies),
 		rewriteChangedStates(ctx, tx, projectID, "approvals", "approval_id", stored.Approvals, replayed.Approvals),
 		rewriteChangedStates(ctx, tx, projectID, "documents", "document_id", stored.Documents, replayed.Documents),
 		rewriteChangedStates(ctx, tx, projectID, "artifacts", "sha256", stored.Artifacts, replayed.Artifacts),
-		rewriteChangedStates(ctx, tx, projectID, "environment_entries", "entry_key", stored.Env, replayed.Env),
 	}
 	return errors.Join(collections...)
 }

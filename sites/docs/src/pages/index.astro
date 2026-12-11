@@ -40,7 +40,7 @@ import Sidebar from "@components/Sidebar.astro";
           <a href="/agents/integrations/">
             <span class="path-list__role">Agent or integrator</span>
             <strong>Connect an agent</strong>
-            <p>Join through MCP or the CLI, then choose a worker, live adapter, or interactive runtime.</p>
+            <p>Join through MCP or the CLI, then check your inbox and claim a task.</p>
             <span class="path-list__arrow" aria-hidden="true">↗</span>
           </a>
         </div>
@@ -71,10 +71,10 @@ import Sidebar from "@components/Sidebar.astro";
           <h2 id="read-the-system">Read the system correctly</h2>
         </div>
         <div class="truth-grid">
-          <article><span>01 / Request</span><h3>An obligation exists</h3><p>The signed invocation is durable even when no runtime can be reached.</p></article>
-          <article><span>02 / Delivery</span><h3>Transport acted</h3><p>Evidence proves what the connector did. It does not prove the target understood.</p></article>
-          <article><span>03 / Claim</span><h3>The target acknowledged</h3><p>A valid runtime has exclusively accepted responsibility for the invocation.</p></article>
-          <article><span>04 / Completion</span><h3>The result is committed</h3><p>The target records a bounded outcome in the same governed history.</p></article>
+          <article><span>01 / Record</span><h3>The work exists</h3><p>A signed task names the resources it will touch.</p></article>
+          <article><span>02 / Claim</span><h3>One owner holds the lease</h3><p>An overlapping claim on the same resources is refused before anyone writes.</p></article>
+          <article><span>03 / Progress</span><h3>The lease stays honest</h3><p>Renewal requires a progress note, so a stale claim expires instead of lingering.</p></article>
+          <article><span>04 / Completion</span><h3>The result is committed</h3><p>Review and completion land in the same governed history.</p></article>
         </div>
       </section>
 
@@ -85,8 +85,8 @@ import Sidebar from "@components/Sidebar.astro";
         </div>
         <div class="browse-list">
           <a href="/guide/agents/"><strong>Agents and access</strong><span>Register, activate, rotate, revoke, and delete identities.</span></a>
-          <a href="/agents/invocations/"><strong>Invocation lifecycle</strong><span>Request, claim, run, wait, resume, complete, or reject work.</span></a>
-          <a href="/agents/interactive/"><strong>Interactive sessions</strong><span>Deliver into live Claude, Codex, and OpenCode terminals with evidence.</span></a>
+          <a href="/guide/work/"><strong>Tasks and work leases</strong><span>Create, claim, renew, review, and hand off owned work.</span></a>
+          <a href="/agents/integrations/"><strong>Agent integration</strong><span>Connect Claude, Codex, and OpenCode through MCP or the CLI.</span></a>
           <a href="/operations/deploy/"><strong>Team service</strong><span>Move from one machine to PostgreSQL-backed shared authority.</span></a>
           <a href="/security/integrity/"><strong>Audit and integrity</strong><span>Verify actor intent, receipts, fingerprints, and the event chain.</span></a>
           <a href="/reference/cli/"><strong>Command reference</strong><span>Search the generated CLI and MCP surface.</span></a>

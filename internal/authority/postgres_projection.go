@@ -57,46 +57,6 @@ func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, 
 			})
 		},
 		func() error {
-			return loadProjection(ctx, tx, "invocations", "invocation_id", projectID, func(id string, raw []byte) error {
-				var value model.Invocation
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.Invocations[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "invocation_deliveries", "delivery_id", projectID, func(id string, raw []byte) error {
-				var value model.InvocationDelivery
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.InvocationDeliveries[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "agent_runtimes", "runtime_id", projectID, func(id string, raw []byte) error {
-				var value model.AgentRuntime
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.AgentRuntimes[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "invocation_policies", "agent_id", projectID, func(id string, raw []byte) error {
-				var value model.InvocationPolicy
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.InvocationPolicies[id] = value
-				return nil
-			})
-		},
-		func() error {
 			return loadProjection(ctx, tx, "approvals", "approval_id", projectID, func(id string, raw []byte) error {
 				var v model.Approval
 				if err := json.Unmarshal(raw, &v); err != nil {
@@ -123,16 +83,6 @@ func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, 
 					return err
 				}
 				state.Artifacts[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "environment_entries", "entry_key", projectID, func(id string, raw []byte) error {
-				var v model.EnvEntry
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Env[id] = v
 				return nil
 			})
 		},
@@ -233,18 +183,6 @@ func persistProjectionChanges(ctx context.Context, tx *sql.Tx, projectID string,
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "messages", "message_id", before.Messages, after.Messages); err != nil {
 		return err
 	}
-	if err := persistInvocationChanges(ctx, tx, projectID, sequence, before.Invocations, after.Invocations); err != nil {
-		return err
-	}
-	if err := persistInvocationDeliveryChanges(ctx, tx, projectID, sequence, before.InvocationDeliveries, after.InvocationDeliveries); err != nil {
-		return err
-	}
-	if err := persistRuntimeChanges(ctx, tx, projectID, sequence, before.AgentRuntimes, after.AgentRuntimes); err != nil {
-		return err
-	}
-	if err := persistInvocationPolicyChanges(ctx, tx, projectID, sequence, before.InvocationPolicies, after.InvocationPolicies); err != nil {
-		return err
-	}
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "approvals", "approval_id", before.Approvals, after.Approvals); err != nil {
 		return err
 	}
@@ -254,104 +192,7 @@ func persistProjectionChanges(ctx context.Context, tx *sql.Tx, projectID string,
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "artifacts", "sha256", before.Artifacts, after.Artifacts); err != nil {
 		return err
 	}
-	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "environment_entries", "entry_key", before.Env, after.Env); err != nil {
-		return err
-	}
 	return persistSimpleChanges(ctx, tx, projectID, sequence, "providers", "provider_name", before.Providers, after.Providers)
-}
-
-func persistRuntimeChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.AgentRuntime) error {
-	for id, runtime := range after {
-		if reflect.DeepEqual(before[id], runtime) {
-			continue
-		}
-		raw, err := json.Marshal(runtime)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO agent_runtimes
-			(project_id,runtime_id,agent_id,runtime_kind,connector,host_id,status,health,last_seen_at,state,updated_sequence)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-			ON CONFLICT (project_id,runtime_id) DO UPDATE SET agent_id=EXCLUDED.agent_id,
-			runtime_kind=EXCLUDED.runtime_kind,connector=EXCLUDED.connector,host_id=EXCLUDED.host_id,
-			status=EXCLUDED.status,health=EXCLUDED.health,
-			last_seen_at=EXCLUDED.last_seen_at,state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, runtime.AgentID, runtime.Kind, runtime.Connector, runtime.HostID,
-			runtime.Status, runtime.Health, nullableTime(runtime.LastSeenAt), raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func persistInvocationPolicyChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.InvocationPolicy) error {
-	for id, policy := range after {
-		if reflect.DeepEqual(before[id], policy) {
-			continue
-		}
-		raw, err := json.Marshal(policy)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO invocation_policies
-			(project_id,agent_id,mode,state,updated_sequence) VALUES ($1,$2,$3,$4,$5)
-			ON CONFLICT (project_id,agent_id) DO UPDATE SET mode=EXCLUDED.mode,
-			state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, policy.Mode, raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func persistInvocationChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.Invocation) error {
-	for id, invocation := range after {
-		if reflect.DeepEqual(before[id], invocation) {
-			continue
-		}
-		raw, err := json.Marshal(invocation)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO invocations
-			(project_id,invocation_id,target_id,requested_by,consumer_mode,preferred_runtime_id,status,deadline,claim_until,state,updated_sequence)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-			ON CONFLICT (project_id,invocation_id) DO UPDATE SET target_id=EXCLUDED.target_id,
-			requested_by=EXCLUDED.requested_by,consumer_mode=EXCLUDED.consumer_mode,
-			preferred_runtime_id=EXCLUDED.preferred_runtime_id,status=EXCLUDED.status,
-			deadline=EXCLUDED.deadline,claim_until=EXCLUDED.claim_until,
-			state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, invocation.Target, invocation.RequestedBy, invocation.ConsumerMode,
-			invocation.PreferredRuntimeID, invocation.Status, invocation.Deadline,
-			invocation.ClaimUntil, raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func persistInvocationDeliveryChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.InvocationDelivery) error {
-	for id, delivery := range after {
-		if reflect.DeepEqual(before[id], delivery) {
-			continue
-		}
-		raw, err := json.Marshal(delivery)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO invocation_deliveries
-			(project_id,delivery_id,invocation_id,runtime_id,transport,attempt,status,next_retry_at,state,updated_sequence)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-			ON CONFLICT (project_id,delivery_id) DO UPDATE SET invocation_id=EXCLUDED.invocation_id,
-			runtime_id=EXCLUDED.runtime_id,transport=EXCLUDED.transport,
-			attempt=EXCLUDED.attempt,status=EXCLUDED.status,
-			next_retry_at=EXCLUDED.next_retry_at,state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, delivery.InvocationID, delivery.RuntimeID, delivery.Transport,
-			delivery.Attempt, delivery.Status, delivery.NextRetryAt, raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func upsertAgent(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, agent model.Agent) error {

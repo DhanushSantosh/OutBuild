@@ -9,7 +9,7 @@ import (
 )
 
 // TestDangerZoneFormOpensFromAuthorityAndDataDomain confirms the TUI entry
-// point RFC 0020 specifies: "Authority & data" (settingsSections index 3)
+// point RFC 0020 specifies: "Authority & data" (settingsSections index 2)
 // -- previously a no-op on enter/double-click, per enterSettingsDomain's
 // switch having no case for it -- now opens the Danger Zone form.
 func TestDangerZoneFormOpensFromAuthorityAndDataDomain(t *testing.T) {
@@ -18,7 +18,7 @@ func TestDangerZoneFormOpensFromAuthorityAndDataDomain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, _ := m.enterSettingsDomain(3)
+	next, _ := m.enterSettingsDomain(2)
 	opened, ok := next.(Model)
 	if !ok {
 		t.Fatal("enterSettingsDomain did not return a tui.Model")

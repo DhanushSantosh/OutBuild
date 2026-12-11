@@ -13,7 +13,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -22,7 +21,6 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/draftstore"
-	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
 	"github.com/DhanushSantosh/OutBuild/internal/remote"
@@ -116,26 +114,11 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	instance.SetShutdown(func() {
 		shutdownOnce.Do(func() { close(shutdownRequested) })
 	})
-	configs, err := LoadConnectorConfigs(cfg.ConnectorConfigPath)
-	if err != nil {
-		return err
-	}
-	dispatcher, err := NewDispatcher(configs, instance.submitConnectorCommand)
-	if err != nil {
-		return err
-	}
-	dispatcher.SetConfigSource(cfg.ConnectorConfigPath)
-	hostID, err := identity.LoadOrCreateHostID()
-	if err != nil {
-		return fmt.Errorf("load local host identity: %w", err)
-	}
 	projectRoot := cfg.ProjectRoot
 	if projectRoot == "" {
 		projectRoot = filepath.Dir(filepath.Dir(cfg.CachePath))
 	}
 	instance.SetProjectRoot(projectRoot)
-	dispatcher.SetLocalInteractive(projectRoot, hostID)
-	instance.SetDispatcher(dispatcher)
 	listener, err := ListenLocal(cfg.Endpoint)
 	if err != nil {
 		return err

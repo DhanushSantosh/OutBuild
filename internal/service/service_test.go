@@ -24,64 +24,6 @@ func setup(t *testing.T) *service.Service {
 	return s
 }
 
-func setupWithLocalConnector(t *testing.T) *service.Service {
-	t.Helper()
-	configDirectory := t.TempDir()
-	outcomePath := filepath.Join(configDirectory, "connector-outcome")
-	if err := os.WriteFile(outcomePath, []byte("success"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	configPath := filepath.Join(configDirectory, "connectors.json")
-	raw, err := json.Marshal(map[string]any{
-		"connectors": map[string]any{
-			"test-local-process": map[string]any{
-				"type": "LOCAL_PROCESS", "executable": os.Args[0], "timeout": "5s",
-				"arguments": []string{"-test.run=TestServiceConnectorHelperProcess", "--"},
-				"environment": map[string]string{
-					"SERVICE_CONNECTOR_HELPER":  "1",
-					"SERVICE_CONNECTOR_OUTCOME": outcomePath,
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(configPath, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("OUTBUILD_CONNECTOR_CONFIG", configPath)
-	t.Setenv("OUTBUILD_TEST_CONNECTOR_OUTCOME", outcomePath)
-	return setup(t)
-}
-
-func TestServiceConnectorHelperProcess(t *testing.T) {
-	if os.Getenv("SERVICE_CONNECTOR_HELPER") != "1" {
-		return
-	}
-	outcomePath := os.Getenv("SERVICE_CONNECTOR_OUTCOME")
-	outcome, err := os.ReadFile(outcomePath)
-	if err != nil {
-		os.Exit(2)
-	}
-	if strings.TrimSpace(string(outcome)) == "blocked-failure" {
-		if err := os.WriteFile(outcomePath+".started", []byte("ready"), 0o600); err != nil {
-			os.Exit(2)
-		}
-		// The connector's existing process timeout bounds this test-only gate.
-		for {
-			if _, err := os.Stat(outcomePath + ".release"); err == nil {
-				os.Exit(1)
-			} else if !os.IsNotExist(err) {
-				os.Exit(2)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}
-	if strings.TrimSpace(string(outcome)) == "failure" {
-		os.Exit(1)
-	}
-}
 func must(t *testing.T, s *service.Service, a, k, id string, p any) {
 	t.Helper()
 	if _, e := s.Execute(a, k, id, p); e != nil {
@@ -94,24 +36,6 @@ func activate(t *testing.T, s *service.Service, id string, pt model.PrincipalTyp
 		t.Fatal(e)
 	}
 	must(t, s, "owner", "agent.activate", id, model.AgentActivated{Role: model.Role("MEMBER"), Scopes: []string{"src"}})
-}
-
-func registerOnlineWorker(t *testing.T, s *service.Service, agentID, runtimeID string, maxConcurrent int) {
-	t.Helper()
-	must(t, s, agentID, "runtime.register", runtimeID, model.RuntimeRegistered{
-		AgentID: agentID, Kind: model.RuntimeKindWorker, Connector: "MCP",
-		MaxConcurrent: maxConcurrent,
-	})
-	must(t, s, agentID, "runtime.heartbeat", runtimeID, model.RuntimeHeartbeat{Health: "HEALTHY"})
-}
-
-func registerOnlineDeliverableWorker(t *testing.T, s *service.Service, agentID, runtimeID string) {
-	t.Helper()
-	must(t, s, agentID, "runtime.register", runtimeID, model.RuntimeRegistered{
-		AgentID: agentID, Kind: model.RuntimeKindWorker, Connector: "LOCAL_PROCESS",
-		ConfigReference: "test-local-process", MaxConcurrent: 1,
-	})
-	must(t, s, agentID, "runtime.heartbeat", runtimeID, model.RuntimeHeartbeat{Health: "HEALTHY"})
 }
 
 // grantOrchestrator drives the two-step apply-then-approve flow the
@@ -524,7 +448,7 @@ func TestOrchestratorGrantApprovalIsConsumedOnUse(t *testing.T) {
 func TestAgentRevokeIsTerminal(t *testing.T) {
 	s := setup(t)
 	activate(t, s, "claude-alpha", model.PrincipalAgent)
-	must(t, s, "owner", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{Reason: "left the project"})
+	must(t, s, "owner", "agent.revoke", "claude-alpha", model.AgentRevoked{Reason: "left the project"})
 
 	state, err := s.State()
 	if err != nil {
@@ -533,7 +457,7 @@ func TestAgentRevokeIsTerminal(t *testing.T) {
 	if state.Agents["claude-alpha"].Status != "REVOKED" {
 		t.Fatalf("agent was not revoked: %+v", state.Agents["claude-alpha"])
 	}
-	if _, err = s.Execute("owner", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{}); err == nil {
+	if _, err = s.Execute("owner", "agent.revoke", "claude-alpha", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected revoking an already-revoked principal to fail")
 	}
 	if _, err = s.Execute("claude-alpha", "task.create", "task-1", model.TaskCreated{Title: "x", Repository: "local", Branch: "b", Resources: []string{"src/x"}}); err == nil {
@@ -550,28 +474,6 @@ func TestAgentRevokeIsTerminal(t *testing.T) {
 	}
 }
 
-// TestAgentRevokeCascadesToOwnRuntimes proves the projection cascade
-// (internal/projection/apply.go): revoking an agent also revokes its own
-// registered runtimes in the same event, closing the gap where
-// interactive-serve delivery only checks runtime status, never the owning
-// agent's status.
-func TestAgentRevokeCascadesToOwnRuntimes(t *testing.T) {
-	s := setup(t)
-	activate(t, s, "claude-alpha", model.PrincipalAgent)
-	must(t, s, "claude-alpha", "runtime.register", "alpha-runtime", model.RuntimeRegistered{AgentID: "claude-alpha", Connector: "MANUAL", MaxConcurrent: 1})
-	must(t, s, "claude-alpha", "runtime.heartbeat", "alpha-runtime", model.RuntimeHeartbeat{Health: "HEALTHY"})
-
-	must(t, s, "owner", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{Reason: "cleanup"})
-
-	state, err := s.State()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.AgentRuntimes["alpha-runtime"].Status != "REVOKED" {
-		t.Fatalf("agent's own runtime was not cascaded to REVOKED: %+v", state.AgentRuntimes["alpha-runtime"])
-	}
-}
-
 // TestAgentRevokeRejectsNonElevatedActor mirrors the ordinary
 // owner-or-orchestrator elevation gate already required for agent.suspend
 // and runtime.revoke.
@@ -579,7 +481,7 @@ func TestAgentRevokeRejectsNonElevatedActor(t *testing.T) {
 	s := setup(t)
 	activate(t, s, "claude-alpha", model.PrincipalAgent)
 	activate(t, s, "claude-beta", model.PrincipalAgent)
-	if _, err := s.Execute("claude-beta", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("claude-beta", "agent.revoke", "claude-alpha", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected a non-elevated actor to be rejected")
 	}
 }
@@ -590,7 +492,7 @@ func TestAgentRevokeRejectsNonElevatedActor(t *testing.T) {
 func TestAgentRevokeSelfBypassesElevation(t *testing.T) {
 	s := setup(t)
 	activate(t, s, "claude-alpha", model.PrincipalAgent)
-	must(t, s, "claude-alpha", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{Reason: "retiring myself"})
+	must(t, s, "claude-alpha", "agent.revoke", "claude-alpha", model.AgentRevoked{Reason: "retiring myself"})
 
 	state, err := s.State()
 	if err != nil {
@@ -606,7 +508,7 @@ func TestAgentRevokeSelfBypassesElevation(t *testing.T) {
 // revoke a Role == RoleOwner principal.
 func TestAgentRevokeNeverPermitsOwnerTarget(t *testing.T) {
 	s := setup(t)
-	if _, err := s.Execute("owner", "agent.revoke", "owner", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("owner", "agent.revoke", "owner", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected revoking the owner to be rejected, even as self-revocation")
 	}
 }
@@ -626,13 +528,13 @@ func TestAgentRevokeOfOrchestratorRequiresHumanActor(t *testing.T) {
 	}
 	grantOrchestrator(t, s, "owner", "claude-other-orchestrator", []string{"src"})
 
-	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-other-orchestrator", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-other-orchestrator", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected an agent-principal orchestrator to be rejected revoking another orchestrator")
 	}
-	must(t, s, "owner", "agent.revoke", "claude-other-orchestrator", model.RuntimeStatusChanged{Reason: "human-approved removal"})
+	must(t, s, "owner", "agent.revoke", "claude-other-orchestrator", model.AgentRevoked{Reason: "human-approved removal"})
 
 	activate(t, s, "claude-bystander", model.PrincipalAgent)
-	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-bystander", model.RuntimeStatusChanged{}); err != nil {
+	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-bystander", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected an agent-principal orchestrator to revoke a plain agent: %v", err)
 	}
 }
@@ -646,7 +548,7 @@ func TestAgentRevokeSelfOrchestratorBypassesHumanGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	grantOrchestrator(t, s, "owner", "claude-agent-lead", []string{"src"})
-	must(t, s, "claude-agent-lead", "agent.revoke", "claude-agent-lead", model.RuntimeStatusChanged{Reason: "stepping down"})
+	must(t, s, "claude-agent-lead", "agent.revoke", "claude-agent-lead", model.AgentRevoked{Reason: "stepping down"})
 }
 
 // TestRegisterRejectsDuplicateIDWithoutTouchingExistingCredential guards a
@@ -702,8 +604,8 @@ func TestRegisterRejectsDuplicateIDWithoutTouchingExistingCredential(t *testing.
 	// The original credential must still actually work — the real-world
 	// failure mode was that it silently stopped being able to sign anything.
 	must(t, s, "owner", "agent.activate", "claude-dup-test", model.AgentActivated{Role: model.Role("MEMBER"), Scopes: []string{"src"}})
-	if _, err := s.Execute("claude-dup-test", "runtime.register", "dup-test-runtime",
-		model.RuntimeRegistered{AgentID: "claude-dup-test", Connector: "MCP", MaxConcurrent: 1}); err != nil {
+	if _, err := s.Execute("claude-dup-test", "task.create", "dup-test-task",
+		model.TaskCreated{Title: "dup test", Repository: "r", Branch: "main", Resources: []string{"src/dup"}, Risk: "ROUTINE"}); err != nil {
 		t.Fatalf("original credential can no longer sign after a rejected duplicate registration: %v", err)
 	}
 }
@@ -969,14 +871,14 @@ func TestExecuteRequiresPassphrasePromptToRevokeOrchestrator(t *testing.T) {
 	grantOrchestrator(t, s, "owner", "claude-candidate", []string{"src"})
 
 	s.PassphrasePrompt = nil
-	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected revoking an orchestrator to fail with no PassphrasePrompt configured")
 	} else if !strings.Contains(err.Error(), "passphrase") {
 		t.Fatalf("expected a passphrase-shaped error, got: %v", err)
 	}
 
 	s.PassphrasePrompt = func(string) (string, error) { return "correct passphrase", nil }
-	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err != nil {
+	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected the revoke to succeed with the correct passphrase: %v", err)
 	}
 	state, err := s.State()
@@ -995,7 +897,7 @@ func TestExecuteRequiresPassphrasePromptToDeleteRevokedAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate",
-		model.RuntimeStatusChanged{Reason: "retired"}); err != nil {
+		model.AgentRevoked{Reason: "retired"}); err != nil {
 		t.Fatalf("revoke candidate: %v", err)
 	}
 
@@ -1055,8 +957,8 @@ func TestExecuteRefusesWhenActorIsAmbiguous(t *testing.T) {
 	activate(t, s, "claude-bystander", model.PrincipalAgent)
 
 	s.AmbiguousActor = true
-	_, err := s.Execute("claude-bystander", "runtime.register", "some-runtime", model.RuntimeRegistered{
-		AgentID: "claude-bystander", Kind: model.RuntimeKindWorker, Connector: "MCP", MaxConcurrent: 1,
+	_, err := s.Execute("claude-bystander", "task.create", "some-task", model.TaskCreated{
+		Title: "ambiguous", Repository: "r", Branch: "main", Resources: []string{"src/ambiguous"}, Risk: "ROUTINE",
 	})
 	if err == nil {
 		t.Fatal("expected Execute to refuse an ambiguously-resolved actor")
@@ -1072,15 +974,15 @@ func TestExecuteRefusesWhenActorIsAmbiguous(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if _, exists := state.AgentRuntimes["some-runtime"]; exists {
-		t.Fatal("the refused runtime.register must not have been recorded")
+	if _, exists := state.Tasks["some-task"]; exists {
+		t.Fatal("the refused task.create must not have been recorded")
 	}
 
 	// The gate must default to false and never leak into unrelated Service
 	// instances/calls -- clearing it restores completely normal behavior.
 	s.AmbiguousActor = false
-	if _, err := s.Execute("claude-bystander", "runtime.register", "some-runtime", model.RuntimeRegistered{
-		AgentID: "claude-bystander", Kind: model.RuntimeKindWorker, Connector: "MCP", MaxConcurrent: 1,
+	if _, err := s.Execute("claude-bystander", "task.create", "some-task", model.TaskCreated{
+		Title: "ambiguous", Repository: "r", Branch: "main", Resources: []string{"src/ambiguous"}, Risk: "ROUTINE",
 	}); err != nil {
 		t.Fatalf("expected Execute to succeed once AmbiguousActor is cleared: %v", err)
 	}

@@ -35,46 +35,46 @@ const WORK_TASKS = [
   { id: "TASK-044", title: "Promote v1.1.0 checksums and release tag", actor: "owner", scope: "infra/release.yml", status: "Awaiting sign-off" },
 ] as const;
 
-const INVOCATIONS = [
+const HANDOFFS = [
   {
-    id: "INV-7F2A",
+    id: "TASK-7F2A",
     from: "claude-builder",
     to: "codex-reviewer",
     summary: "Review auth lease rotation diff (+142 −18)",
     stageIndex: 4,
     stages: [
-      { name: "Requested", note: "Signed obligation #140" },
-      { name: "Delivered", note: "Transport receipt #141" },
-      { name: "Claimed", note: "Target acknowledged #142" },
-      { name: "Running", note: "Verification checks #143" },
-      { name: "Completed", note: "Result committed #145" },
+      { name: "Offered", note: "Signed offer #140" },
+      { name: "Claimed", note: "Lease on src/auth #141" },
+      { name: "In progress", note: "Progress renewed #142" },
+      { name: "Review", note: "Ready for review #143" },
+      { name: "Completed", note: "Closed #145" },
     ],
   },
   {
-    id: "INV-7F31",
+    id: "TASK-7F31",
     from: "owner",
     to: "opencode-ui",
     summary: "Fix narrow-viewport overflow in CartDrawer",
     stageIndex: 3,
     stages: [
-      { name: "Requested", note: "Signed obligation #146" },
-      { name: "Delivered", note: "MCP delivery confirmed #147" },
-      { name: "Claimed", note: "opencode-ui claimed #148" },
-      { name: "Running", note: "Active runtime execution" },
+      { name: "Offered", note: "Signed offer #146" },
+      { name: "Claimed", note: "Lease on web/cart #147" },
+      { name: "In progress", note: "Progress renewed #148" },
+      { name: "Review", note: "Awaiting reviewer" },
       { name: "Completed", note: "Pending explicit close" },
     ],
   },
   {
-    id: "INV-7F38",
+    id: "TASK-7F38",
     from: "codex-reviewer",
     to: "gemini-docs",
     summary: "Cross-check provider registration examples",
     stageIndex: 1,
     stages: [
-      { name: "Requested", note: "Signed obligation #149" },
-      { name: "Delivered", note: "Queued for target pickup" },
-      { name: "Claimed", note: "Waiting for acknowledgment" },
-      { name: "Running", note: "Not started" },
+      { name: "Offered", note: "Signed offer #149" },
+      { name: "Claimed", note: "Waiting for the target to claim" },
+      { name: "In progress", note: "Not started" },
+      { name: "Review", note: "Not started" },
       { name: "Completed", note: "Not started" },
     ],
   },
@@ -87,8 +87,8 @@ const PROJECT_DOCS = [
 
 export function WorkspaceBlueprint() {
   const [view, setView] = useState<AppViewId>("command");
-  const [selectedInvId, setSelectedInvId] = useState<string>("INV-7F2A");
-  const activeInv = INVOCATIONS.find((inv) => inv.id === selectedInvId) ?? INVOCATIONS[0]!;
+  const [selectedInvId, setSelectedInvId] = useState<string>("TASK-7F2A");
+  const activeInv = HANDOFFS.find((inv) => inv.id === selectedInvId) ?? HANDOFFS[0]!;
 
   return (
     <div className="app-window" data-workspace-blueprint>
@@ -298,13 +298,13 @@ export function WorkspaceBlueprint() {
                 <div className="app-panel__head">
                   <div>
                     <h3>Relay</h3>
-                    <p>Delivery evidence, task claim, execution, and completion are recorded as distinct states.</p>
+                    <p>Offer, claim, progress, review, and completion are recorded as distinct signed states.</p>
                   </div>
                 </div>
 
                 <div className="relay-split">
-                  <div className="relay-list" role="listbox" aria-label="Invocations">
-                    {INVOCATIONS.map((inv) => (
+                  <div className="relay-list" role="listbox" aria-label="Task handoffs">
+                    {HANDOFFS.map((inv) => (
                       <button
                         key={inv.id}
                         type="button"

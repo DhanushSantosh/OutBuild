@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"io"
 	"os"
 	"os/exec"
@@ -20,9 +21,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/service"
-	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
-	runtimeworker "github.com/DhanushSantosh/OutBuild/internal/worker"
 	"github.com/spf13/cobra"
 )
 
@@ -31,7 +30,6 @@ var Version = buildinfo.Version
 const APIVersion = "outbuild/v1"
 
 const (
-	interactiveHeartbeatInterval = 15 * time.Second
 	// daemonReadyTimeout bounds how long ensureDaemon waits for a newly
 	// spawned daemon to answer a health check before giving up. Widened
 	// from the original 10s: under `-race` (which adds real per-goroutine
@@ -304,8 +302,8 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 	case name == "version", name == "init", name == "completion", name == "command-catalog",
 		strings.HasPrefix(path, "outbuild project upgrade"),
 		path == "outbuild daemon serve",
-		path == "outbuild live serve", path == "outbuild live attach",
-		path == "outbuild runtime verify-adapter":
+		cmd.HasParent() && cmd.Parent() == cmd.Root() && removedCommandGroups[name] != "",
+		path == "outbuild message resolve":
 		return projectExempt
 	case path == "outbuild update",
 		path == "outbuild profile list", path == "outbuild profile use",
@@ -329,7 +327,7 @@ func (c *cli) root() *cobra.Command {
 		Example: "  outbuild status\n" +
 			"  outbuild task list --output plain\n" +
 			"  outbuild watch --output jsonl\n" +
-			"  outbuild invocation request --to builder --instruction \"Run tests\" --json",
+			"  outbuild message post --id m1 --kind ACTION --to builder --subject \"Run tests\" --body \"...\" --json",
 		Version: Version, PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			c.cmd = cmd.CommandPath()
 			if c.json && cmd.Flags().Changed("output") && c.output != string(cliui.ModeJSON) {
@@ -340,7 +338,7 @@ func (c *cli) root() *cobra.Command {
 			case string(cliui.ModeJSON):
 				c.json = true
 			case string(cliui.ModeJSONL):
-				if cmd.CommandPath() != "outbuild watch" && cmd.CommandPath() != "outbuild invocation listen" {
+				if cmd.CommandPath() != "outbuild watch" {
 					return errors.New("--output jsonl is not supported by this command")
 				}
 				c.jsonl = true
@@ -424,9 +422,6 @@ func (c *cli) root() *cobra.Command {
 			} else {
 				c.svc = service.New(root)
 			}
-			if _, err := runtimeworker.LoadProjectAdapters(root); err != nil {
-				c.pendingWarnings = append(c.pendingWarnings, fmt.Sprintf("project adapters: %v", err))
-			}
 			switch cmd.Name() {
 			case "mcp":
 				c.svc.PassphrasePrompt = nonInteractivePassphrasePrompt("an MCP connection")
@@ -450,7 +445,7 @@ func (c *cli) root() *cobra.Command {
 					return e
 				}
 			}
-			providerSessionID, _ := sessionbind.Capture()
+			providerSessionID := identity.DetectProviderSessionID()
 			managedActor := strings.TrimSpace(os.Getenv("OUTBUILD_AGENT_ID"))
 			managedProject := strings.TrimSpace(os.Getenv("OUTBUILD_PROJECT_ID"))
 			hostLabel := strings.TrimSpace(os.Getenv("OUTBUILD_HOST_LABEL"))
@@ -541,8 +536,11 @@ func (c *cli) root() *cobra.Command {
 	f.BoolVarP(&c.quiet, "quiet", "q", false, "suppress non-essential output")
 	f.BoolVarP(&c.verbose, "verbose", "v", false, "show operational metadata in human output")
 	f.BoolVar(&c.details, "details", false, "show secondary and nested fields in human output")
-	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.runtimeCmd(), c.invocationCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.envCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), c.profileCmd(), c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd(), c.liveCmd())
+	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), c.profileCmd(), c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd())
 	r.AddCommand(c.commandCatalogCmd())
+	for name := range removedCommandGroups {
+		r.AddCommand(removedCommand(name, removedCommandGroups[name]))
+	}
 	configureRootHelp(r)
 	return r
 }
@@ -550,10 +548,10 @@ func (c *cli) root() *cobra.Command {
 func configureRootHelp(root *cobra.Command) {
 	groups := map[string]string{
 		"version": "start", "init": "start", "status": "start", "doctor": "start", "verify": "start", "tui": "start",
-		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "invocation": "coordinate", "attention": "coordinate", "workspace": "coordinate",
-		"agent": "identity", "runtime": "identity", "profile": "identity",
-		"artifact": "knowledge", "document": "knowledge", "env": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
-		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations", "live": "operations",
+		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "attention": "coordinate", "workspace": "coordinate",
+		"agent": "identity", "profile": "identity",
+		"artifact": "knowledge", "document": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
+		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations",
 	}
 	descriptions := map[string]string{
 		"agent": "Manage governed identities, roles, scopes, and keys", "approval": "Request and resolve governed approvals",
@@ -561,9 +559,8 @@ func configureRootHelp(root *cobra.Command) {
 		"attention":  "List everything currently needing operator intervention",
 		"completion": "Generate shell completion source", "config": "Inspect and set user and project configuration",
 		"doctor":   "Diagnose project health and actionable findings",
-		"document": "Create and manage governed project documents", "env": "Manage governed project environment values",
-		"export": "Export project history as JSONL or Markdown", "history": "Inspect and search the signed event timeline",
-		"live":    "Serve, attach to, or tail a provider's live agent sessions",
+		"document": "Create and manage governed project documents",
+		"export":   "Export project history as JSONL or Markdown", "history": "Inspect and search the signed event timeline",
 		"message": "Post messages and manage recipient obligations", "mcp": "Serve the protocol-only MCP stdio interface",
 		"profile": "Inspect and select local signing profiles",
 		"status":  "Show a concise project operational summary",
@@ -576,46 +573,6 @@ func configureRootHelp(root *cobra.Command) {
 		if command.Short == "" {
 			command.Short = descriptions[command.Name()]
 		}
-	}
-}
-
-type invocationDeliveryResult = service.InvocationDeliveryResult
-
-func (c *cli) invocationDeliveryOutcome(invocationID, deliveryID string) (invocationDeliveryResult, error) {
-	// Retry a few times with short delays to handle the eventual-consistency
-	// window between the event commit and the daemon processing it.
-	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
-		state, err := c.svc.State()
-		if err != nil {
-			return invocationDeliveryResult{}, err
-		}
-		localHostID, _ := identity.LoadHostID()
-		result, exists := service.SummarizeInvocationDelivery(state, invocationID, deliveryID, localHostID)
-		if exists {
-			return result, nil
-		}
-		lastErr = errors.New("invocation not found after commit")
-		if attempt < 2 {
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
-	return invocationDeliveryResult{}, lastErr
-}
-
-// captureRuntimeSession opportunistically binds a freshly registered runtime
-// to the current Claude conversation, if any. It is best-effort: a missing
-// or unsaveable binding never fails registration itself.
-func (c *cli) captureRuntimeSession(runtimeID string) {
-	sessionID, adapter := sessionbind.Capture()
-	if sessionID == "" {
-		return
-	}
-	if err := sessionbind.Save(c.svc.Store.Root, runtimeID, sessionID, adapter); err != nil {
-		return
-	}
-	if !c.quiet {
-		_, _ = fmt.Fprintf(c.err, "captured %s session %s for runtime %s\n", cliui.SanitizeInline(adapter), cliui.SanitizeInline(sessionID), cliui.SanitizeInline(runtimeID))
 	}
 }
 
@@ -674,4 +631,25 @@ func autoRelocateStaleProfiles(projectID, root string) {
 		return
 	}
 	_ = identity.SaveUserConfig(updated)
+}
+
+// removedCommandGroups are the command groups restructure R4 (2026-12-11)
+// deleted, each with what to do instead. They stay as hidden stubs so an
+// agent or script with an old habit gets a pointed answer rather than a
+// generic "unknown command".
+var removedCommandGroups = map[string]string{
+	"invocation": "ask for work with `message post --kind ACTION` and own it as a task",
+	"runtime":    "an active agent identity is all an agent needs; there are no runtimes",
+	"live":       "OutBuild no longer serves or attaches to provider sessions",
+	"env":        "keep configuration in the repository or in a project document",
+}
+
+func removedCommand(name, instead string) *cobra.Command {
+	return &cobra.Command{
+		Use: name, Hidden: true, DisableFlagParsing: true, Args: cobra.ArbitraryArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return &controlplane.Error{Code: controlplane.CodeValidation,
+				Message: fmt.Sprintf("`outbuild %s` was removed: %s", name, instead)}
+		},
+	}
 }

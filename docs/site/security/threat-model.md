@@ -33,8 +33,6 @@ Human-tier policy is an auditable governance control, not biometric proof. Displ
 
 ## Operational assumptions
 
-- Interactive PTY delivery is local-host only.
-- One interactive terminal is dedicated to one supervised runtime.
 - Production services use TLS, authentication, bounded pools, and secret-mounted keys.
-- Operators protect backups, keyrings, connector configuration, and provider credentials.
+- Operators protect backups, keyrings, and provider credentials.
 - Agents remain responsible for reviewing untrusted instruction content even when transport is authentic.

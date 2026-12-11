@@ -238,39 +238,6 @@ var switchRoleForm = &ActionForm{
 		return m, nil
 	},
 }
-var invocationPolicyForm = &ActionForm{
-	Title: "Invocation policy",
-	Hint:  "Controls which agents may wake this target. Sensitive work can remain human-gated.",
-	Fields: []FormField{
-		{Label: "Mode", Options: []string{"MANUAL", "TRUSTED", "AUTOMATIC", "DISABLED"}, Required: true},
-		{Label: "Trusted actors (comma-separated)", Placeholder: ""},
-		{Label: "Allowed scopes (comma-separated)", Placeholder: "src"},
-		{Label: "Require human for sensitive", Options: []string{"yes", "no"}, Required: true},
-		{Label: "Default consumer", Options: []string{"EITHER", "INTERACTIVE_ONLY", "WORKER_ONLY"}, Required: true},
-		{Label: "Allowed consumers (comma-separated)", Placeholder: "INTERACTIVE_ONLY,WORKER_ONLY,EITHER"},
-		{Label: "Preferred interactive runtime", Placeholder: ""},
-	},
-	Build: func(values []string) (any, error) {
-		requireHuman := strings.EqualFold(values[3], "yes") || strings.EqualFold(values[3], "true")
-		return model.InvocationPolicyUpdated{
-			Mode: strings.ToUpper(values[0]), TrustedActors: splitCSV(values[1]),
-			AllowedScopes:                 splitCSV(values[2]),
-			DefaultConsumerMode:           model.ConsumerMode(strings.ToUpper(values[4])),
-			AllowedConsumerModes:          consumerModeValues(splitCSV(values[5])),
-			PreferredInteractiveRuntimeID: values[6],
-			RequireHumanForSensitive:      requireHuman,
-		}, nil
-	},
-}
-
-func consumerModeValues(values []string) []model.ConsumerMode {
-	result := make([]model.ConsumerMode, 0, len(values))
-	for _, value := range values {
-		result = append(result, model.ConsumerMode(strings.ToUpper(value)))
-	}
-	return result
-}
-
 var (
 	actActivate = RowAction{Key: "a", Label: "activate", EventType: "agent.activate", Form: activateForm}
 	// actChangeRole is the owner/orchestrator-administered counterpart to
@@ -306,12 +273,9 @@ var (
 			return m, nil
 		},
 	}
-	actInvocationPolicy = RowAction{
-		Key: "p", Label: "policy", EventType: "invocation.policy.update", Form: invocationPolicyForm,
-	}
 	actRevoke = RowAction{
 		Key: "x", Label: "revoke", EventType: "agent.revoke", Confirm: true,
-		Payload: func() any { return model.RuntimeStatusChanged{Reason: "revoked from control room"} },
+		Payload: func() any { return model.AgentRevoked{Reason: "revoked from control room"} },
 		Prompt:  func(id string) string { return "Revoke " + id + "? This cannot be reversed." },
 	}
 	// "e" not "n": the row-list's "n" key is globally reserved for opening
@@ -383,7 +347,7 @@ func revokeActionFor(a model.Agent, id, actor string) RowAction {
 			},
 			CollectsPassphrase: true,
 			Build: func(v []string) (any, error) {
-				return model.RuntimeStatusChanged{Reason: "revoked from control room"}, nil
+				return model.AgentRevoked{Reason: "revoked from control room"}, nil
 			},
 			ConfirmIf: func(any) (bool, string) { return true, "Revoke " + id + "? This cannot be reversed." },
 		},
@@ -417,9 +381,6 @@ func agentActionsFor(a model.Agent, id, actor string, role model.Role) []RowActi
 			acts = append(acts, actRename, revoke)
 		case "REVOKED":
 			acts = append(acts, actDelete)
-		}
-		if a.PrincipalType == model.PrincipalAgent && a.Status == "ACTIVE" {
-			acts = append(acts, actInvocationPolicy)
 		}
 	}
 	if elevated && id == actor {

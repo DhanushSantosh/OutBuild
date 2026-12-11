@@ -17,7 +17,7 @@ const runsPerPage = 3;
 const auditPages = [
   { name: "home", path: "/" },
   { name: "guide", path: "/start/quickstart/" },
-  { name: "delivery", path: "/agents/delivery/" },
+  { name: "integrations", path: "/agents/integrations/" },
   { name: "reference", path: "/reference/cli/" }
 ];
 

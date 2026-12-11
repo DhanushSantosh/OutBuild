@@ -14,7 +14,7 @@ PostgreSQL is the source of truth in team mode. Local SQLite projections and str
 
 Track transaction latency, project-head lock wait, rejected conflicts, idempotent replays, stream and cache lag, queue depth, database pool pressure, signature failures, rate limiting, and migration progress.
 
-Structured diagnostics must identify the project, sequence, operation, and failure class without logging private keys, connector secrets, or sensitive payload bodies.
+Structured diagnostics must identify the project, sequence, operation, and failure class without logging private keys or sensitive payload bodies.
 
 ## Service or database outage
 
@@ -26,12 +26,6 @@ Structured diagnostics must identify the project, sequence, operation, and failu
 ## Rebuild a local cache
 
 Stop the local daemon through supported lifecycle commands, preserve project evidence, and follow `doctor` output. The daemon can resume from its cursor or rebuild the canonical JSON projection from PostgreSQL. Do not promote the cache to authority.
-
-## Delivery recovery
-
-Delivery attempts use bounded leases. After a daemon crash, an expired attempt is recorded as timed out before retry. Only one unexpired automatic attempt may exist for an invocation/runtime pair.
-
-Interactive sessions submit `runtime.offline` and remove their socket on clean exit. After a crash, heartbeat expiry determines offline state.
 
 ## Backups and rollback
 

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,12 +15,11 @@ import (
 func TestControlRoomRendersWorkforceAndOperationalViews(t *testing.T) {
 	instance := newTestService(t)
 	registerAgent(t, instance, "claude-builder", model.Role("MEMBER"), "src")
-	if _, err := instance.Execute("claude-builder", "runtime.register", "runtime-builder",
-		model.RuntimeRegistered{AgentID: "claude-builder", Connector: "MANUAL", MaxConcurrent: 1}); err != nil {
+	if _, err := instance.Execute("claude-builder", "task.create", "task-control",
+		model.TaskCreated{Title: "room review", Repository: "r", Branch: "main", Resources: []string{"src/room"}, Risk: "ROUTINE"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := instance.Execute("owner", "invocation.request", "inv-control",
-		model.InvocationRequested{Target: "claude-builder", Instruction: "Review control room"}); err != nil {
+	if _, err := instance.Execute("claude-builder", "task.claim", "task-control", model.TaskClaimed{}); err != nil {
 		t.Fatal(err)
 	}
 	rendered, err := RenderForTest(instance, "owner", 140, 40)
@@ -30,63 +28,11 @@ func TestControlRoomRendersWorkforceAndOperationalViews(t *testing.T) {
 	}
 	for _, expected := range []string{
 		"TEAM", "Command", "Work", "Team", "Relay", "Project",
-		"inv-control", "Overview", "My work", "RECENT EVENTS",
+		"room review", "Overview", "My work", "RECENT EVENTS",
 	} {
 		if !strings.Contains(rendered, expected) {
 			t.Errorf("control room missing %q", expected)
 		}
-	}
-}
-
-// TestWorkforceSignalIsStableAcrossMultipleRuntimeRecords is the regression
-// test for a real bug: an agent can end up with more than one AgentRuntime
-// record (a stale, revoked one left behind alongside its current, live
-// one -- registering under a new runtime ID never removes an older record
-// for the same agent). workforce() used to keep whichever matching record
-// its range over the AgentRuntimes map happened to visit last -- and Go
-// deliberately randomizes map iteration order on every single range call,
-// so the exact same, unchanged state rendered a *different* signal from
-// one call to the next: 42 of 50 real runs of this exact scenario showed
-// "REVOKED" and the other 8 showed "ONLINE", with no state change between
-// them. Builds an agent with an old, revoked runtime and a newer, online
-// one and asserts every one of many renders agrees on the most recent
-// record (ONLINE), never flickering back to the stale one.
-func TestWorkforceSignalIsStableAcrossMultipleRuntimeRecords(t *testing.T) {
-	older := time.Now().Add(-time.Hour)
-	newer := time.Now()
-	m := Model{
-		state: model.State{
-			Agents: map[string]model.Agent{
-				"claude-henry": {ID: "claude-henry", DisplayName: "claude-henry", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
-			},
-			AgentRuntimes: map[string]model.AgentRuntime{
-				"henry-test":   {ID: "henry-test", AgentID: "claude-henry", Status: "REVOKED", Health: "UNKNOWN", RegisteredAt: older, LastSeenAt: older},
-				"claude-henry": {ID: "claude-henry", AgentID: "claude-henry", Status: "ONLINE", Health: "HEALTHY", RegisteredAt: newer, LastSeenAt: newer},
-			},
-		},
-	}
-	p := colors()
-	for i := 0; i < 50; i++ {
-		out := m.workforce(p, 100)
-		if !strings.Contains(out, "ONLINE") || strings.Contains(out, "REVOKED") {
-			t.Fatalf("iteration %d: expected a stable ONLINE signal for HENRY, got:\n%s", i, out)
-		}
-	}
-}
-
-func TestWorkforceShowsAvailableRuntimeWhenNewerRecordIsOffline(t *testing.T) {
-	older := time.Now().Add(-time.Hour)
-	newer := time.Now()
-	m := Model{state: model.State{
-		Agents: map[string]model.Agent{"reviewer": {ID: "reviewer", Status: "ACTIVE", PrincipalType: model.PrincipalAgent}},
-		AgentRuntimes: map[string]model.AgentRuntime{
-			"working": {ID: "working", AgentID: "reviewer", Status: "ONLINE", Health: "HEALTHY", LastSeenAt: older},
-			"unused":  {ID: "unused", AgentID: "reviewer", Status: "OFFLINE", LastSeenAt: newer},
-		},
-	}}
-	out := m.workforce(colors(), 100)
-	if !strings.Contains(out, "ONLINE") || strings.Contains(out, "OFFLINE") {
-		t.Fatalf("an available runtime should win over a newer inactive record:\n%s", out)
 	}
 }
 
@@ -109,24 +55,6 @@ func TestWorkforceFallsBackToAgentIDWhenDisplayNameIsBlank(t *testing.T) {
 	}
 }
 
-func TestOverviewDoesNotConflateMessagingAndRuntimePresence(t *testing.T) {
-	m := Model{state: model.State{
-		Agents: map[string]model.Agent{
-			"reviewer": {ID: "reviewer", DisplayName: "Reviewer", Status: "ACTIVE", PrincipalType: model.PrincipalAgent},
-		},
-		AgentRuntimes: map[string]model.AgentRuntime{},
-	}}
-	out := m.workforce(colors(), 100)
-	for _, want := range []string{"MESSAGES", "RUNTIME", "READY", "NO RUNTIME", "messages and requests still work"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("workforce should show %q without an execution runtime:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, "OFFLINE") {
-		t.Fatalf("runtime absence must not label the agent offline:\n%s", out)
-	}
-}
-
 func TestAttentionExcludesCompletedTaskLeases(t *testing.T) {
 	soon := time.Now().Add(20 * time.Minute)
 	m := Model{state: model.State{Tasks: map[string]model.Task{
@@ -136,17 +64,6 @@ func TestAttentionExcludesCompletedTaskLeases(t *testing.T) {
 	out := m.attention(colors())
 	if strings.Contains(out, "done") || !strings.Contains(out, "open") {
 		t.Fatalf("attention should include only live task leases:\n%s", out)
-	}
-}
-
-func TestAttentionExcludesRevokedRuntimeHistory(t *testing.T) {
-	m := Model{state: model.State{AgentRuntimes: map[string]model.AgentRuntime{
-		"revoked": {ID: "revoked", Status: "REVOKED", Health: "DEGRADED"},
-		"active":  {ID: "active", Status: "ONLINE", Health: "DEGRADED"},
-	}}}
-	out := m.attention(colors())
-	if strings.Contains(out, "revoked") || !strings.Contains(out, "active") {
-		t.Fatalf("only active degraded runtime should need attention:\n%s", out)
 	}
 }
 
@@ -291,101 +208,6 @@ func TestCommandPaletteShowsInputAndMatchingCommands(t *testing.T) {
 	}
 }
 
-func TestInvocationRowActionsFollowStateAndAuthority(t *testing.T) {
-	state := model.State{Agents: map[string]model.Agent{
-		"claude-builder": {ID: "claude-builder", Role: model.Role("MEMBER"), Status: "ACTIVE"},
-		"owner":          {ID: "owner", Role: model.RoleOwner, Status: "ACTIVE"},
-	}}
-	cases := []struct {
-		status string
-		actor  string
-		want   []string
-	}{
-		{"PENDING", "claude-builder", []string{"claim", "reject", "redeliver"}},
-		{"CLAIMED", "claude-builder", []string{"start", "reject"}},
-		{"RUNNING", "claude-builder", []string{"wait", "complete"}},
-		{"WAITING", "claude-builder", []string{"resume", "complete"}},
-		{"PENDING", "owner", []string{"redeliver", "cancel"}},
-		{"COMPLETED", "owner", nil},
-	}
-	for _, testCase := range cases {
-		state.Invocations = map[string]model.Invocation{
-			"inv": {
-				ID: "inv", Target: "claude-builder", RequestedBy: "owner",
-				Status: testCase.status,
-			},
-		}
-		actions := invocationRowSource{}.Actions("inv", state, testCase.actor)
-		var got []string
-		if len(actions) > 0 {
-			got = make([]string, len(actions))
-			for index, action := range actions {
-				got[index] = action.Label
-			}
-		}
-		if !reflect.DeepEqual(got, testCase.want) {
-			t.Errorf("status=%s actor=%s actions=%v, want %v", testCase.status, testCase.actor, got, testCase.want)
-		}
-	}
-}
-
-func TestRuntimeRowActionsExposeDrainResumeAndRevoke(t *testing.T) {
-	state := model.State{
-		Agents: map[string]model.Agent{
-			"owner":          {ID: "owner", Role: model.RoleOwner, Status: "ACTIVE"},
-			"claude-builder": {ID: "claude-builder", Role: model.Role("MEMBER"), Status: "ACTIVE"},
-		},
-		AgentRuntimes: map[string]model.AgentRuntime{
-			"runtime": {ID: "runtime", AgentID: "claude-builder", Status: "ONLINE"},
-		},
-	}
-	actions := runtimeRowSource{}.Actions("runtime", state, "owner")
-	if got := []string{actions[0].Label, actions[1].Label}; !reflect.DeepEqual(got, []string{"drain", "revoke"}) {
-		t.Fatalf("online runtime actions=%v", got)
-	}
-	runtime := state.AgentRuntimes["runtime"]
-	runtime.Status = "DRAINING"
-	state.AgentRuntimes["runtime"] = runtime
-	actions = runtimeRowSource{}.Actions("runtime", state, "claude-builder")
-	if len(actions) != 2 || actions[0].Label != "resume" || actions[1].Label != "configure" {
-		t.Fatalf("draining runtime actions=%v", actions)
-	}
-}
-
-func TestControlRoomCreatesInvocationThroughGuidedForm(t *testing.T) {
-	instance := newTestService(t)
-	registerAgent(t, instance, "claude-builder", model.Role("MEMBER"), "src")
-	view, err := New(instance, "owner")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for index, name := range views {
-		if name == "Invocations" {
-			view.view, view.cursor = index, index
-			break
-		}
-	}
-	view.rowFocus = true
-	next, _ := view.openCreateForm()
-	view = next.(Model)
-	values := []string{"inv-tui", "claude-builder", "Review this layer", "Post findings", "HIGH", "", "", "src"}
-	for index, value := range values {
-		view.inputs[index].SetValue(value)
-	}
-	view.formFocus = len(view.inputs) - 1
-	view = pressKey(t, view, keyEnter())
-	if view.err != nil {
-		t.Fatal(view.err)
-	}
-	state, err := instance.State()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Invocations["inv-tui"].Priority != "HIGH" {
-		t.Fatalf("guided invocation was not created: %+v", state.Invocations["inv-tui"])
-	}
-}
-
 func TestOverviewCountsAgreeWithTheirNouns(t *testing.T) {
 	// A fresh project has exactly one principal: its owner.
 	m, err := New(newTestService(t), "owner")
@@ -394,7 +216,7 @@ func TestOverviewCountsAgreeWithTheirNouns(t *testing.T) {
 	}
 	m.width, m.height = 160, 40
 	out := ansi.Strip(m.overview(colors()))
-	for _, want := range []string{"1 agent ", "0 online runtimes", "0 open tasks", "0 running invocations"} {
+	for _, want := range []string{"1 agent ", "1 active", "0 open tasks", "0 inbox actions"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("overview should read %q:\n%s", want, out)
 		}

@@ -11,15 +11,15 @@ import (
 
 var approvalRequestForm = &ActionForm{
 	Title: "Request approval",
-	Hint:  "Expiry also applies to takeover and shared-write approvals; contract/invocation approvals require one.",
+	Hint:  "Expiry also applies to takeover and shared-write approvals; contract approvals require one.",
 	Fields: []FormField{
 		{Label: "Approval ID", Placeholder: "approval-001", Required: true},
 		{Label: "Tier", Options: []string{"ORCHESTRATOR", "HUMAN"}},
 		{Label: "Action", Placeholder: "task.takeover:task-001", Required: true},
 		{Label: "Reason", Placeholder: ""},
 		{Label: "Affected (comma-separated)", Placeholder: ""},
-		{Label: "Subject JSON (contract/invocation)", Placeholder: ""},
-		{Label: "Subject digest (contract/invocation)", Placeholder: ""},
+		{Label: "Subject JSON (contract)", Placeholder: ""},
+		{Label: "Subject digest (contract)", Placeholder: ""},
 		{Label: "Expires in (duration)", Placeholder: "24h"},
 	},
 	Build: func(v []string) (any, error) {

@@ -8,64 +8,6 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
-func TestLegacyInvocationAndRuntimeProjectToCompatibilityDefaults(t *testing.T) {
-	state := model.State{}
-	requestData, err := json.Marshal(model.InvocationRequested{
-		Target: "claude-builder", Instruction: "Review the project",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ApplyEvent(&state, model.Event{
-		ID: "event-request", Time: time.Now().UTC(), Actor: "owner",
-		Type: "invocation.request", EntityID: "invocation", Data: requestData,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	runtimeData, err := json.Marshal(model.RuntimeRegistered{
-		AgentID: "claude-builder", Connector: "MCP", MaxConcurrent: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ApplyEvent(&state, model.Event{
-		ID: "event-runtime", Time: time.Now().UTC(), Actor: "claude-builder",
-		Type: "runtime.register", EntityID: "runtime", Data: runtimeData,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if state.Invocations["invocation"].ConsumerMode != model.ConsumerModeEither {
-		t.Fatalf("legacy invocation consumer mode=%q, want EITHER",
-			state.Invocations["invocation"].ConsumerMode)
-	}
-	if state.AgentRuntimes["runtime"].Kind != model.RuntimeKindWorker {
-		t.Fatalf("legacy runtime kind=%q, want WORKER", state.AgentRuntimes["runtime"].Kind)
-	}
-}
-
-func TestInteractiveRuntimeRegistersDefaultAutomaticPolicy(t *testing.T) {
-	state := model.State{}
-	runtimeData, err := json.Marshal(model.RuntimeRegistered{
-		AgentID: "interactive-agent", Connector: "INTERACTIVE", Kind: model.RuntimeKindInteractive, MaxConcurrent: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ApplyEvent(&state, model.Event{
-		ID: "event-runtime-interactive", Time: time.Now().UTC(), Actor: "interactive-agent",
-		Type: "runtime.register", EntityID: "interactive-runtime", Data: runtimeData,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	policy, ok := state.InvocationPolicies["interactive-agent"]
-	if !ok {
-		t.Fatal("expected default invocation policy to be set for interactive-agent, got none")
-	}
-	if policy.Mode != "AUTOMATIC" {
-		t.Fatalf("expected policy mode AUTOMATIC, got %q", policy.Mode)
-	}
-}
-
 func TestApprovalProjectionPreservesSubjectAndExpiry(t *testing.T) {
 	state := model.State{Approvals: map[string]model.Approval{}}
 	expires := time.Now().UTC().Add(time.Hour)
@@ -225,5 +167,60 @@ func TestUnknownEventTypeProjectsToNothing(t *testing.T) {
 	after, _ := json.Marshal(state)
 	if string(before) != string(after) {
 		t.Fatalf("unknown events changed state:\n before %s\n after  %s", before, after)
+	}
+}
+
+// Restructure R4 removed invocations, runtimes, and env values. Their events
+// stay in existing logs and must replay as no-ops rather than fail.
+func TestRemovedFeatureEventsProjectToNothing(t *testing.T) {
+	state := model.EmptyState()
+	before, _ := json.Marshal(state)
+	events := map[string]string{
+		"invocation.request":       `{"target":"claude-builder","instruction":"Review"}`,
+		"invocation.claim":         `{"runtime_id":"rt-1"}`,
+		"invocation.complete":      `{"summary":"done"}`,
+		"invocation.policy.update": `{"mode":"TRUSTED"}`,
+		"runtime.register":         `{"agent_id":"claude-builder","connector":"MCP","max_concurrent":1}`,
+		"runtime.heartbeat":        `{"health":"HEALTHY"}`,
+		"env.set":                  `{"key":"API","value":"x"}`,
+		"env.delete":               `{"key":"API"}`,
+	}
+	for typ, data := range events {
+		if model.KnownEventType(typ) {
+			t.Fatalf("%s should no longer be a known event type", typ)
+		}
+		if err := ApplyEvent(&state, model.Event{
+			ID: "evt-" + typ, Time: time.Now().UTC(), Actor: "owner", Type: typ,
+			EntityID: "x", Data: json.RawMessage(data),
+		}); err != nil {
+			t.Fatalf("%s should replay without error, got %v", typ, err)
+		}
+	}
+	after, _ := json.Marshal(state)
+	if string(before) != string(after) {
+		t.Fatalf("removed-feature events changed state:\n before %s\n after  %s", before, after)
+	}
+}
+
+// Retired event types (decision.*, message.resolve) can no longer be
+// written, but historical events must still project.
+func TestRetiredDecisionEventStillProjects(t *testing.T) {
+	state := model.EmptyState()
+	data, err := json.Marshal(model.DecisionPayload{Title: "Use SQLite", Statement: "Personal mode uses SQLite."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if model.Writable("decision.create") || !model.KnownEventType("decision.create") {
+		t.Fatal("decision.create must be known (readable) but not writable")
+	}
+	if err = ApplyEvent(&state, model.Event{
+		ID: "evt-decision", Time: time.Now().UTC(), Actor: "owner", Type: "decision.create",
+		EntityID: "use-sqlite", Data: data,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	doc, ok := state.Documents["use-sqlite"]
+	if !ok || doc.Title != "Use SQLite" || len(doc.Tags) != 1 || doc.Tags[0] != "decision" {
+		t.Fatalf("retired decision did not project to a decision-tagged document: %+v", doc)
 	}
 }

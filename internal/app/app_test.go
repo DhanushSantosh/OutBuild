@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,14 +26,11 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/daemon"
 	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
-	"github.com/DhanushSantosh/OutBuild/internal/interactiveserve"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
 	"github.com/DhanushSantosh/OutBuild/internal/service"
-	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
-	"github.com/creack/pty"
 )
 
 func TestArtifactVerifyPlainOutputIsAReadableReceipt(t *testing.T) {
@@ -134,7 +130,7 @@ func TestFoundationHealthCommandsHaveIntentionalPlainViews(t *testing.T) {
 		command []string
 		want    []string
 	}{
-		{command: []string{"status"}, want: []string{"Project status", "Agents", "Tasks", "Invocations", "Integrity"}},
+		{command: []string{"status"}, want: []string{"Project status", "Agents", "Tasks", "Approvals", "Integrity"}},
 		{command: []string{"verify"}, want: []string{"Integrity verified", "Events", "Consistency", "Connectivity"}},
 		{command: []string{"doctor"}, want: []string{"Project health", "Integrity", "Findings", "Binary"}},
 	}
@@ -560,65 +556,27 @@ func cleanupProjectDaemon(t *testing.T, projectRoot string) {
 	})
 }
 
-func TestClaudeAttachDoesNotRequireInitializedProject(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/runtimes/runtime-one/events" {
-			http.NotFound(response, request)
-			return
-		}
-		response.Header().Set("Content-Type", "text/event-stream")
-		response.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-	var stdout, stderr bytes.Buffer
-	if err := Run([]string{"live", "attach", "--provider", "claude", "--runtime", "runtime-one", "--server", server.URL}, &stdout, &stderr); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// TestCodexAttachDoesNotRequireInitializedProject guards against exactly
-// the bug found live this session: codex serve/attach were added to
-// PersistentPreRunE's project-init exemption list initially only for
-// claude, so `codex attach` failed with "open project runtime: ... no
-// such file or directory" from any directory that wasn't itself an
-// initialized outbuild project, even though attach has nothing to do
-// with this project's own store.
-func TestCodexAttachDoesNotRequireInitializedProject(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/runtimes/runtime-one/events" {
-			http.NotFound(response, request)
-			return
-		}
-		response.Header().Set("Content-Type", "text/event-stream")
-		response.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-	var stdout, stderr bytes.Buffer
-	if err := Run([]string{"live", "attach", "--provider", "codex", "--runtime", "runtime-one", "--server", server.URL}, &stdout, &stderr); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestLiveTailRemoved is the regression test for RFC 0034: `live tail`
 // (file-based, Claude-only transcript watching, superseded by
 // `live attach`'s broker-subscription model) is gone -- `live` now offers
 // only `serve` and `attach`, for both providers.
-func TestLiveTailRemoved(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if err := Run([]string{"live", "tail", "--session", "whatever"}, &stdout, &stderr); err == nil {
-		t.Fatal("expected `live tail` to no longer exist")
+func TestRemovedCommandsExplainTheReplacement(t *testing.T) {
+	for _, args := range [][]string{
+		{"live", "tail"}, {"live", "attach"}, {"invocation", "request", "--to", "x"}, {"invocation", "listen"},
+		{"runtime", "register"}, {"runtime", "worker", "--help"}, {"env", "set", "A", "b"}, {"message", "resolve", "--id", "m1"},
+	} {
+		var stdout, stderr bytes.Buffer
+		err := Run(append(args, "--project", t.TempDir()), &stdout, &stderr)
+		if err == nil || !strings.Contains(err.Error()+stderr.String(), "was removed") {
+			t.Fatalf("%v: want a 'was removed' explanation, got err=%v stderr=%s", args, err, stderr.String())
+		}
 	}
-	stdout.Reset()
-	stderr.Reset()
-	if err := Run([]string{"live", "--help"}, &stdout, &stderr); err != nil {
-		t.Fatalf("live --help: %v\n%s", err, stderr.String())
-	}
-	help := stdout.String()
-	if strings.Contains(help, "  tail") {
-		t.Fatalf("`live --help` should no longer list a tail sub-command: %s", help)
-	}
-	if !strings.Contains(help, "serve") || !strings.Contains(help, "attach") {
-		t.Fatalf("`live --help` should still list serve and attach: %s", help)
+	for _, document := range CommandDocumentation() {
+		for _, removed := range []string{"outbuild invocation", "outbuild runtime", "outbuild env", "outbuild live", "outbuild message resolve"} {
+			if document.Path == removed || strings.HasPrefix(document.Path, removed+" ") {
+				t.Fatalf("removed command %q must stay out of the documented surface", document.Path)
+			}
+		}
 	}
 }
 
@@ -1704,53 +1662,6 @@ func TestDoctorReportsRuntimeAndBootstrapProblems(t *testing.T) {
 	}
 }
 
-func TestInvocationAndRuntimeCLIWorkflow(t *testing.T) {
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	run := func(args ...string) {
-		t.Helper()
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
-		}
-	}
-	run("init", "--non-interactive", "--owner", "owner", "--mode", "personal")
-	run("agent", "register", "--id", "claude-builder")
-	run("agent", "activate", "--id", "claude-builder", "--role", "AGENT", "--scope", "src", "--actor", "owner")
-	run("runtime", "register", "--actor", "claude-builder", "--id", "runtime-builder",
-		"--agent", "claude-builder", "--connector", "MCP", "--max-concurrent", "1")
-	run("runtime", "heartbeat", "--actor", "claude-builder", "--id", "runtime-builder")
-	run("invocation", "policy", "set", "--agent", "claude-builder", "--mode", "AUTOMATIC", "--actor", "owner")
-	run("invocation", "request", "--id", "inv-cli", "--to", "claude-builder",
-		"--instruction", "Review the CLI workflow", "--priority", "URGENT", "--actor", "owner")
-	run("invocation", "next", "--actor", "claude-builder", "--runtime", "runtime-builder")
-	if !bytes.Contains(out.Bytes(), []byte(`"found":true`)) ||
-		!bytes.Contains(out.Bytes(), []byte(`"id":"inv-cli"`)) {
-		t.Fatalf("CLI did not return the pending invocation: %s", out.String())
-	}
-	run("invocation", "claim", "--actor", "claude-builder", "--id", "inv-cli", "--runtime", "runtime-builder")
-	run("invocation", "start", "--actor", "claude-builder", "--id", "inv-cli", "--summary", "started")
-	run("invocation", "complete", "--actor", "claude-builder", "--id", "inv-cli", "--summary", "done")
-	run("invocation", "list", "--status", "COMPLETED")
-	if !bytes.Contains(out.Bytes(), []byte(`"status":"COMPLETED"`)) {
-		t.Fatalf("CLI did not return the completed invocation: %s", out.String())
-	}
-	run("status", "--details")
-	if !bytes.Contains(out.Bytes(), []byte(`"online_runtimes"`)) ||
-		!bytes.Contains(out.Bytes(), []byte(`"invocations_completed":1`)) {
-		t.Fatalf("status --details did not summarize project state: %s", out.String())
-	}
-	run("config", "--details")
-	if !bytes.Contains(out.Bytes(), []byte(`"max_delivery_attempts":10`)) {
-		t.Fatalf("config --details omitted invocation limits: %s", out.String())
-	}
-}
-
 // TestTaskLockCreatesAndClaimsInOneStep guards `task lock`, added to close a
 // real gap: `task claim --worktree` only acquires a lock for a task that
 // already exists, and `task create` requires a title, summary, repository,
@@ -1866,152 +1777,6 @@ func TestTaskLockConflictsOnlyForTheSameWorktree(t *testing.T) {
 	}
 }
 
-// TestInvocationRequestDeliversDirectlyToRegisteredInteractiveSession guards
-// the direct-invocation path decided live this session: requesting an
-// invocation for a runtime with a registered interactive session (see
-// internal/interactiveserve) must wake that session's real terminal as part
-// of the same command, with no separate worker or polling process — the
-// agent-to-agent "invoke directly" behavior the user asked for in place of a
-// watcher script.
-func TestInvocationRequestDeliversDirectlyToLiveInteractiveSession(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("interactive PTY delivery is not supported on Windows")
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not available")
-	}
-	interactiveTempDirectory := t.TempDir()
-	t.Setenv("TMPDIR", "/tmp")
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	run := func(args ...string) {
-		t.Helper()
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
-		}
-	}
-
-	run("init", "--non-interactive", "--owner", "owner", "--mode", "personal")
-	run("agent", "register", "--id", "opencode-agent")
-	run("agent", "activate", "--id", "opencode-agent", "--role", "AGENT", "--scope", "src", "--actor", "owner")
-	run("runtime", "register", "--actor", "opencode-agent", "--id", "opencode-runtime",
-		"--agent", "opencode-agent", "--kind", "INTERACTIVE",
-		"--connector", "INTERACTIVE", "--max-concurrent", "1")
-	run("invocation", "policy", "set", "--agent", "opencode-agent", "--mode", "AUTOMATIC", "--actor", "owner")
-
-	// Stand up a live session the same way `runtime interactive-serve`
-	// does, without going through the CLI's Run() — that command calls
-	// os.Exit on completion, which would kill this test process.
-	controlMaster, controlSlave, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer controlMaster.Close()
-	defer controlSlave.Close()
-	var stdout bytes.Buffer
-	var stdoutMu sync.Mutex
-	stdinR, stdinW := io.Pipe()
-	t.Cleanup(func() { _ = stdinW.Close() })
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	// Desktop providers commonly inherit a private TMPDIR while the daemon
-	// inherits /tmp. The control path must remain identical across that
-	// process boundary.
-	t.Setenv("TMPDIR", interactiveTempDirectory)
-	go func() {
-		_, _ = interactiveserve.Serve(ctx, interactiveserve.ServeOptions{
-			ProjectRoot: project, RuntimeID: "opencode-runtime",
-			Command:   []string{"bash", "-c", "cat"},
-			ControlFD: int(controlSlave.Fd()), Stdin: stdinR,
-			Stdout: syncWriterFor(&stdoutMu, &stdout),
-		})
-	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for !interactiveserve.Alive(context.Background(), project, "opencode-runtime") {
-		if time.Now().After(deadline) {
-			t.Fatal("expected the live session to become dialable")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	run("runtime", "heartbeat", "--actor", "opencode-agent", "--id", "opencode-runtime",
-		"--endpoint-id", "test-opencode-endpoint")
-
-	run("invocation", "request", "--id", "inv-direct", "--to", "opencode-agent",
-		"--instruction", "say hi", "--consumer", "INTERACTIVE_ONLY", "--runtime", "opencode-runtime", "--actor", "owner")
-	if bytes.Contains(out.Bytes(), []byte(`"warnings"`)) {
-		t.Fatalf("expected no delivery warnings against a live session: %s", out.String())
-	}
-
-	deadline = time.Now().Add(5 * time.Second)
-	for {
-		stdoutMu.Lock()
-		text := stdout.String()
-		stdoutMu.Unlock()
-		if strings.Contains(text, "inv-direct") && strings.Contains(text, "opencode-agent") {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("expected the invocation to be delivered directly into the live session, got:\n%s", text)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-// syncWriterFor adapts a mutex-guarded bytes.Buffer to io.Writer for a
-// concurrently-written test double.
-func syncWriterFor(mu *sync.Mutex, buf *bytes.Buffer) io.Writer {
-	return &lockedWriter{mu: mu, buf: buf}
-}
-
-type lockedWriter struct {
-	mu  *sync.Mutex
-	buf *bytes.Buffer
-}
-
-func (w *lockedWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.buf.Write(p)
-}
-
-// TestInvocationRequestWithoutRegisteredSessionIsUnaffected guards the
-// common case — a headless worker, not a live interactive session — where
-// direct delivery must stay silent and invocation.request's result shape
-// must stay exactly what it always was.
-func TestInvocationRequestWithoutRegisteredSessionIsUnaffected(t *testing.T) {
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	run := func(args ...string) {
-		t.Helper()
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
-		}
-	}
-	run("init", "--non-interactive", "--owner", "owner", "--mode", "personal")
-	run("agent", "register", "--id", "claude-builder")
-	run("agent", "activate", "--id", "claude-builder", "--role", "AGENT", "--scope", "src", "--actor", "owner")
-	run("invocation", "policy", "set", "--agent", "claude-builder", "--mode", "AUTOMATIC", "--actor", "owner")
-	run("invocation", "request", "--id", "inv-headless", "--to", "claude-builder", "--instruction", "say hi", "--actor", "owner")
-	if bytes.Contains(out.Bytes(), []byte(`"warnings"`)) {
-		t.Fatalf("expected no warnings when the target has no registered interactive session: %s", out.String())
-	}
-	if !bytes.Contains(out.Bytes(), []byte(`"entity_id":"inv-headless"`)) {
-		t.Fatalf("expected the usual signed event shape: %s", out.String())
-	}
-}
-
 // Note: the old double-binding guard tested here (registering the same
 // tmux pane to two different runtimes) no longer applies — there is no
 // registration step anymore. The equivalent guarantee (a runtime can't be
@@ -2019,296 +1784,6 @@ func TestInvocationRequestWithoutRegisteredSessionIsUnaffected(t *testing.T) {
 // when another live process already owns a runtime's deterministic socket,
 // covered by TestServeSecondInstanceRefusesWhileFirstIsLive in
 // internal/interactiveserve.
-
-func TestInvocationRedeliverRejectsUnknownID(t *testing.T) {
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	run := func(args ...string) error {
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
-	}
-	if err := run("init", "--non-interactive", "--owner", "owner", "--mode", "personal"); err != nil {
-		t.Fatalf("init: %v\n%s", err, stderr.String())
-	}
-	if err := run("invocation", "redeliver", "--id", "no-such-invocation"); err == nil {
-		t.Fatal("expected redeliver of an unknown invocation ID to fail")
-	}
-}
-
-func TestInvocationRedeliverRejectsNonPendingInvocation(t *testing.T) {
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	run := func(args ...string) {
-		t.Helper()
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
-		}
-	}
-	run("init", "--non-interactive", "--owner", "owner", "--mode", "personal")
-	run("agent", "register", "--id", "claude-builder")
-	run("agent", "activate", "--id", "claude-builder", "--role", "AGENT", "--scope", "src", "--actor", "owner")
-	run("runtime", "register", "--actor", "claude-builder", "--id", "runtime-builder",
-		"--agent", "claude-builder", "--connector", "MCP", "--max-concurrent", "1")
-	run("runtime", "heartbeat", "--actor", "claude-builder", "--id", "runtime-builder")
-	run("invocation", "policy", "set", "--agent", "claude-builder", "--mode", "AUTOMATIC", "--actor", "owner")
-	run("invocation", "request", "--id", "inv-done", "--to", "claude-builder", "--instruction", "say hi", "--actor", "owner")
-	run("invocation", "claim", "--actor", "claude-builder", "--id", "inv-done", "--runtime", "runtime-builder")
-	run("invocation", "start", "--actor", "claude-builder", "--id", "inv-done", "--summary", "started")
-	run("invocation", "complete", "--actor", "claude-builder", "--id", "inv-done", "--summary", "done")
-
-	out.Reset()
-	stderr.Reset()
-	err := Run([]string{"invocation", "redeliver", "--id", "inv-done", "--runtime", "runtime-builder",
-		"--actor", "owner", "--project", project, "--json"}, &out, &stderr)
-	if err == nil {
-		t.Fatal("expected redeliver of a COMPLETED invocation to fail")
-	}
-}
-
-// TestInvocationRedeliverReachesSessionMissedByRequest guards the actual
-// point of the redeliver command: a PENDING invocation whose original
-// direct-delivery nudge never landed (no live session existed yet at
-// request time) can be manually re-nudged once a live session comes up,
-// without creating a new invocation or event.
-func TestInvocationRedeliverReachesSessionMissedByRequest(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("interactive PTY delivery is not supported on Windows")
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not available")
-	}
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	run := func(args ...string) {
-		t.Helper()
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
-		}
-	}
-
-	run("init", "--non-interactive", "--owner", "owner", "--mode", "personal")
-	run("agent", "register", "--id", "opencode-runner")
-	run("agent", "activate", "--id", "opencode-runner", "--role", "AGENT", "--scope", "src", "--actor", "owner")
-	run("runtime", "register", "--actor", "opencode-runner", "--id", "opencode-runtime",
-		"--agent", "opencode-runner", "--kind", "INTERACTIVE",
-		"--connector", "INTERACTIVE", "--max-concurrent", "1")
-	run("invocation", "policy", "set", "--agent", "opencode-runner", "--mode", "AUTOMATIC", "--actor", "owner")
-
-	// No live session exists yet, so this request's own nudge is silently a
-	// no-op — the whole point of the test is to confirm redeliver can still
-	// reach the runtime later.
-	run("invocation", "request", "--id", "inv-missed", "--to", "opencode-runner",
-		"--instruction", "say hi", "--consumer", "INTERACTIVE_ONLY", "--runtime", "opencode-runtime", "--actor", "owner")
-	if !bytes.Contains(out.Bytes(), []byte(`"outcome":"UNAVAILABLE"`)) {
-		t.Fatalf("expected an unavailable delivery result while the session is offline: %s", out.String())
-	}
-
-	controlMaster, controlSlave, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer controlMaster.Close()
-	defer controlSlave.Close()
-	var stdout bytes.Buffer
-	var stdoutMu sync.Mutex
-	stdinR, stdinW := io.Pipe()
-	t.Cleanup(func() { _ = stdinW.Close() })
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() {
-		_, _ = interactiveserve.Serve(ctx, interactiveserve.ServeOptions{
-			ProjectRoot: project, RuntimeID: "opencode-runtime",
-			Command:   []string{"bash", "-c", "cat"},
-			ControlFD: int(controlSlave.Fd()), Stdin: stdinR,
-			Stdout: syncWriterFor(&stdoutMu, &stdout),
-		})
-	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for !interactiveserve.Alive(context.Background(), project, "opencode-runtime") {
-		if time.Now().After(deadline) {
-			t.Fatal("expected the live session to become dialable")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	run("runtime", "heartbeat", "--actor", "opencode-runner", "--id", "opencode-runtime",
-		"--endpoint-id", "test-redelivery-endpoint")
-
-	run("invocation", "redeliver", "--id", "inv-missed", "--runtime", "opencode-runtime", "--actor", "owner")
-	if bytes.Contains(out.Bytes(), []byte(`"warnings"`)) {
-		t.Fatalf("expected no delivery warnings against a now-live session: %s", out.String())
-	}
-
-	deadline = time.Now().Add(5 * time.Second)
-	for {
-		stdoutMu.Lock()
-		text := stdout.String()
-		stdoutMu.Unlock()
-		if strings.Contains(text, "inv-missed") && strings.Contains(text, "opencode-runner") {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("expected redeliver to reach the now-live session, got:\n%s", text)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-func TestPinInteractiveServeArgsAppliesAnExistingBinding(t *testing.T) {
-	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
-	root := t.TempDir()
-	if err := sessionbind.Save(root, "claude-henry", "pinned-session-id", "claude"); err != nil {
-		t.Fatal(err)
-	}
-	got := pinInteractiveServeArgs(root, "claude-henry", []string{"claude", "--dangerously-skip-permissions", "--continue"})
-	want := []string{"claude", "--dangerously-skip-permissions", "--resume", "pinned-session-id"}
-	if len(got) != len(want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got %v, want %v", got, want)
-		}
-	}
-}
-
-func TestPinInteractiveServeArgsNoOpWithoutAnyBinding(t *testing.T) {
-	root := t.TempDir()
-	in := []string{"claude", "--continue"}
-	got := pinInteractiveServeArgs(root, "claude-henry", in)
-	if len(got) != len(in) {
-		t.Fatalf("expected args untouched with no binding on record, got %v", got)
-	}
-	for i := range in {
-		if got[i] != in[i] {
-			t.Fatalf("expected args untouched with no binding on record, got %v", got)
-		}
-	}
-}
-
-func TestPinInteractiveServeArgsOnlyAppliesTheMatchingRuntimesBinding(t *testing.T) {
-	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
-	root := t.TempDir()
-	if err := sessionbind.Save(root, "HULK", "hulks-session-id", "agy"); err != nil {
-		t.Fatal(err)
-	}
-	in := []string{"claude", "--continue"}
-	got := pinInteractiveServeArgs(root, "claude-henry", in)
-	if len(got) != len(in) {
-		t.Fatalf("expected HENRY's args untouched by HULK's binding, got %v", got)
-	}
-	for i := range in {
-		if got[i] != in[i] {
-			t.Fatalf("expected HENRY's args untouched by HULK's binding, got %v", got)
-		}
-	}
-}
-
-func TestWithClaudeAllowOutBuildRejectsNonClaudeCommand(t *testing.T) {
-	executablePath := func() (string, error) { return "/usr/bin/outbuild", nil }
-	if _, err := withClaudeAllowOutBuild([]string{"bash"}, executablePath); err == nil {
-		t.Fatal("expected an error when the wrapped command is not claude")
-	}
-	if _, err := withClaudeAllowOutBuild(nil, executablePath); err == nil {
-		t.Fatal("expected an error for an empty command")
-	}
-}
-
-func TestWithClaudeAllowOutBuildAppendsScopedAllowedTools(t *testing.T) {
-	dir := t.TempDir()
-	fakeExe := filepath.Join(dir, "outbuild")
-	if err := os.WriteFile(fakeExe, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	executablePath := func() (string, error) { return fakeExe, nil }
-
-	got, err := withClaudeAllowOutBuild([]string{"claude", "--resume", "abc"}, executablePath)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	resolvedFakeExecutable, err := filepath.EvalSymlinks(fakeExe)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"claude", "--resume", "abc",
-		"--allowedTools", "Bash(" + resolvedFakeExecutable + " *)",
-		"--allowedTools", "Bash(outbuild *)"}
-	if len(got) != len(want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got %v, want %v", got, want)
-		}
-	}
-}
-
-func TestStripLaunchTerminalFlag(t *testing.T) {
-	cases := []struct {
-		name string
-		in   []string
-		want []string
-	}{
-		{"bare form", []string{"runtime", "interactive-serve", "--id", "x", "--launch-terminal", "--", "claude"},
-			[]string{"runtime", "interactive-serve", "--id", "x", "--", "claude"}},
-		{"equals form", []string{"runtime", "interactive-serve", "--launch-terminal=true", "--id", "x"},
-			[]string{"runtime", "interactive-serve", "--id", "x"}},
-		{"absent", []string{"runtime", "interactive-serve", "--id", "x"},
-			[]string{"runtime", "interactive-serve", "--id", "x"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := stripLaunchTerminalFlag(c.in)
-			if len(got) != len(c.want) {
-				t.Fatalf("got %v, want %v", got, c.want)
-			}
-			for i := range c.want {
-				if got[i] != c.want[i] {
-					t.Fatalf("got %v, want %v", got, c.want)
-				}
-			}
-		})
-	}
-}
-
-// TestInteractiveServeRejectsClaudeAllowOutBuildForOtherCommands guards the
-// CLI wiring itself (not just the extracted helper): the flag's validation
-// must run and return an error before interactive-serve ever tries to open a
-// pty or call os.Exit, so this is safe to run through Run() directly.
-func TestInteractiveServeRejectsClaudeAllowOutBuildForOtherCommands(t *testing.T) {
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	var out, stderr bytes.Buffer
-	if err := Run([]string{"init", "--non-interactive", "--owner", "owner", "--mode", "personal",
-		"--project", project, "--json"}, &out, &stderr); err != nil {
-		t.Fatalf("init: %v\n%s", err, stderr.String())
-	}
-	out.Reset()
-	stderr.Reset()
-	err := Run([]string{"runtime", "interactive-serve", "--id", "not-claude", "--claude-allow-outbuild",
-		"--project", project, "--json", "--", "bash", "-c", "true"}, &out, &stderr)
-	if err == nil {
-		t.Fatal("expected --claude-allow-outbuild to reject a non-claude wrapped command")
-	}
-}
 
 // TestErrorDetailsSurfacesProjectlifecycleDetails is the regression test
 // for UX-14's app-level wiring: errorDetails must actually reach

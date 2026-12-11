@@ -9,10 +9,8 @@ import (
 	"strings"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
-	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/localcache"
-	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/spf13/cobra"
 )
@@ -40,7 +38,7 @@ func (c *cli) profileCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		sessionID, _ := sessionbind.Capture()
+		sessionID := identity.DetectProviderSessionID()
 		activeName := u.ActiveProfileFor(sessionID, "")
 		active := u.Profiles[activeName]
 		result := map[string]any{"active": activeName, "profile": active, "session_scoped": sessionID != ""}
@@ -60,7 +58,7 @@ func (c *cli) profileCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		sessionID, _ := sessionbind.Capture()
+		sessionID := identity.DetectProviderSessionID()
 		var projectID string
 		if root, ok := currentInitializedProject(c.project); ok {
 			if cfg, err := store.Open(root).Config(); err == nil {
@@ -111,7 +109,7 @@ func (c *cli) profileCmd() *cobra.Command {
 		if !ok {
 			return fmt.Errorf("profile %q not found", selected)
 		}
-		sessionID, _ := sessionbind.Capture()
+		sessionID := identity.DetectProviderSessionID()
 		// Scoped to this exact session when one is recognized (an agent's
 		// own conversation, most commonly) rather than the legacy
 		// machine-wide field every other process would otherwise inherit
@@ -303,16 +301,6 @@ func (c *cli) configCmd() *cobra.Command {
 					return cfgErr
 				}
 				result["project"] = p
-				state, stateErr := c.svc.State()
-				if stateErr == nil {
-					result["invocation_policies"] = state.InvocationPolicies
-				}
-				result["limits"] = map[string]any{
-					"max_runtime_concurrency": controlplane.MaxRuntimeConcurrency,
-					"max_delivery_attempts":   controlplane.MaxDeliveryAttempts,
-					"max_invocation_bytes":    controlplane.MaxInvocationBytes,
-					"max_invocation_ttl":      controlplane.MaxInvocationTTL.String(),
-				}
 				fields = append([]cliui.Field{
 					{Label: "Project", Value: p.ProjectID}, {Label: "Runtime mode", Value: p.RuntimeMode},
 				}, fields...)

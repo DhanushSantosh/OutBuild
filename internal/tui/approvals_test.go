@@ -69,7 +69,7 @@ func TestExpiredApprovedApprovalIsMarkedUnusable(t *testing.T) {
 
 func TestApprovalRequestFormDescribesExpiryScope(t *testing.T) {
 	if !strings.Contains(approvalRequestForm.Hint, "takeover and shared-write") ||
-		!strings.Contains(approvalRequestForm.Hint, "contract/invocation approvals require one") ||
+		!strings.Contains(approvalRequestForm.Hint, "contract approvals require one") ||
 		approvalRequestForm.Fields[7].Label != "Expires in (duration)" {
 		t.Fatalf("approval expiry guidance is incomplete: hint=%q label=%q", approvalRequestForm.Hint, approvalRequestForm.Fields[7].Label)
 	}

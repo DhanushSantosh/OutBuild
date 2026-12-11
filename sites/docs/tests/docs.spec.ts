@@ -21,8 +21,8 @@ test("the home page gives humans and agents separate starting paths", async ({ p
   await expect(page.getByRole("link", { name: /Control a project/ })).toHaveAttribute("href", "/start/quickstart/");
   await expect(page.getByRole("link", { name: /Connect an agent/ })).toHaveAttribute("href", "/agents/integrations/");
   await expect(page.getByRole("link", { name: "OutBuild product website" })).toHaveAttribute("href", "https://outbuild.dev");
-  await expect(page.getByLabel("Invocation lifecycle")).toContainText("Transport evidence");
-  await expect(page.getByLabel("Invocation lifecycle")).toContainText("Target acknowledged");
+  await expect(page.getByLabel("Task lifecycle")).toContainText("Lease held");
+  await expect(page.getByLabel("Task lifecycle")).toContainText("Work closed");
 });
 
 test("search opens from the keyboard and filters documentation", async ({ page }) => {
@@ -30,13 +30,13 @@ test("search opens from the keyboard and filters documentation", async ({ page }
   await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("searchbox").fill("interactive");
-  await expect(dialog.getByRole("link", { name: /Serve an interactive session/ })).toBeVisible();
+  await dialog.getByRole("searchbox").fill("leases");
+  await expect(dialog.getByRole("link", { name: /Tasks and work leases/ })).toBeVisible();
 });
 
 test("theme choice persists and code can be copied", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/agents/interactive/");
+  await page.goto("/guide/communication/");
   await page.getByRole("button", { name: "Toggle color theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("outbuild-docs-theme"))).toBe("dark");
@@ -61,7 +61,7 @@ test("copy failure falls back to selecting the code and says so", async ({ page 
     // feedback (not the fallback's own success path) is what's exercised.
     document.execCommand = () => false;
   });
-  await page.goto("/agents/interactive/");
+  await page.goto("/guide/communication/");
   const button = page.getByRole("button", { name: "Copy code block" }).first();
   await button.click();
   await expect(button).toHaveText("Copy failed -- code selected, use Ctrl/Cmd+C");
@@ -79,10 +79,10 @@ test("copy failure falls back to selecting the code and says so", async ({ page 
 
 test("mobile navigation exposes the current manual tree", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.startsWith("mobile"), "mobile-only interaction");
-  await page.goto("/agents/invocations/");
+  await page.goto("/agents/mcp/");
   await page.getByRole("button", { name: "Open documentation navigation" }).click();
   await expect(page.getByRole("complementary", { name: "Documentation navigation" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Invocation lifecycle", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "MCP server", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("the control room guide links to the verified practice project", async ({ page }) => {

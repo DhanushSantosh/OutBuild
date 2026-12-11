@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"os"
 	"strings"
 	"time"
@@ -72,10 +73,15 @@ func (c *cli) messageCmd() *cobra.Command {
 	post.Flags().StringVar(&approvalID, "approval-id", "", "approval ID (generated from the message ID when omitted)")
 	post.Flags().StringVar(&approvalReason, "approval-reason", "", "reason shown to the approver")
 	post.Flags().DurationVar(&approvalExpiresIn, "approval-expires-in", 24*time.Hour, "approval validity window")
-	for _, sub := range []string{"ack", "reject", "complete", "resolve"} {
+	for _, sub := range []string{"ack", "reject", "complete"} {
 		postCmd := payloadStatus(c, "message", sub, func(string) any { return model.MessageResponse{} })
 		root.AddCommand(postCmd)
 	}
+	root.AddCommand(&cobra.Command{Use: "resolve", Hidden: true, DisableFlagParsing: true, Args: cobra.ArbitraryArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return &controlplane.Error{Code: controlplane.CodeValidation,
+				Message: "`outbuild message resolve` was removed: a BLOCKER closes when its recipient runs `message ack`"}
+		}})
 	inbox := &cobra.Command{Use: "inbox", Short: "List messages addressed to you", RunE: func(cmd *cobra.Command, args []string) error {
 		st, e := c.svc.State()
 		if e != nil {

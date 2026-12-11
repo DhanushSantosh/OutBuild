@@ -65,10 +65,8 @@ registering under it. Existing `gemini-*` agents keep working; suspend or
 revoke them separately if that's the intent. Run `provider add gemini` again
 to reactivate it. The built-in providers can't be retired.
 
-A provider is identity only. Which program serves the agent is still the
-worker's `--adapter`; for a new runtime that's usually a declarative adapter
-file under `.outbuild/adapters/`. Adapter files never change which
-providers a project accepts. The TUI's Providers view (Team group, or
+A provider is identity only: it names where an agent comes from, not how it
+runs. The TUI's Providers view (Team group, or
 Settings › Agent providers) does the same as these commands.
 
 ## Manage the lifecycle

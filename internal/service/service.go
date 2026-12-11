@@ -129,14 +129,12 @@ func (s *Service) State() (model.State, error) {
 	state.Integrity.ServerSequence = metadata.ServerSequence
 	state.Integrity.CacheSequence = metadata.CacheSequence
 	state.Integrity.Connectivity = metadata.Connectivity
-	protocol.RefreshRuntimePresence(&state, time.Now().UTC())
 	return state, nil
 }
 
 // RequestApprovalForOperation creates an approval whose digest is derived
 // from the exact operation clients will later submit. Callers never handle
-// approval digests directly; invocation defaults are normalized against the
-// same current state used by protocol validation.
+// approval digests directly.
 func (s *Service) RequestApprovalForOperation(actor, approvalID, tier, typ, id string, payload any, reason string, ttl time.Duration) (model.Event, error) {
 	if ttl <= 0 {
 		return model.Event{}, errors.New("approval TTL must be positive")
@@ -153,23 +151,6 @@ func (s *Service) RequestApprovalForOperation(actor, approvalID, tier, typ, id s
 		}
 		action = "contract:" + id
 		affected = append(affected, message.To...)
-	case "invocation.request":
-		invocation, ok := payload.(model.InvocationRequested)
-		if !ok {
-			return model.Event{}, errors.New("payload-bound invocation approval requires an invocation request")
-		}
-		state, err := s.State()
-		if err != nil {
-			return model.Event{}, err
-		}
-		invocation = protocol.NormalizeInvocationApprovalSubject(state, invocation)
-		subject = invocation
-		affected = []string{invocation.Target}
-		if tier == "HUMAN" {
-			action = "invocation-sensitive:" + id
-		} else {
-			action = "invocation:" + id
-		}
 	default:
 		return model.Event{}, errors.New("operation does not support payload-bound approval")
 	}
@@ -191,10 +172,7 @@ func (s *Service) RequestApprovalForOperation(actor, approvalID, tier, typ, id s
 //
 // Extracted so plain reads (State) get the same resilience signed writes
 // already had -- without it, a single transient "local daemon is
-// unavailable" blip during `runtime interactive-serve`'s periodic
-// heartbeat (internal/app/app.go's heartbeatInteractiveRuntime, which calls
-// State() before Execute) tore down the entire live interactive session on
-// the very next tick, with nothing ever getting a chance to reconnect.
+// unavailable" blip failed a read that one retry would have served.
 func (s *Service) retryOnDaemonOffline(ctx context.Context, op func() error) error {
 	var err error
 	for attempt := 0; attempt < 3; attempt++ {
@@ -240,185 +218,6 @@ func (s *Service) Verify(from, to uint64) error {
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
 	defer cancel()
 	return s.remote.Verify(ctx, cfg.ProjectID, from, to)
-}
-
-func (s *Service) NextInvocation(actor, runtimeID string) (model.Invocation, bool, error) {
-	return s.ListenInvocation(actor, runtimeID, 0)
-}
-
-func (s *Service) ListenInvocation(actor, runtimeID string, wait time.Duration) (model.Invocation, bool, error) {
-	if wait < 0 || wait > controlplane.MaxInvocationListen {
-		return model.Invocation{}, false,
-			fmt.Errorf("invocation listen duration must be from 0 to %s", controlplane.MaxInvocationListen)
-	}
-	if s.remoteErr != nil {
-		return model.Invocation{}, false, s.remoteErr
-	}
-	if s.remote != nil {
-		cfg, err := s.Store.Config()
-		if err != nil {
-			return model.Invocation{}, false, err
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), wait+controlplane.DefaultRequestTimeout)
-		defer cancel()
-		invocation, found, _, err := s.remote.NextInvocation(ctx, cfg.ProjectID, actor, runtimeID, wait)
-		return invocation, found, err
-	}
-	deadline := time.Now().Add(wait)
-	for {
-		state, err := s.State()
-		if err != nil {
-			return model.Invocation{}, false, err
-		}
-		invocation, found := SelectNextInvocation(state, actor, runtimeID, time.Now().UTC())
-		if found || wait == 0 || !time.Now().Before(deadline) {
-			return invocation, found, nil
-		}
-		time.Sleep(min(250*time.Millisecond, time.Until(deadline)))
-	}
-}
-
-func SelectNextInvocation(state model.State, actor, runtimeID string, now time.Time) (model.Invocation, bool) {
-	var selectedRuntime model.AgentRuntime
-	if runtimeID != "" {
-		runtime, exists := state.AgentRuntimes[runtimeID]
-		if !exists || runtime.AgentID != actor || runtime.Status != "ONLINE" ||
-			runtimeLoad(state, runtimeID) >= runtime.MaxConcurrent {
-			return model.Invocation{}, false
-		}
-		selectedRuntime = runtime
-	}
-	var selected model.Invocation
-	found := false
-	priorityRank := map[string]int{"URGENT": 4, "HIGH": 3, "NORMAL": 2, "LOW": 1}
-	for _, invocation := range state.Invocations {
-		if invocation.Target != actor || (invocation.Status != "PENDING" && invocation.Status != "NOTIFIED") {
-			continue
-		}
-		consumerMode := invocation.ConsumerMode
-		if consumerMode == "" {
-			consumerMode = model.ConsumerModeEither
-		}
-		if runtimeID == "" {
-			if consumerMode != model.ConsumerModeEither || invocation.PreferredRuntimeID != "" {
-				continue
-			}
-		} else {
-			kind := selectedRuntime.Kind
-			if kind == "" {
-				kind = model.RuntimeKindWorker
-			}
-			if (consumerMode == model.ConsumerModeInteractiveOnly && kind != model.RuntimeKindInteractive) ||
-				(consumerMode == model.ConsumerModeWorkerOnly && kind != model.RuntimeKindWorker) ||
-				(invocation.PreferredRuntimeID != "" && invocation.PreferredRuntimeID != runtimeID) {
-				continue
-			}
-		}
-		if invocation.Deadline != nil && !invocation.Deadline.After(now) {
-			continue
-		}
-		if !found || priorityRank[invocation.Priority] > priorityRank[selected.Priority] ||
-			(priorityRank[invocation.Priority] == priorityRank[selected.Priority] &&
-				invocation.CreatedAt.Before(selected.CreatedAt)) {
-			selected = invocation
-			found = true
-		}
-	}
-	return selected, found
-}
-
-func runtimeLoad(state model.State, runtimeID string) int {
-	load := 0
-	for _, invocation := range state.Invocations {
-		if invocation.RuntimeID == runtimeID &&
-			(invocation.Status == "CLAIMED" || invocation.Status == "RUNNING" ||
-				invocation.Status == "WAITING") {
-			load++
-		}
-	}
-	return load
-}
-
-type InvocationDeliveryResult struct {
-	Outcome    string                   `json:"outcome"`
-	Invocation string                   `json:"invocation_id"`
-	DeliveryID string                   `json:"delivery_id,omitempty"`
-	RuntimeID  string                   `json:"runtime_id,omitempty"`
-	Transport  string                   `json:"transport,omitempty"`
-	Evidence   []model.DeliveryEvidence `json:"evidence,omitempty"`
-	Error      string                   `json:"error,omitempty"`
-}
-
-func SummarizeInvocationDelivery(
-	state model.State,
-	invocationID string,
-	deliveryID string,
-	localHostID string,
-) (InvocationDeliveryResult, bool) {
-	invocation, exists := state.Invocations[invocationID]
-	if !exists {
-		return InvocationDeliveryResult{}, false
-	}
-	var selected model.InvocationDelivery
-	found := false
-	for _, delivery := range state.InvocationDeliveries {
-		if delivery.InvocationID != invocationID ||
-			(deliveryID != "" && delivery.ID != deliveryID) {
-			continue
-		}
-		if !found || delivery.Attempt > selected.Attempt {
-			selected = delivery
-			found = true
-		}
-	}
-	result := InvocationDeliveryResult{Invocation: invocationID}
-	if !found {
-		mode := invocation.ConsumerMode
-		if mode == "" {
-			mode = model.ConsumerModeEither
-		}
-		if mode != model.ConsumerModeInteractiveOnly {
-			result.Outcome = "PENDING_CONSUMER"
-			return result, true
-		}
-		eligibleInteractive := 0
-		for _, runtimeState := range state.AgentRuntimes {
-			if runtimeState.AgentID == invocation.Target &&
-				runtimeState.Kind == model.RuntimeKindInteractive &&
-				runtimeState.Connector == "INTERACTIVE" &&
-				runtimeState.Status == "ONLINE" &&
-				localHostID != "" && runtimeState.HostID == localHostID {
-				eligibleInteractive++
-			}
-		}
-		if invocation.PreferredRuntimeID == "" && eligibleInteractive > 1 {
-			result.Outcome = "AMBIGUOUS"
-			result.Error = "multiple local interactive runtimes are eligible; select a preferred runtime"
-		} else {
-			result.Outcome = "UNAVAILABLE"
-			result.Error = "no compatible local interactive delivery completed"
-		}
-		return result, true
-	}
-	result.DeliveryID = selected.ID
-	result.RuntimeID = selected.RuntimeID
-	result.Transport = selected.Transport
-	result.Evidence = selected.Evidence
-	result.Error = selected.Error
-	switch selected.Status {
-	case "SUCCEEDED":
-		result.Outcome = "SUCCEEDED"
-	case "NOTIFIED":
-		result.Outcome = "LEGACY_UNVERIFIED"
-		if result.Error == "" {
-			result.Error = "legacy notification has no transport evidence"
-		}
-	case "ATTEMPTED":
-		result.Outcome = "ATTEMPTED"
-	default:
-		result.Outcome = "UNAVAILABLE"
-	}
-	return result, true
 }
 
 func (s *Service) History(page controlplane.PageRequest) (controlplane.EventPage, error) {
@@ -496,10 +295,6 @@ func (s *Service) DeleteDraft(id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
 	defer cancel()
 	return s.remote.DeleteDraft(ctx, cfg.ProjectID, id)
-}
-
-func RefreshRuntimePresence(state *model.State, now time.Time) {
-	protocol.RefreshRuntimePresence(state, now)
 }
 
 func (s *Service) Execute(actor, typ, id string, payload any) (model.Event, error) {

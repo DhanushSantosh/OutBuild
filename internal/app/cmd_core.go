@@ -614,12 +614,6 @@ func (c *cli) statusCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		onlineRuntimes := 0
-		for _, runtime := range v.AgentRuntimes {
-			if runtime.Status == "ONLINE" {
-				onlineRuntimes++
-			}
-		}
 		pendingApprovals := 0
 		for _, approval := range v.Approvals {
 			if approval.Status == "PENDING" {
@@ -632,17 +626,7 @@ func (c *cli) statusCmd() *cobra.Command {
 			integrity = "verified"
 			status = cliui.StatusSuccess
 		}
-		breakdown := map[string]int{
-			"online_runtimes": onlineRuntimes, "draining_runtimes": 0, "pending_approvals": pendingApprovals,
-		}
-		for _, runtime := range v.AgentRuntimes {
-			if runtime.Status == "DRAINING" {
-				breakdown["draining_runtimes"]++
-			}
-		}
-		for _, invocation := range v.Invocations {
-			breakdown["invocations_"+strings.ToLower(invocation.Status)]++
-		}
+		breakdown := map[string]int{"pending_approvals": pendingApprovals}
 		for _, task := range v.Tasks {
 			breakdown["tasks_"+strings.ToLower(task.Status)]++
 		}
@@ -673,13 +657,11 @@ func (c *cli) statusCmd() *cobra.Command {
 				{Label: "Acting as", Value: fmt.Sprintf("%s · %s", c.actor, you)},
 				{Label: "Project", Value: cliui.SanitizeInline(c.svc.Store.Root)},
 				{Label: "Agents", Value: fmt.Sprint(len(v.Agents))},
-				{Label: "Runtimes", Value: fmt.Sprintf("%d (%d online)", len(v.AgentRuntimes), onlineRuntimes)},
 				{Label: "Tasks", Value: fmt.Sprint(len(v.Tasks))},
-				{Label: "Invocations", Value: fmt.Sprint(len(v.Invocations))},
 				{Label: "Approvals", Value: fmt.Sprintf("%d (%d pending)", len(v.Approvals), pendingApprovals)},
 				{Label: "Integrity", Value: integrity + " · " + v.Integrity.Consistency},
 			},
-			Hint: "Use --details for the per-status task, invocation, and runtime breakdown.",
+			Hint: "Use --details for the per-status task breakdown.",
 		})
 	}}
 }
@@ -688,13 +670,6 @@ func (c *cli) statusCmd() *cobra.Command {
 // promoted to a top-level command. It lists everything currently needing
 // operator intervention as a categorized snapshot (distinct from `watch`,
 // which streams changes).
-// attentionPendingConsumerGrace is how long a freshly requested invocation
-// gets to be claimed before attention treats it as worth surfacing. UX-08:
-// without a grace period, a normal queued invocation (the ordinary case
-// right after `invocation request` returns) would generate a constant
-// alarm identical to one nobody has picked up in a long time.
-var attentionPendingConsumerGrace = 30 * time.Second
-
 type attentionAction = model.OpenAction
 
 func (c *cli) attentionCmd() *cobra.Command {
@@ -706,10 +681,6 @@ func (c *cli) attentionCmd() *cobra.Command {
 		now := time.Now().UTC()
 		blockedTasks := map[string]model.Task{}
 		pendingApprovals := map[string]model.Approval{}
-		waitingInvocations := map[string]model.Invocation{}
-		pendingConsumerInvocations := map[string]model.Invocation{}
-		failedDeliveries := map[string]model.InvocationDelivery{}
-		degradedRuntimes := map[string]model.AgentRuntime{}
 		for id, task := range state.Tasks {
 			if task.Status == "BLOCKED" {
 				blockedTasks[id] = task
@@ -720,37 +691,11 @@ func (c *cli) attentionCmd() *cobra.Command {
 				pendingApprovals[id] = approval
 			}
 		}
-		for id, invocation := range state.Invocations {
-			if invocation.Status == "WAITING" {
-				waitingInvocations[id] = invocation
-			}
-			// UX-08: `invocation.request` for a target with no runtime
-			// online leaves the invocation at Status "PENDING" -- a
-			// consumer was never even notified -- which is a distinct,
-			// earlier lifecycle stage from "WAITING" (an explicitly paused
-			// RUNNING invocation) and was invisible here entirely.
-			if invocation.Status == "PENDING" && now.Sub(invocation.CreatedAt) > attentionPendingConsumerGrace {
-				pendingConsumerInvocations[id] = invocation
-			}
-		}
-		for id, delivery := range state.InvocationDeliveries {
-			if delivery.Status == "FAILED" || delivery.Status == "EXHAUSTED" {
-				failedDeliveries[id] = delivery
-			}
-		}
-		for id, runtime := range state.AgentRuntimes {
-			if runtime.Health == "DEGRADED" || runtime.Status == "REVOKED" {
-				degradedRuntimes[id] = runtime
-			}
-		}
 		openActions := model.OpenActions(state, c.actor, now)
 		result := map[string]any{
-			"blocked_tasks": blockedTasks, "pending_approvals": pendingApprovals,
-			"waiting_invocations": waitingInvocations, "pending_consumer_invocations": pendingConsumerInvocations,
-			"failed_deliveries": failedDeliveries, "degraded_runtimes": degradedRuntimes, "open_actions": openActions,
+			"blocked_tasks": blockedTasks, "pending_approvals": pendingApprovals, "open_actions": openActions,
 		}
-		total := len(blockedTasks) + len(pendingApprovals) + len(waitingInvocations) + len(pendingConsumerInvocations) +
-			len(failedDeliveries) + len(degradedRuntimes) + len(openActions)
+		total := len(blockedTasks) + len(pendingApprovals) + len(openActions)
 		status := cliui.StatusSuccess
 		if total > 0 {
 			status = cliui.StatusWarning
@@ -758,8 +703,6 @@ func (c *cli) attentionCmd() *cobra.Command {
 		fields := []cliui.Field{
 			{Label: "Open ACTIONs", Value: fmt.Sprint(len(openActions))},
 			{Label: "Blocked tasks", Value: fmt.Sprint(len(blockedTasks))}, {Label: "Pending approvals", Value: fmt.Sprint(len(pendingApprovals))},
-			{Label: "Waiting invocations", Value: fmt.Sprint(len(waitingInvocations))}, {Label: "Awaiting a consumer", Value: fmt.Sprint(len(pendingConsumerInvocations))},
-			{Label: "Failed deliveries", Value: fmt.Sprint(len(failedDeliveries))}, {Label: "Degraded runtimes", Value: fmt.Sprint(len(degradedRuntimes))},
 		}
 		return c.emitDocument("attention", result, cliui.Document{
 			Title: "Attention queue", Status: status, Fields: fields,

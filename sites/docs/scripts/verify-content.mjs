@@ -7,12 +7,16 @@ const contentRoot = join(repositoryRoot, "docs/site");
 const distRoot = join(siteRoot, "dist");
 const requiredOutputs = [
   "index.html", "404.html", "llms.txt", "llms-full.txt", "robots.txt", "sitemap-index.xml",
-  "start/quickstart/index.html", "agents/invocations/index.html", "reference/cli/index.html", "reference/mcp/index.html"
+  "start/quickstart/index.html", "agents/integrations/index.html", "reference/cli/index.html", "reference/mcp/index.html"
 ];
 const forbiddenPatterns = [
   /first-class agent-spawns-agent/i,
   /agent\.spawn/i,
-  /legacy migration/i
+  /legacy migration/i,
+  // Removed in restructure R4 (2026-12-11).
+  /outbuild (invocation|runtime|live|env) /i,
+  /interactive-serve/i,
+  /message resolve/i
 ];
 
 async function walk(directory) {
@@ -43,7 +47,7 @@ for (const path of contentFiles) {
 
 const reference = JSON.parse(await readFile(join(siteRoot, "src/generated/reference.json"), "utf8"));
 if (reference.commands.length < 50) throw new Error("Generated CLI reference is incomplete.");
-if (reference.mcp_tools.length < 20) throw new Error("Generated MCP reference is incomplete.");
+if (reference.mcp_tools.length < 15) throw new Error("Generated MCP reference is incomplete.");
 
 const htmlFiles = (await walk(distRoot)).filter((path) => path.endsWith(".html"));
 for (const sourcePath of htmlFiles) {

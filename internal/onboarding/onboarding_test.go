@@ -39,9 +39,14 @@ func TestStaticRenderIsWellFormedAndPlaceholderClean(t *testing.T) {
 	}
 	assertSingleDisclaimer(t, rendered)
 	assertNoForbiddenLiterals(t, rendered)
-	for _, want := range []string{"Messaging does not require a runtime", "message inbox --unread", "NO RUNTIME", "receipt is not evidence"} {
+	for _, want := range []string{"## 3. Messages", "message inbox --unread", "## 4. Tasks", "task claim --id <task-id>"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("static instructions missing communication guidance %q", want)
+		}
+	}
+	for _, gone := range []string{"invocation", "runtime worker", "interactive-serve"} {
+		if strings.Contains(rendered, gone) {
+			t.Errorf("static instructions still mention removed feature %q", gone)
 		}
 	}
 }

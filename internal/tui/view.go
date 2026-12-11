@@ -440,10 +440,6 @@ func (m Model) renderBody(p palette, w, h int) string {
 		bodyContent = m.messageList.View(p, m.state, m.actor, listW, listH)
 	case "Agents":
 		bodyContent = m.agentList.View(p, m.state, m.actor, listW, listH)
-	case "Invocations":
-		bodyContent = m.invocationList.View(p, m.state, m.actor, listW, listH)
-	case "Runtimes":
-		bodyContent = m.runtimeList.View(p, m.state, m.actor, listW, listH)
 	case "Approvals":
 		bodyContent = m.approvalList.View(p, m.state, m.actor, listW, listH)
 	case "Documents":
@@ -454,8 +450,6 @@ func (m Model) renderBody(p palette, w, h int) string {
 		bodyContent = m.artifactList.View(p, m.state, m.actor, listW, listH)
 	case "Drafts":
 		bodyContent = m.draftsView(p)
-	case "Environment":
-		bodyContent = m.envList.View(p, m.state, m.actor, listW, listH)
 	case "Providers":
 		bodyContent = m.providerList.View(p, m.state, m.actor, listW, listH)
 	case "Project settings":
@@ -875,10 +869,6 @@ func (m Model) tableDetail(p palette, width int) string {
 		return m.renderInspector(p, width)
 	}
 	switch views[m.view] {
-	case "Invocations":
-		return m.invocationDeliveryDetails(p, width)
-	case "Runtimes":
-		return m.runtimeDetailPane(p, width)
 	case "Contracts & decisions":
 		return decisionMessages(m.state)
 	default:
@@ -910,7 +900,7 @@ func countOf(n int, singular, plural string) string {
 
 func (m Model) overview(p palette) string {
 	contentWidth := m.contentWidth()
-	open, running, ready, online, inboxActions := 0, 0, 0, 0, 0
+	open, ready, inboxActions := 0, 0, 0
 	for _, t := range m.state.Tasks {
 		if !t.Archived && t.Status != "COMPLETED" && t.Status != "CANCELLED" {
 			open++
@@ -921,17 +911,6 @@ func (m Model) overview(p palette) string {
 			ready++
 		}
 	}
-	for _, runtime := range m.state.AgentRuntimes {
-		if runtime.Status == "ONLINE" && runtime.Health != "DEGRADED" {
-			online++
-		}
-	}
-	for _, invocation := range m.state.Invocations {
-		switch invocation.Status {
-		case "RUNNING", "CLAIMED":
-			running++
-		}
-	}
 	for _, message := range m.state.Messages {
 		if len(messageActionsFor(message, m.actor)) > 0 {
 			inboxActions++
@@ -939,20 +918,16 @@ func (m Model) overview(p palette) string {
 	}
 	agents := len(m.state.Agents)
 	status := fmt.Sprintf(
-		"%s  ·  %d can message  ·  %s  ·  %s  ·  %s  ·  %s",
+		"%s  ·  %d active  ·  %s  ·  %s",
 		countOf(agents, "agent", "agents"), ready,
-		countOf(online, "online runtime", "online runtimes"),
 		countOf(open, "open task", "open tasks"),
 		countOf(inboxActions, "inbox action", "inbox actions"),
-		countOf(running, "running invocation", "running invocations"),
 	)
 	if contentWidth < 78 {
-		status = fmt.Sprintf("%s · %d message-ready · %s online\n%s · %s · %s",
+		status = fmt.Sprintf("%s · %d active\n%s · %s",
 			countOf(agents, "agent", "agents"), ready,
-			countOf(online, "runtime", "runtimes"),
 			countOf(open, "open task", "open tasks"),
-			countOf(inboxActions, "inbox action", "inbox actions"),
-			countOf(running, "running invocation", "running invocations"))
+			countOf(inboxActions, "inbox action", "inbox actions"))
 	}
 	workforceWidth := contentWidth
 	attentionWidth := contentWidth
@@ -960,8 +935,8 @@ func (m Model) overview(p palette) string {
 		attentionWidth = max(25, contentWidth/3)
 		workforceWidth = contentWidth - attentionWidth - 2
 	}
-	workforce := m.section(p, "TEAM", "Messaging is independent of runtime presence", m.workforce(p, workforceWidth-4), workforceWidth)
-	attention := m.section(p, "NEEDS ATTENTION", "Open work and delivery issues", m.attentionPreview(p, attentionWidth-4), attentionWidth)
+	workforce := m.section(p, "TEAM", "Agents and what each is working on", m.workforce(p, workforceWidth-4), workforceWidth)
+	attention := m.section(p, "NEEDS ATTENTION", "Blocked work, expiring leases, approvals, open requests", m.attentionPreview(p, attentionWidth-4), attentionWidth)
 	top := attention + "\n\n" + workforce
 	if contentWidth >= 78 {
 		top = lipgloss.JoinHorizontal(lipgloss.Top, workforce, "  ", attention)
@@ -991,7 +966,7 @@ func (m Model) workforce(p palette, width int) string {
 	rows := []string{}
 	if width >= 68 {
 		rows = append(rows, lipgloss.NewStyle().Foreground(p.muted).Render(
-			fmt.Sprintf("%-9s %-13s %-14s %-10s %s", "MESSAGES", "RUNTIME", "AGENT", "ROLE", "CURRENT WORK"),
+			fmt.Sprintf("%-9s %-14s %-13s %s", "STATUS", "AGENT", "ROLE", "CURRENT WORK"),
 		))
 	}
 	for _, agentID := range service.SortedKeys(m.state.Agents) {
@@ -1000,81 +975,13 @@ func (m Model) workforce(p palette, width int) string {
 		if agent.Status != "ACTIVE" {
 			messageStatus = agent.Status
 		}
-		signal := "NO RUNTIME"
-		if agent.PrincipalType == model.PrincipalHuman {
-			signal = "HUMAN"
-		}
-		// An agent can have more than one AgentRuntime record (e.g. a
-		// stale, revoked one left behind alongside the current live one --
-		// registering a runtime never deletes an older entry under a
-		// different runtime ID for the same agent). AgentRuntimes is a Go
-		// map, so ranging over it visits entries in random order every
-		// time; picking whichever match the loop happened to see last used
-		// to make the displayed signal flip unpredictably between renders
-		// -- e.g. HENRY showing "● ONLINE" one moment and "○ REVOKED" the
-		// next for the exact same state, with no user action in between.
-		// Prefer an eligible online runtime, then a degraded/draining one,
-		// before showing the latest inactive record. A newly registered
-		// but offline runtime must not hide another still-online route.
-		var current *model.AgentRuntime
-		rank := func(r model.AgentRuntime) int {
-			switch {
-			case r.Status == "ONLINE" && r.Health != "DEGRADED":
-				return 3
-			case r.Status == "ONLINE":
-				return 2
-			case r.Status == "DRAINING":
-				return 1
-			default:
-				return 0
-			}
-		}
-		currentAt := func(r model.AgentRuntime) time.Time {
-			if !r.LastSeenAt.IsZero() {
-				return r.LastSeenAt
-			}
-			return r.RegisteredAt
-		}
-		for id := range m.state.AgentRuntimes {
-			runtime := m.state.AgentRuntimes[id]
-			if runtime.AgentID != agentID {
-				continue
-			}
-			if current == nil || rank(runtime) > rank(*current) ||
-				(rank(runtime) == rank(*current) && (currentAt(runtime).After(currentAt(*current)) ||
-					(currentAt(runtime).Equal(currentAt(*current)) && runtime.ID < current.ID))) {
-				runtime := runtime
-				current = &runtime
-			}
-		}
-		if current != nil && agent.PrincipalType != model.PrincipalHuman {
-			switch {
-			case current.Health == "DEGRADED":
-				signal = "DEGRADED"
-			case current.Status == "ONLINE":
-				signal = "ONLINE"
-			case current.Status == "DRAINING":
-				signal = "DRAINING"
-			default:
-				signal = current.Status
-			}
-		}
 		// The most recently active work, not whichever ID sorts first.
 		work := "none"
-		for _, id := range model.SortedIDsBySequence(m.state.Invocations, func(inv model.Invocation) uint64 { return inv.UpdatedSequence }) {
-			invocation := m.state.Invocations[id]
-			if invocation.Target == agentID && (invocation.Status == "CLAIMED" || invocation.Status == "RUNNING" || invocation.Status == "WAITING") {
-				work = strings.ToLower(invocation.Status) + " · " + invocation.Instruction
+		for _, id := range model.SortedIDsBySequence(m.state.Tasks, func(t model.Task) uint64 { return t.UpdatedSequence }) {
+			task := m.state.Tasks[id]
+			if task.Owner == agentID && !task.Archived && task.Status != "COMPLETED" && task.Status != "CANCELLED" {
+				work = strings.ToLower(task.Status) + " · " + task.Title
 				break
-			}
-		}
-		if work == "none" {
-			for _, id := range model.SortedIDsBySequence(m.state.Tasks, func(t model.Task) uint64 { return t.UpdatedSequence }) {
-				task := m.state.Tasks[id]
-				if task.Owner == agentID && !task.Archived && task.Status != "COMPLETED" && task.Status != "CANCELLED" {
-					work = strings.ToLower(task.Status) + " · " + task.Title
-					break
-				}
 			}
 		}
 		// An agent's DisplayName is optional at registration (agent.go's
@@ -1097,18 +1004,17 @@ func (m Model) workforce(p palette, width int) string {
 			name, truncateName = agentID, truncateMiddle
 		}
 		if width < 68 {
-			rows = append(rows, truncate(fmt.Sprintf("%s · %s · %s", name, messageStatus, signal), width))
+			rows = append(rows, truncate(fmt.Sprintf("%s · %s · %s", name, messageStatus, strings.ToLower(string(agent.Role))), width))
 			if work != "none" {
 				rows = append(rows, truncate("  "+work, width))
 			}
 			continue
 		}
 		rows = append(rows, fmt.Sprintf(
-			"%-9s %-13s %-14s %-10s %s",
-			truncate(messageStatus, 9), truncate(signal, 13), truncateName(name, 13), truncate(strings.ToLower(string(agent.Role)), 10), truncate(work, max(1, width-51)),
+			"%-9s %-14s %-13s %s",
+			truncate(messageStatus, 9), truncateName(name, 13), truncate(strings.ToLower(string(agent.Role)), 13), truncate(work, max(1, width-39)),
 		))
 	}
-	rows = append(rows, "", lipgloss.NewStyle().Foreground(p.muted).Render("No runtime = no automatic delivery; messages and requests still work."))
 	return strings.Join(rows, "\n")
 }
 func (m Model) attentionRows() []string {
@@ -1132,27 +1038,6 @@ func (m Model) attentionRows() []string {
 		a := m.state.Approvals[id]
 		if a.Status == "PENDING" {
 			rows = append(rows, "◆ "+a.ID+"  approval: "+a.Action)
-		}
-	}
-	for _, id := range model.SortedIDsBySequence(m.state.Invocations, func(inv model.Invocation) uint64 { return inv.UpdatedSequence }) {
-		invocation := m.state.Invocations[id]
-		switch invocation.Status {
-		case "WAITING":
-			rows = append(rows, "◫ "+invocation.ID+"  "+invocation.Target+" waits: "+invocation.Reason)
-		case "PENDING":
-			rows = append(rows, "→ "+invocation.ID+"  pending delivery to "+invocation.Target)
-		}
-	}
-	for _, id := range service.SortedKeys(m.state.InvocationDeliveries) {
-		delivery := m.state.InvocationDeliveries[id]
-		if delivery.Status == "FAILED" || delivery.Status == "EXHAUSTED" {
-			rows = append(rows, "✕ "+delivery.InvocationID+"  delivery failed: "+delivery.Error)
-		}
-	}
-	for _, id := range model.SortedIDsBySequence(m.state.AgentRuntimes, func(rt model.AgentRuntime) uint64 { return rt.UpdatedSequence }) {
-		runtime := m.state.AgentRuntimes[id]
-		if runtime.Status != "REVOKED" && runtime.Health == "DEGRADED" {
-			rows = append(rows, "● "+runtime.ID+"  "+runtime.Status+" · "+runtime.Health)
 		}
 	}
 	for _, id := range model.SortedIDsBySequence(m.state.Messages, func(msg model.Message) uint64 { return msg.CreatedSequence }) {
@@ -1587,16 +1472,6 @@ func (m Model) renderInspector(p palette, width int) string {
 			lines = append(lines, mutedStyle.Render(fmt.Sprintf("From: %s  ->  To: %s  |  Kind: %s  |  Status: %s", msg.From, strings.Join(msg.To, ", "), msg.Kind, fmtStatus(msg.Status))))
 			lines = append(lines, titleStyle.Render("Body: ")+msg.Body)
 		}
-	case "Invocations":
-		if inv, ok := m.state.Invocations[id]; ok {
-			lines = append(lines, titleStyle.Render("Instruction: ")+inv.Instruction)
-			lines = append(lines, entityTimesLine(mutedStyle, inv.CreatedAt, inv.UpdatedAt))
-			lines = append(lines, mutedStyle.Render(fmt.Sprintf("Target: %s  |  RequestedBy: %s  |  Priority: %s  |  Status: %s", inv.Target, inv.RequestedBy, inv.Priority, fmtStatus(inv.Status))))
-			lines = append(lines, mutedStyle.Render(fmt.Sprintf("Consumer Mode: %s  |  Preferred Runtime: %s", empty(string(inv.ConsumerMode), "EITHER"), empty(inv.PreferredRuntimeID, "automatic"))))
-			if inv.Reason != "" {
-				lines = append(lines, titleStyle.Render("Reason: ")+inv.Reason)
-			}
-		}
 	case "Agents":
 		if ag, ok := m.state.Agents[id]; ok {
 			lines = append(lines, titleStyle.Render("Display Name: ")+empty(ag.DisplayName, ag.ID))
@@ -1606,13 +1481,6 @@ func (m Model) renderInspector(p palette, width int) string {
 			lines = append(lines, mutedStyle.Render("Scopes: ")+strings.Join(ag.Scopes, ", "))
 			lines = append(lines, mutedStyle.Render("Capabilities: ")+strings.Join(ag.Capabilities, ", "))
 			lines = append(lines, mutedStyle.Render("Fingerprint: ")+ag.KeyFingerprint)
-		}
-	case "Runtimes":
-		if r, ok := m.state.AgentRuntimes[id]; ok {
-			lines = append(lines, titleStyle.Render("Agent ID: ")+r.AgentID)
-			lines = append(lines, entityTimesLine(mutedStyle, r.CreatedAt, r.UpdatedAt))
-			lines = append(lines, mutedStyle.Render(fmt.Sprintf("Status: %s  |  Health: %s  |  Kind: %s  |  Connector: %s", fmtStatus(r.Status), r.Health, r.Kind, r.Connector)))
-			lines = append(lines, mutedStyle.Render("Host ID: ")+r.HostID)
 		}
 	case "Approvals":
 		if app, ok := m.state.Approvals[id]; ok {

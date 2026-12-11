@@ -133,7 +133,7 @@ func (c *cli) agentCmd() *cobra.Command {
 	suspend := simpleStatus(c, "agent", "suspend")
 	var revokeReason string
 	revoke := payloadStatus(c, "agent", "revoke", func(string) any {
-		return model.RuntimeStatusChanged{Reason: revokeReason}
+		return model.AgentRevoked{Reason: revokeReason}
 	})
 	revoke.Flags().StringVar(&revokeReason, "reason", "", "revocation reason")
 	var deleteReason string

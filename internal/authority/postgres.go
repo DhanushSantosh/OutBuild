@@ -121,7 +121,6 @@ func (e *Engine) State(ctx context.Context, projectID string) (model.State, cont
 		Verified: true, EventCount: int(sequence), Head: head,
 		SyncState: "authoritative",
 	}
-	protocol.RefreshRuntimePresence(&state, e.now())
 	if err = tx.Commit(); err != nil {
 		return model.State{}, controlplane.ResultMetadata{}, unavailable(err)
 	}

@@ -103,9 +103,7 @@ func collectCatalog(cmd *cobra.Command, entries *[]catalogEntry) {
 	requiresTerminal := false
 	switch path {
 	case "outbuild agent elevate-key", "outbuild agent rotate-key", "outbuild agent revoke", "outbuild agent activate",
-		"outbuild approval approve", "outbuild project delete", "outbuild tui", "outbuild watch", "outbuild mcp",
-		"outbuild invocation listen", "outbuild live attach", "outbuild live serve",
-		"outbuild runtime worker", "outbuild runtime interactive-serve":
+		"outbuild approval approve", "outbuild project delete", "outbuild tui", "outbuild watch", "outbuild mcp":
 		requiresTerminal = true
 	}
 	*entries = append(*entries, catalogEntry{

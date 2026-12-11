@@ -153,112 +153,18 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 	if state.Tasks["exclusive"].Owner == "" {
 		t.Fatal("exclusive task has no owner")
 	}
-	if _, _, err = mutate("claude-alpha", alpha, "runtime.register", "runtime-alpha",
-		model.RuntimeRegistered{AgentID: "claude-alpha", Connector: "MCP", MaxConcurrent: 2}, uuid.NewString()); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err = mutate("claude-alpha", alpha, "runtime.heartbeat", "runtime-alpha",
-		model.RuntimeHeartbeat{Health: "HEALTHY"}, uuid.NewString()); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err = mutate("claude-alpha", alpha, "runtime.register", "runtime-delivery",
-		model.RuntimeRegistered{
-			AgentID: "claude-alpha", Connector: "LOCAL_PROCESS",
-			ConfigReference: "integration-local", MaxConcurrent: 1,
-		}, uuid.NewString()); err != nil {
-		t.Fatal(err)
-	}
-	for _, runtimeID := range []string{"runtime-a", "runtime-b"} {
-		if _, _, err = mutate("claude-alpha", alpha, "runtime.register", runtimeID,
-			model.RuntimeRegistered{
-				AgentID: "claude-alpha", Connector: "MCP", MaxConcurrent: 1,
-			}, uuid.NewString()); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err = mutate("claude-alpha", alpha, "runtime.heartbeat", runtimeID,
-			model.RuntimeHeartbeat{Health: "HEALTHY"}, uuid.NewString()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, _, err = mutate("owner", owner, "invocation.request", "inv-exclusive",
-		model.InvocationRequested{Target: "claude-alpha", Instruction: "Perform one exclusive action"}, uuid.NewString()); err != nil {
-		t.Fatal(err)
-	}
-	notificationStart := make(chan struct{})
-	notificationResults := make(chan error, 2)
-	var notificationWriters sync.WaitGroup
-	for _, deliveryID := range []string{"delivery-a", "delivery-b"} {
-		notificationWriters.Add(1)
-		go func(deliveryID string) {
-			defer notificationWriters.Done()
-			<-notificationStart
-			_, _, notifyErr := mutate("owner", owner, "invocation.delivery-attempt", "inv-exclusive",
-				model.InvocationDeliveryAttempted{
-					DeliveryID: deliveryID, RuntimeID: "runtime-delivery",
-					Transport: "LOCAL_PROCESS",
-				}, uuid.NewString())
-			notificationResults <- notifyErr
-		}(deliveryID)
-	}
-	close(notificationStart)
-	notificationWriters.Wait()
-	close(notificationResults)
-	notificationSuccesses := 0
-	for result := range notificationResults {
-		if result == nil {
-			notificationSuccesses++
-		}
-	}
-	if notificationSuccesses != 1 {
-		t.Fatalf("successful concurrent notification reservations=%d, want 1", notificationSuccesses)
-	}
-	invocationStart := make(chan struct{})
-	invocationResults := make(chan error, 2)
-	var invocationWriters sync.WaitGroup
-	for _, runtimeID := range []string{"runtime-a", "runtime-b"} {
-		invocationWriters.Add(1)
-		go func(runtimeID string) {
-			defer invocationWriters.Done()
-			<-invocationStart
-			_, _, claimErr := mutate("claude-alpha", alpha, "invocation.claim", "inv-exclusive",
-				model.InvocationClaimed{RuntimeID: runtimeID}, uuid.NewString())
-			invocationResults <- claimErr
-		}(runtimeID)
-	}
-	close(invocationStart)
-	invocationWriters.Wait()
-	close(invocationResults)
-	invocationSuccesses := 0
-	for result := range invocationResults {
-		if result == nil {
-			invocationSuccesses++
-		}
-	}
-	if invocationSuccesses != 1 {
-		t.Fatalf("successful concurrent invocation claims=%d, want 1", invocationSuccesses)
-	}
-	state, _, err = engine.State(context.Background(), projectID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Invocations["inv-exclusive"].Status != "CLAIMED" {
-		t.Fatalf("invocation is not claimed: %+v", state.Invocations["inv-exclusive"])
-	}
-	if state.AgentRuntimes["runtime-alpha"].Status != "ONLINE" {
-		t.Fatalf("runtime is not online: %+v", state.AgentRuntimes["runtime-alpha"])
-	}
-	const concurrentInvocations = 100
-	loadResults := make(chan error, concurrentInvocations)
+	const concurrentMessages = 100
+	loadResults := make(chan error, concurrentMessages)
 	var loadWriters sync.WaitGroup
 	loadStart := make(chan struct{})
-	for index := range concurrentInvocations {
+	for index := range concurrentMessages {
 		loadWriters.Add(1)
 		go func(index int) {
 			defer loadWriters.Done()
 			<-loadStart
-			_, _, loadErr := mutate("owner", owner, "invocation.request",
-				fmt.Sprintf("inv-load-%03d", index),
-				model.InvocationRequested{Target: "claude-beta", Instruction: "Concurrent invocation load"},
+			_, _, loadErr := mutate("owner", owner, "message.post",
+				fmt.Sprintf("msg-load-%03d", index),
+				model.MessagePosted{Kind: "FYI", To: []string{"claude-beta"}, Subject: "Concurrent message load", Body: "load"},
 				uuid.NewString())
 			loadResults <- loadErr
 		}(index)
@@ -268,16 +174,16 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 	close(loadResults)
 	for loadErr := range loadResults {
 		if loadErr != nil {
-			t.Fatalf("concurrent invocation load failed: %v", loadErr)
+			t.Fatalf("concurrent message load failed: %v", loadErr)
 		}
 	}
 	state, _, err = engine.State(context.Background(), projectID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := range concurrentInvocations {
-		if _, exists := state.Invocations[fmt.Sprintf("inv-load-%03d", index)]; !exists {
-			t.Fatalf("concurrent invocation %d was lost", index)
+	for index := range concurrentMessages {
+		if _, exists := state.Messages[fmt.Sprintf("msg-load-%03d", index)]; !exists {
+			t.Fatalf("concurrent message %d was lost", index)
 		}
 	}
 	if err = engine.VerifyRange(context.Background(), projectID, 1, 0); err != nil {

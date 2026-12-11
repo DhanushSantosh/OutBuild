@@ -415,18 +415,12 @@ func (m *Model) activeRowList() *RowList {
 		return &m.approvalList
 	case "Agents":
 		return &m.agentList
-	case "Invocations":
-		return &m.invocationList
-	case "Runtimes":
-		return &m.runtimeList
 	case "Documents":
 		return &m.documentList
 	case "Contracts & decisions":
 		return &m.decisionList
 	case "Artifacts":
 		return &m.artifactList
-	case "Environment":
-		return &m.envList
 	case "Providers":
 		return &m.providerList
 	}
@@ -450,13 +444,10 @@ var createForms = map[string]createFormSpec{
 	"Inbox":                 {label: "new message", form: messagePostForm, command: "message.post"},
 	"Approvals":             {label: "new approval", form: approvalRequestForm, command: "approval.request"},
 	"Agents":                {label: "register agent", form: agentRegisterForm, command: "agent.register"},
-	"Invocations":           {label: "new invocation", form: invocationRequestForm, command: "invocation.request"},
-	"Runtimes":              {label: "register runtime", form: runtimeRegisterForm, command: "runtime.register"},
 	"Documents":             {label: "new document", form: documentCreateForm, command: "document.create"},
 	"Contracts & decisions": {label: "new decision", form: decisionCreateForm, command: "document.create"},
 	"Artifacts":             {label: "add artifact", form: artifactAddForm, command: "artifact.add"},
 	"Drafts":                {label: "save draft", form: draftSaveForm, command: "draft.save"},
-	"Environment":           {label: "set env key", form: envSetForm, command: "env.set"},
 	"Providers":             {label: "register provider", form: providerRegisterForm, command: "provider.register", readOnly: providerCreateReadOnly},
 }
 

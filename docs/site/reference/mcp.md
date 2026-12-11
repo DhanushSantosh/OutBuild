@@ -6,7 +6,7 @@ order: 2
 audience: Agents
 template: mcp-reference
 lastVerified: 2026-08-01
-related: [agents/mcp, agents/invocations]
+related: [agents/mcp, agents/integrations]
 ---
 
 This catalog is generated from the descriptors returned by the live MCP server. Tool calls use the actor identity bound to the MCP connection and the same authority rules as CLI commands.

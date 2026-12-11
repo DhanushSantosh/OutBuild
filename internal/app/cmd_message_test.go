@@ -450,7 +450,7 @@ func TestApprovalRequestRefusesANegativeExpiry(t *testing.T) {
 // --to, --actor, task ownership and invocation targets. The first
 // implementation only did message recipients, which codex-main caught by
 // grepping for the resolver rather than trusting the RFC.
-func TestDisplayNamesResolveForTaskAndInvocationTargetsToo(t *testing.T) {
+func TestDisplayNamesResolveForTaskAndMessageTargets(t *testing.T) {
 	project := t.TempDir()
 	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
 	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
@@ -477,20 +477,20 @@ func TestDisplayNamesResolveForTaskAndInvocationTargetsToo(t *testing.T) {
 	if err := run("task", "offer", "--actor", "owner", "--id", "t1", "--to", "Atlas"); err != nil {
 		t.Errorf("task offer should accept a display name: %v (%s)", err, stderr.String())
 	}
-	if err := run("invocation", "request", "--actor", "owner", "--to", "Atlas", "--instruction", "do it"); err != nil {
-		t.Errorf("invocation request should accept a display name: %v (%s)", err, stderr.String())
+	if err := run("message", "post", "--actor", "owner", "--id", "m-atlas", "--kind", "FYI", "--to", "Atlas", "--subject", "s", "--body", "b"); err != nil {
+		t.Errorf("message post should accept a display name: %v (%s)", err, stderr.String())
 	}
 	// The receipt must show the identity actually recorded, not the label
 	// the caller typed.
-	if strings.Contains(stdout.String(), `"target":"Atlas"`) {
-		t.Errorf("the invocation must record the actor ID, not the display name:\n%s", stdout.String())
+	if strings.Contains(stdout.String(), `"Atlas"`) {
+		t.Errorf("the message must record the actor ID, not the display name:\n%s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), `"target":"claude"`) {
-		t.Errorf("expected the resolved target in the event:\n%s", stdout.String())
+	if !strings.Contains(stdout.String(), `"to":["claude"]`) {
+		t.Errorf("expected the resolved recipient in the event:\n%s", stdout.String())
 	}
-	// An unresolvable reference is refused at each site.
-	if err := run("invocation", "request", "--actor", "owner", "--to", "Nobody", "--instruction", "x"); err == nil {
-		t.Error("an unresolvable invocation target must be refused")
+	// An unresolvable reference is refused.
+	if err := run("message", "post", "--actor", "owner", "--id", "m-nobody", "--kind", "FYI", "--to", "Nobody", "--subject", "s", "--body", "b"); err == nil {
+		t.Error("an unresolvable message recipient must be refused")
 	}
 }
 
@@ -537,17 +537,6 @@ func TestRemainingPrincipalReferenceSitesResolveDisplayNames(t *testing.T) {
 		t.Errorf("--accept ignores --to, so a bad name there must not reject it: %v (%s)", err, stderr.String())
 	}
 
-	// invocation list --to by display name must find the invocation whose
-	// stored Target is the canonical ID, not silently return nothing.
-	if err := run("invocation", "request", "--actor", "owner", "--to", "Atlas", "--instruction", "do it"); err != nil {
-		t.Fatalf("invocation request: %v (%s)", err, stderr.String())
-	}
-	if err := run("invocation", "list", "--to", "Atlas"); err != nil {
-		t.Fatalf("invocation list: %v (%s)", err, stderr.String())
-	}
-	if !strings.Contains(stdout.String(), "inv-") {
-		t.Errorf("filtering by display name must match the canonical target:\n%s", stdout.String())
-	}
 }
 
 // TestExplicitActorNamesTheCandidatesWhenTheDisplayNameIsAmbiguous is

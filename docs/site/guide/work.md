@@ -5,7 +5,7 @@ section: User guide
 order: 3
 audience: Everyone
 lastVerified: 2026-08-01
-related: [guide/communication, agents/invocations]
+related: [guide/communication, agents/integrations]
 ---
 
 Tasks turn planned work into explicit ownership. A claim carries a lease and declared resources so overlap is rejected before conflicting work commits.

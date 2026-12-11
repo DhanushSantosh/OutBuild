@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -280,4 +281,16 @@ func (c *cli) taskCmd() *cobra.Command {
 	})
 	root.AddCommand(create, offer, claim, start, renew, block, review, complete, cancel, handoff, takeover, list, lock, show)
 	return root
+}
+
+// gitBranch best-effort detects path's current git branch for `task lock`'s
+// auto-filled Branch field -- task.create requires a non-empty branch, and
+// an ad hoc lock has no natural one to ask the caller for. Returns "" on
+// any failure (not a git repo, git not on PATH).
+func gitBranch(path string) string {
+	out, err := exec.Command("git", "-C", path, "rev-parse", "--abbrev-ref", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

@@ -6,6 +6,12 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 ## [Unreleased]
 
 ### Added
+- Five versioned agent skills for onboarding, core work, handoff, review, and
+  releasing work. `init` and `agent join` install them in the project.
+  `skill list`, `skill show`, and `skill install --check` expose the
+  bundled version and detect outdated copies.
+- MCP adds document listing, reading, creation, and version-checked updates,
+  plus task handoff, message replies, drafts, and artifact tools.
 - `task list`, `message inbox` and their MCP tools return one page at a time,
   100 items by default and up to 500, with `--cursor` and `next_cursor` for the
   next page. `attention --limit` caps each section and reports what it left
@@ -25,6 +31,9 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   messages.
 
 ### Changed
+- CLI `agent-instructions`, MCP `get_started`, and project onboarding
+  teach the same grant, join, and task workflow as the skills.
+- Whole-body document updates preserve omitted titles and tags.
 - A small change to a large document is recorded as an edit instead of a full
   copy of the body. Builds before this one can't replay those events.
 - Both authorities load only the records a write needs, so writes stay fast

@@ -34,12 +34,12 @@ func TestStaticRenderIsWellFormedAndPlaceholderClean(t *testing.T) {
 	if strings.Contains(rendered, "<no value>") {
 		t.Fatalf("static render left an unresolved template action:\n%s", rendered)
 	}
-	if !strings.Contains(rendered, "outbuild profile current --json") {
+	if !strings.Contains(rendered, "outbuild whoami --json") {
 		t.Fatalf("static render did not tell the reader how to discover their live state:\n%s", rendered)
 	}
 	assertSingleDisclaimer(t, rendered)
 	assertNoForbiddenLiterals(t, rendered)
-	for _, want := range []string{"## 3. Messages", "message inbox --unread", "## 4. Tasks", "task claim --id <task-id>"} {
+	for _, want := range []string{"outbuild-core-workflow", "outbuild message inbox", "outbuild task take --id <task-id>", "outbuild agent join", "--reviewer <principal-id>"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("static instructions missing communication guidance %q", want)
 		}
@@ -63,13 +63,13 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 		{
 			name:       "unregistered owner fallback",
 			resolution: identity.ActorResolution{Actor: "owner", Source: identity.ActorSourceProjectOwner},
-			want:       "you are currently resolving as the\nproject owner",
+			want:       "resolving as the project owner",
 		},
 		{
 			name:       "registered but not activated",
 			resolution: identity.ActorResolution{Actor: "reviewer", Source: identity.ActorSourceLaunchBinding},
 			registered: true,
-			want:       "You are registered as `reviewer` but not yet activated",
+			want:       "You are registered as `reviewer` but not active",
 		},
 		{
 			name:       "active agent",
@@ -87,11 +87,11 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			normalizedRendered := strings.ReplaceAll(rendered, "\r\n", "\n")
+			normalizedRendered := strings.Join(strings.Fields(rendered), " ")
 			if strings.Contains(normalizedRendered, "<no value>") {
 				t.Fatalf("live render left an unresolved template action:\n%s", rendered)
 			}
-			if !strings.Contains(normalizedRendered, test.want) {
+			if !strings.Contains(normalizedRendered, strings.Join(strings.Fields(test.want), " ")) {
 				t.Fatalf("expected rendered text to contain %q, got:\n%s", test.want, rendered)
 			}
 			assertSingleDisclaimer(t, rendered)

@@ -12,6 +12,7 @@
       "outbuild profile",
       "outbuild project",
       "outbuild provider",
+      "outbuild skill",
       "outbuild task"
     ],
     "request": [
@@ -63,6 +64,9 @@
       "outbuild provider list",
       "outbuild provider retire",
       "outbuild provider show",
+      "outbuild skill install",
+      "outbuild skill list",
+      "outbuild skill show",
       "outbuild status",
       "outbuild task block",
       "outbuild task cancel",
@@ -80,10 +84,10 @@
       "outbuild task start",
       "outbuild task take",
       "outbuild task takeover",
-      "outbuild whoami",
       "outbuild update",
       "outbuild verify",
       "outbuild version",
+      "outbuild whoami",
       "outbuild workspace"
     ],
     "approval_or_elevation": [

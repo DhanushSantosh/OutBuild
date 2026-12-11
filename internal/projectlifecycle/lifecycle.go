@@ -939,7 +939,9 @@ func backupProject(root string, config store.Config, id string, legacyBootstrapM
 	// the CURRENT bootstrap name, so a fresh v2 project's unrelated
 	// third-party .agents was never covered by that loop either, and must
 	// not be swept in here as if it were.
-	if legacyBootstrapMigration {
+	// Only a regular file there can be the old bootstrap; a .agents
+	// directory holds agent skills (RFC 0053) and isn't OutBuild's to copy.
+	if legacyBootstrapMigration && isRegularFile(filepath.Join(root, store.LegacyBootstrap)) {
 		files = append(files, store.LegacyBootstrap)
 	}
 	for relative := range store.ManagedFiles(config) {
@@ -1103,14 +1105,21 @@ func publishManagedFiles(root string, config store.Config, legacyBootstrapMigrat
 	// confusing failure from an entirely unrelated caller. Only actually
 	// remove it when this project's own ManagedFilesVersion confirms it
 	// really did use LegacyBootstrap as ITS bootstrap file.
-	if legacyBootstrapMigration {
-		if legacy := filepath.Join(root, store.LegacyBootstrap); legacy != filepath.Join(root, store.Bootstrap) {
+	if legacy := filepath.Join(root, store.LegacyBootstrap); legacyBootstrapMigration && isRegularFile(legacy) {
+		if legacy != filepath.Join(root, store.Bootstrap) {
 			if err := os.Remove(legacy); err != nil && !os.IsNotExist(err) {
 				return fmt.Errorf("remove legacy bootstrap %s: %w", store.LegacyBootstrap, err)
 			}
 		}
 	}
 	return writeJSONAtomic(filepath.Join(root, store.Runtime, "config.json"), config, 0o600)
+}
+
+// isRegularFile reports whether path is a regular file, not following a
+// symlink.
+func isRegularFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 func writeJSONAtomic(path string, value any, mode os.FileMode) error {

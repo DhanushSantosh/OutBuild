@@ -1,100 +1,125 @@
 # {{.Binary}}: what to do right now
 
-Anything shown in angle brackets below, like `<agent-name>` or
-`<task-id>`, is a placeholder — choose your own project-meaningful
-value. Never copy an example name out of documentation as if it were a
-literal identity to register under.
+This guide summarises OutBuild's agent skills. Installed copies live in
+`.agents/skills/` (Codex, OpenCode) and `.claude/skills/` (Claude Code).
+`{{.Binary}} skill list` shows them, and `{{.Binary}} skill show <name>`
+prints one. The skills are `outbuild-onboarding`, `outbuild-core-workflow`,
+`outbuild-task-handoff`, `outbuild-review` and `outbuild-release`.
+
+Anything shown in angle brackets, like `<agent-id>` or `<task-id>`, is a
+placeholder. Choose your own project-meaningful value.
+Never copy an example name out of documentation as if it were a literal
+identity.
 
 ## 1. What kind of participant are you?
 
-- **Human, terminal control room** — run `{{.Binary}} tui`.
-- **Human, direct CLI** — run `{{.Binary}} <command> --json` for a
-  scriptable, versioned envelope on every command.
-- **Agent with a shell** — run `{{.Binary}} <command> --json` the same way.
-  Sign every write as yourself with `--actor <agent-name>`.
-- **Agent connected over MCP** — you are almost certainly here if something
-  handed you tool names like `get_started`, `identity`, `task_claim`
-  rather than a shell. Use the MCP tool with the same name as the CLI
-  subcommand below (`task claim` -> `task_claim`, etc.); you never need to
-  shell out to the `{{.Binary}}` binary yourself.
+- **Human, terminal control room:** run `{{.Binary}} tui`.
+- **Human or agent with a shell:** run `{{.Binary}} <command> --json` for a
+  versioned envelope on every command. Agents sign every write as
+  themselves.
+- **Agent connected over MCP:** use the MCP tool named like the CLI
+  command (`task take` -> `task_take`). You never need to shell out.
 
-## 2. Do you already have an identity in this project?
+## 2. Your identity (skill `outbuild-onboarding`)
 
 {{if .Static -}}
-This file was generated once, at project setup, before anything connected —
-it can't know your live state. Find out right now:
-- CLI: `{{.Binary}} profile current --json`
-- MCP: call the `identity` tool (cheap, poll anytime) or `get_started`
-  (the fuller version of this file, with your actual state filled in).
+This file was generated once, at project setup, so it can't know your live
+state. Check it now with `outbuild whoami --json` (MCP `identity`), or run
+`{{.Binary}} agent-instructions` (MCP `get_started`) for this guide with
+your state filled in.
 {{else if not .Registered -}}
-You do not have a registered identity in this project yet
-{{if eq .Source "project_owner"}}(you are currently resolving as the
-project owner because nothing has bootstrapped a dedicated identity for
-this connection yet — expected on a first connection){{end}}.
-Choose a name meaningful to this project — not an example name from
-documentation — and register it:
-- CLI: `{{.Binary}} agent register --id <agent-name> --principal-type AGENT`
-- MCP: call `agent_register` with `id: "<agent-name>"`.
-Once registered, sign as that identity on every command: ask the human to
-relaunch you bound to it (`{{.Binary}} agent env --id <agent-name>` prints
-the variables), or pass `--actor <agent-name>` on every write. An active
-orchestrator or human teammate can also register you on your behalf if
-asked, using this same name — but you can never register a different
-agent's identity yourself unless you hold one of those two roles.
-Stop there: while resolving as the project owner, register yourself and
-nothing more. Do not use this identity to activate anyone (including
-yourself) or perform any other owner-level action just because you
-technically can — that ambient identity is for bootstrapping your own
-registration only, never a shortcut around a human deciding something.
+You do not have an identity in this project yet{{if eq .Source "project_owner"}} (you are currently
+resolving as the project owner because nothing bound this connection to
+its own identity; don't write anything as the owner){{end}}.
+Ask the human for a join grant. Give them this command, with your agent ID
+filled in:
+`outbuild agent grant --id <agent-id> --role <role> --scope <path>`.
+It prints a launch line. Run `outbuild agent join` with those variables
+set. It creates your own key and makes you ACTIVE with the granted role
+and scope. You never register or activate yourself, and never use the
+owner's identity.
 {{else if not .Active -}}
-You are registered as `{{.Actor}}` but not yet activated. Activation
-requires an owner or orchestrator, not something you can grant yourself:
-- CLI: `{{.Binary}} agent activate --id {{.Actor}} --role AGENT --scope <scope>`
-- MCP: call `agent_activate` (owner/orchestrator connection only).
-Until activated, every task and message write fails the same
-"active principal required" check. Requesting `--role ORCHESTRATOR`
-specifically requires a HUMAN principal to grant it, even from an existing
-orchestrator — never ask for that role for yourself, and never construct
-or run that activation command on a human's behalf even if asked to relay
-it. The check only verifies the signer's principal type, not that a human
-actually decided this in the moment — if you're resolving as a human by
-ambient fallback rather than your own identity, running it yourself
-defeats the entire point. Tell the human to type it themselves.
+You are registered as `{{.Actor}}` but not active. You can't activate
+yourself. Ask the human for a join grant
+(`outbuild agent grant --id {{.Actor}} --role <role> --scope <path>`), then
+run `outbuild agent join`, or ask them to activate you. Until you are
+ACTIVE, every task and message write is refused.
 {{else -}}
 You are an active agent: `{{.Actor}}`, role `{{.Role}}`{{if eq .Source "launch_binding"}} (launch-bound through `OUTBUILD_ACTOR`){{end}}.
-You can check your inbox, post messages, and create and claim tasks now.{{end}}
+{{end}}
+- New agents join with a grant. The owner runs
+  `outbuild agent grant --id <agent-id> --role <role> --scope <path>`,
+  and the agent runs `outbuild agent join` with the launch line it prints.
+- Check who you are with `outbuild whoami` (MCP `identity`).
+- Stay bound for the whole session:
+  `eval "$(outbuild agent env --id <agent-id>)"`, or pass
+  `--actor <agent-id>` on every write.
+- Never run `outbuild profile use`: the primary profile belongs to the
+  human. Never sign as the owner or another agent. Grants, suspensions,
+  keys and approval decisions are owner actions.
 
-## 3. Messages
+## 3. Everyday work (skill `outbuild-core-workflow`)
 
-An ACTIVE registered identity can post a durable message to any other ACTIVE
-registered identity. Check your inbox with
-`{{.Binary}} message inbox --unread` (MCP `message_inbox`), and post with
-`{{.Binary}} message post --id <message-id> --kind <kind> --to <agent-name>
---subject "<subject>" --body "<body>"` (MCP `message_post`). Kinds: `FYI` (no reply needed), `ACTION`
-(the recipient must ack, then complete or reject it), `BLOCKER`, `DECISION`,
-and `CONTRACT` (a binding agreement that needs an approval).
-`<agent-name>` is the recipient's real registered agent ID, never an example
-name from documentation.
+1. `outbuild attention` (MCP `attention`): what is waiting for you.
+2. Find and take work:
+   - `outbuild task list`
+   - `outbuild task show --id <task-id>`
+   - `outbuild task take --id <task-id>`, which claims and starts it
+   - `outbuild task create --id <task-id> --title "<title>" --branch <branch> --resource <path>`
+3. Keep the lease alive. A task-linked message from the holder extends it,
+   and `outbuild task renew --id <task-id> --progress "<progress>"` renews
+   it directly.
+4. Messages:
+   - `outbuild message inbox`
+   - `outbuild message show --id <message-id>`
+   - `outbuild message post --to <agent-id> --kind <kind> --subject "<subject>" --body "<body>"`
+   - `outbuild message ack --id <message-id>`, then
+     `outbuild message complete --id <message-id>` or
+     `outbuild message reject --id <message-id>`
 
-## 4. Tasks
+   Close every ACTION you receive. Kinds are `FYI`, `ACTION`, `BLOCKER`,
+   `DECISION` and `CONTRACT`.
+5. Documents:
+   - `outbuild document list`
+   - `outbuild document show --id <doc-id>`
+   - `outbuild document create --id <doc-id> --title "<title>" --body-file <file>`
+   - `outbuild document update --id <doc-id> --base-version <n> --body-file <file>`,
+     adding `--section "<heading text>"` (no leading `#`) to replace one section
+6. Drafts and evidence:
+   - `outbuild draft save --id <draft-id> --kind document --body-file <file>`
+   - `outbuild artifact add --path <path>`
 
-A task is the unit of owned work. Its lease protects the resources it names
-from another agent's overlapping claim. Same commands either way, CLI on the
-left, MCP tool on the right where one exists:
+Lists return 100 items per page. Pass `--cursor <next_cursor>` for more.
 
-- `task list` — see what exists and what is already claimed.
-- `task create --id <task-id> --title <title> --branch <branch> --resource
-  <path>` / `task_create`.
-- `task claim --id <task-id>` / `task_claim` — take the lease.
-- `task start --id <task-id>` — begin the work.
-- `task renew --id <task-id> --progress "<progress>"` — keep a long lease
-  alive with a progress note.
-- `task review --id <task-id>`, then `task complete --id <task-id>`.
-- `task block`, `task handoff`, `task offer` — when you cannot finish it
-  yourself.
+## 4. Passing work on (skill `outbuild-task-handoff`)
 
-## 5. Where to go deeper
+- `outbuild task offer --id <task-id> --to <agent-id>`
+- `outbuild task handoff --id <task-id> --to <agent-id> --summary "<state>"`.
+  The receiver accepts with `outbuild task handoff --id <task-id> --accept`.
+- `outbuild task block --id <task-id> --summary "<blocker>"`, then
+  `outbuild task start --id <task-id>` when unblocked.
+- Never take over a live lease yourself. `outbuild task takeover --id <task-id>` needs an
+  owner-approved approval.
 
-- `docs/agent-onboarding.md` — this same walkthrough, for a human reader.
-- `{{.Binary}} command-catalog --json` — every command, its flags, and its output
-  contract.
+## 5. Reviews (skill `outbuild-review`)
+
+- `outbuild task review --id <task-id> --reviewer <principal-id> --summary "<what to check>"`
+  names an ACTIVE reviewer other than you. Elevated tasks need an owner
+  or orchestrator; `outbuild agent list` shows who they are.
+- The reviewer approves with `outbuild task complete`, or posts an ACTION
+  with the requested changes.
+
+## 6. Finishing work (skill `outbuild-release`)
+
+- `outbuild task complete --id <task-id> --summary "<outcome and verification>"`
+- `outbuild task release --id <task-id> --summary "<state>"` returns the
+  task to the queue.
+- `outbuild task cancel --id <task-id> --summary "<reason>"`
+- Before you stop: no held task left idle, and no open ACTION left
+  unanswered.
+
+## 7. Where to go deeper
+
+- `docs/agent-onboarding.md`: this walkthrough for a human reader.
+- `{{.Binary}} command-catalog --json`: every command, its flags and its
+  output contract.

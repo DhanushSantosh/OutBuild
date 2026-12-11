@@ -972,8 +972,12 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	// .agents file left by other tooling would have had it silently
 	// deleted here. Only remove it when cfg confirms this project's own
 	// managed files genuinely predate the rename.
-	if cfg.ManagedFilesVersion < store.LegacyBootstrapManagedFilesVersion {
-		_ = os.Remove(filepath.Join(s.Store.Root, store.LegacyBootstrap))
+	if legacy := filepath.Join(s.Store.Root, store.LegacyBootstrap); cfg.ManagedFilesVersion < store.LegacyBootstrapManagedFilesVersion {
+		// Only a regular file there is the old bootstrap; a .agents
+		// directory holds agent skills (RFC 0053).
+		if info, err := os.Lstat(legacy); err == nil && info.Mode().IsRegular() {
+			_ = os.Remove(legacy)
+		}
 	}
 	return result, nil
 }

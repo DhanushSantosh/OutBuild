@@ -109,6 +109,10 @@ func TestDeleteProjectPersonalModeSuccess(t *testing.T) {
 func TestDeleteProjectPreservesUnrelatedThirdPartyAgentsFile(t *testing.T) {
 	s, root := testsupport.StartPersonalProject(t)
 	legacyPath := filepath.Join(root, store.LegacyBootstrap)
+	// Replace the skills folder init wrote with another tool's file.
+	if err := os.RemoveAll(legacyPath); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(legacyPath, []byte("unrelated tool data"), 0o600); err != nil {
 		t.Fatal(err)
 	}

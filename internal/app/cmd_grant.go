@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/skills"
 	"os"
 	"strings"
 	"time"
@@ -132,6 +133,12 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		// The agent learns the workflow from the project's skills (RFC 0053).
+		// A failure here doesn't undo the join; it is reported.
+		var warnings []string
+		if _, skillErr := skills.Install(c.svc.Store.Root, false); skillErr != nil {
+			warnings = append(warnings, "could not install OutBuild skills: "+skillErr.Error()+"; run `outbuild skill install`")
+		}
 		state, _ := c.svc.State()
 		joined := state.Agents[id]
 		title := "Joined · ACTIVE"
@@ -150,8 +157,8 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 				{Label: "Key", Value: joined.KeyFingerprint},
 				{Label: "Sequence", Value: fmt.Sprint(event.Sequence)},
 			},
-			Hint: "The grant is used up. Keep OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID set for this agent's whole run; the join token can be unset.",
-		})
+			Hint: "The grant is used up. Keep OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID set for this agent's whole run; the join token can be unset. Next: the outbuild-core-workflow skill, or `outbuild attention`.",
+		}, warnings...)
 	}}
 	cmd.Flags().StringVar(&id, "id", "", "agent ID (default: the launch-bound OUTBUILD_ACTOR)")
 	cmd.Flags().StringVar(&token, "token", "", "join token (default: "+identity.JoinTokenVariable+")")

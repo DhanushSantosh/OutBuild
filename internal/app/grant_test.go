@@ -92,8 +92,15 @@ func TestAgentJoinsWithAGrantWithoutTheOwnerKey(t *testing.T) {
 	if err := os.Rename(credentials, aside); err != nil {
 		t.Fatal(err)
 	}
+	// A checkout without the skills gets them on join (RFC 0053).
+	if err := os.RemoveAll(filepath.Join(project, ".agents")); err != nil {
+		t.Fatal(err)
+	}
 	launch(env)
 	must("agent", "join")
+	if _, err := os.Stat(filepath.Join(project, ".agents", "skills", "outbuild-core-workflow", "SKILL.md")); err != nil {
+		t.Fatalf("join did not install the skills: %v", err)
+	}
 	var joined struct {
 		Result model.Event `json:"result"`
 	}

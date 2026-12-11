@@ -7246,7 +7246,7 @@
     },
     {
       "path": "outbuild profile use",
-      "use": "outbuild profile use [flags]",
+      "use": "outbuild profile use [profile] [flags]",
       "summary": "Select the active signing profile",
       "flags": [
         {

@@ -86,27 +86,37 @@ func (c *cli) profileCmd() *cobra.Command {
 		return c.emitTable("profile.list", result, []string{"PROFILE", "ACTOR", "PROJECT", "HOST", "STATE"}, rows)
 	}}
 	var name string
-	use := &cobra.Command{Use: "use", Short: "Select the active signing profile", RunE: func(cmd *cobra.Command, args []string) error {
+	use := &cobra.Command{Use: "use [profile]", Args: cobra.MaximumNArgs(1), Short: "Select the active signing profile", RunE: func(cmd *cobra.Command, args []string) error {
+		selected := name
+		if len(args) == 1 {
+			if cmd.Flags().Changed("name") {
+				return errors.New("specify the profile as a positional name or with --name")
+			}
+			selected = args[0]
+		}
+		if strings.TrimSpace(selected) == "" {
+			return errors.New("a profile name is required; pass it as an argument or with --name")
+		}
 		u, e := identity.LoadUserConfig()
 		if e != nil {
 			return e
 		}
-		if _, ok := u.Profiles[name]; !ok {
-			return errors.New("profile not found")
+		if _, ok := u.Profiles[selected]; !ok {
+			return fmt.Errorf("profile %q not found", selected)
 		}
 		sessionID, _ := sessionbind.Capture()
 		// Scoped to this exact session when one is recognized (an agent's
 		// own conversation, most commonly) rather than the legacy
 		// machine-wide field every other process would otherwise inherit
 		// too -- see RFC 0016.
-		u.SetActiveProfileFor(sessionID, name)
+		u.SetActiveProfileFor(sessionID, selected)
 		if e = identity.SaveUserConfig(u); e != nil {
 			return e
 		}
-		result := map[string]any{"active": name, "session_scoped": sessionID != ""}
+		result := map[string]any{"active": selected, "session_scoped": sessionID != ""}
 		return c.emitDocument("profile.use", result, cliui.Document{
 			Title: "Profile selected", Status: cliui.StatusSuccess,
-			Fields: []cliui.Field{{Label: "Profile", Value: name}, {Label: "Session scoped", Value: map[bool]string{true: "yes", false: "no"}[sessionID != ""]}},
+			Fields: []cliui.Field{{Label: "Profile", Value: selected}, {Label: "Session scoped", Value: map[bool]string{true: "yes", false: "no"}[sessionID != ""]}},
 		})
 	}}
 	use.Flags().StringVar(&name, "name", "", "profile name")

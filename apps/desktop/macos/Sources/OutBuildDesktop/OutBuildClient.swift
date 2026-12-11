@@ -92,6 +92,7 @@ struct OutBuildClient {
         let ok: Bool
         let result: T?
         let error: CommandError?
+        let next_cursor: String?
     }
 
     struct Failure: LocalizedError {
@@ -127,6 +128,12 @@ struct OutBuildClient {
     }
 
     func request<T: Decodable & Sendable>(_ command: [String]) async throws -> T {
+        try await requestPage(command).value
+    }
+
+    /// Runs a paged list command and returns one page with the cursor for
+    /// the next, which is nil on the last page (R1 D14).
+    func requestPage<T: Decodable & Sendable>(_ command: [String]) async throws -> (value: T, nextCursor: String?) {
         let arguments = ["--project", project.path, "--json", "--non-interactive", "--timeout", "8s"]
             + (profile?.identityArguments(for: command) ?? []) + command
         let output = try await OutBuildSystemClient.runRaw(
@@ -147,6 +154,7 @@ struct OutBuildClient {
               envelope.api_version == "outbuild/v1", envelope.ok, let value = envelope.result else {
             throw Failure(message: "OutBuild returned an unreadable response. Check the CLI version and project path, then retry.")
         }
-        return value
+        let cursor = envelope.next_cursor.flatMap { $0.isEmpty ? nil : $0 }
+        return (value, cursor)
     }
 }

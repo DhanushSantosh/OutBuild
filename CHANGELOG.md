@@ -20,6 +20,9 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 - `task review` names a reviewer. For a non-ROUTINE task, or when the project
   requires review, the reviewer must be an owner or orchestrator.
 - A task waiting for review no longer lapses while its reviewer works.
+- The desktop app and TUI ask who should review a task before sending it for
+  review. The desktop inbox reads every page instead of the newest 500
+  messages.
 
 ### Changed
 - A small change to a large document is recorded as an edit instead of a full

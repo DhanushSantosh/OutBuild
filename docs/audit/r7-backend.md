@@ -44,10 +44,27 @@ Claude reviewed the whole R7 branch before committing it and fixed these:
 | Leases | A task waiting in REVIEW lapsed after its lease. It left the reviewer's queue and became claimable, discarding the review. | Tasks in REVIEW don't lapse. The rule is used only for validation and views, so replay is unaffected. |
 | Daemon | The standalone `outbuild-daemon` (project `*`) checked a project folder it doesn't have, and stopped itself within 30 seconds. | It skips that check and has no idle exit. |
 | D7 | A body with invalid UTF-8 can't round-trip through a signed JSON edit. Team servers older than this branch don't know `document.edit`. | Such bodies stay full updates. An older server's unknown-type refusal is retried once as a full update. |
-| L8 | One stored access entry per checkout let one agent's suspension, or a failed second join, cut off every agent there. | Access is stored per agent. The client re-reads it when refused, and a failed join restores the earlier entries. |
+| L8 | One stored access entry per checkout let one agent's suspension, or a failed second join, cut off every agent there. | Access is stored per agent. The client re-reads it when refused, and a failed join removes only its own entry. |
 | L8 | A stream opened with grant access kept running after suspension. | Streams re-check the grant at every heartbeat. |
 | L8 | Every failed grant check read the database. | Failed checks are rate-limited per address, and successful checks don't count against the limit. Grant refusals now say why. |
 | L8 | Project delete and `profile remove-project` left the stored access behind. | Both remove it. |
+
+## Codex review of fca9945
+
+Codex reviewed the committed branch and requested changes. All were fixed:
+
+| Area | Finding | Fix |
+| --- | --- | --- |
+| D7 | An edit's prefix and suffix counts were added before the bounds check, so huge signed counts could overflow it and crash validation or replay. | Each count is checked against what is left of the body, so the check can't overflow. A test covers the overflowing cases. |
+| L8 | Every agent's access shares one credential entry with no lock. Joins at the same time could drop an entry, and a failed join restored an old snapshot over a later successful join. | Changes to the entry take a cross-process lock. A failed join's rollback changes only its own agent, and only while the entry still holds that join's token. Tests cover 16 concurrent joins and stale rollbacks. The credential store can't list entries, so per-agent records would still need a shared index. |
+| Review | Desktop and TUI "Submit for Review" never named a reviewer, which `task review` now requires. | Both ask for a reviewer. The desktop picker lists active principals other than the holder, owners and orchestrators first. Tests cover both paths. |
+| D14 | The desktop app read one inbox page of 500, and treated it as the whole inbox. | It follows `next_cursor` to the end. If a page fails, it falls back to the full message list rather than hiding older messages. |
+
+### Scope decisions (owner delegated)
+
+**D7: stored as edits, not by hash.** The agreed item said large bodies would be stored once by hash. Storing a body by hash removes a byte only when an identical body is stored again. Successive document versions almost always differ, so hashing alone saves little. Edits save in proportion to how little changed, which is what real updates look like: 187 of 249 real updates would have been edits, and logged body bytes fell by 60–74%. Edits also keep each signed event complete. Hash storage would need a separate blob store that sync, replay, export, backups and retention all fetch from. That's a second source of truth the signed log must stay consistent with. A full rewrite costs its full size under either design. Edits are the design kept. Hash storage stays an option if identical large bodies ever become common, and the result hash each edit records already allows it.
+
+**D14: responses bounded now, storage-level paging deferred.** The daemon still loads the selected collection before cutting out a page. Measured on the Team cache, one inbox page costs 5.8 ms with 1,000 messages, 35 ms with 10,000 and 190 ms with 50,000. The cost grows linearly, and responses stay at most 500 items. Paging in storage would need the Team cache stored as indexed rows per entity instead of one state document, plus SQL for each view. That's a cache schema migration, and it changes how the cache is synchronized. That cost isn't justified at current project sizes. It's recorded as follow-up work, to be done when a project passes about 10,000 items in one collection, or when view latency passes 50 ms.
 
 ## Upgrade and rollback
 

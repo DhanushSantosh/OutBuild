@@ -241,3 +241,48 @@ func TestHandoffTwoFieldForm(t *testing.T) {
 		t.Fatalf("handoff_to = %q, want reviewer-2", st.Tasks["task-1"].HandoffTo)
 	}
 }
+
+// task.review requires a reviewer (R7); the TUI action must ask for one
+// and send it (codex review of fca9945).
+func TestReviewActionNamesTheReviewer(t *testing.T) {
+	s := newTestService(t)
+	registerAgent(t, s, "claude-builder", model.Role("MEMBER"), "src")
+	createTask(t, s, "task-1")
+	for _, step := range []string{"task.claim", "task.start"} {
+		var payload any = model.TaskStatus{}
+		if step == "task.claim" {
+			payload = model.TaskClaimed{}
+		}
+		if _, e := s.Execute("claude-builder", step, "task-1", payload); e != nil {
+			t.Fatal(e)
+		}
+	}
+	m, e := New(s, "claude-builder")
+	if e != nil {
+		t.Fatal(e)
+	}
+	m = enterTasksView(t, m)
+	m = pressKey(t, m, keyText("v"))
+	if len(m.inputs) != 2 {
+		t.Fatalf("the review form must ask for a reviewer and a summary, got %d fields", len(m.inputs))
+	}
+	m.inputs[0].SetValue("owner")
+	m.inputs[1].SetValue("Ready")
+	m = pressKey(t, m, tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, Mod: tea.ModCtrl}))
+	for i := 0; i < len(m.inputs) && m.err == nil; i++ {
+		if st, _ := s.State(); st.Tasks["task-1"].Status == "REVIEW" {
+			break
+		}
+		m = pressKey(t, m, keyEnter())
+	}
+	if m.err != nil {
+		t.Fatalf("review failed: %v", m.err)
+	}
+	st, e := s.State()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if task := st.Tasks["task-1"]; task.Status != "REVIEW" || task.Reviewer != "owner" {
+		t.Fatalf("task = %s reviewer %q, want REVIEW with reviewer owner", task.Status, task.Reviewer)
+	}
+}

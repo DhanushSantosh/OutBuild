@@ -36,35 +36,66 @@ func AuthorityAccess(store Store, projectID string) ([]AuthorityGrant, error) {
 // AddAuthorityAccess stores agent's grant token for projectID, replacing an
 // earlier token for the same agent and keeping every other agent's. Several
 // agents commonly share one checkout, so one agent's suspension must not
-// cut the others off. restore puts back what was stored before, for a join
-// that then fails.
+// cut the others off.
+//
+// Every change to the entry happens under a cross-process lock, so joins
+// running at the same time can't drop each other's access. restore undoes
+// only this call, for a join that then fails: under the same lock it puts
+// back this agent's earlier token, or removes the agent, and only while the
+// entry still holds the token stored here. Other agents' access, and a
+// later join by the same agent, are left alone.
 func AddAuthorityAccess(store Store, projectID, agent, token string) (restore func() error, err error) {
-	previous, err := AuthorityAccess(store, projectID)
+	agent, token = strings.TrimSpace(agent), strings.TrimSpace(token)
+	var earlier *AuthorityGrant
+	err = updateAuthorityAccess(store, projectID, func(grants []AuthorityGrant) []AuthorityGrant {
+		next := make([]AuthorityGrant, 0, len(grants)+1)
+		for _, grant := range grants {
+			if grant.Agent == agent {
+				kept := grant
+				earlier = &kept
+				continue
+			}
+			next = append(next, grant)
+		}
+		return append(next, AuthorityGrant{Agent: agent, Token: token})
+	})
 	if err != nil {
 		return nil, err
 	}
-	next := make([]AuthorityGrant, 0, len(previous)+1)
-	for _, grant := range previous {
-		if grant.Agent != agent {
-			next = append(next, grant)
-		}
-	}
-	next = append(next, AuthorityGrant{Agent: agent, Token: strings.TrimSpace(token)})
-	if err = putAuthorityAccess(store, projectID, next); err != nil {
-		return nil, err
-	}
 	return func() error {
-		if len(previous) == 0 {
-			err := store.Delete(projectID, AuthorityAccessActor)
-			if IsMissingCredential(err) {
-				return nil
+		return updateAuthorityAccess(store, projectID, func(grants []AuthorityGrant) []AuthorityGrant {
+			next := make([]AuthorityGrant, 0, len(grants))
+			for _, grant := range grants {
+				if grant.Agent != agent || grant.Token != token {
+					next = append(next, grant)
+				} else if earlier != nil {
+					next = append(next, *earlier)
+				}
 			}
-			return err
-		}
-		return putAuthorityAccess(store, projectID, previous)
+			return next
+		})
 	}, nil
 }
 
-func putAuthorityAccess(store Store, projectID string, grants []AuthorityGrant) error {
-	return store.Put(Credential{ProjectID: projectID, Actor: AuthorityAccessActor, Access: grants})
+// updateAuthorityAccess applies change to projectID's stored access while
+// holding the cross-process lock for that entry. An empty result removes
+// the entry.
+func updateAuthorityAccess(store Store, projectID string, change func([]AuthorityGrant) []AuthorityGrant) error {
+	unlock, err := LockCredential(projectID, AuthorityAccessActor)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := AuthorityAccess(store, projectID)
+	if err != nil {
+		return err
+	}
+	next := change(current)
+	if len(next) == 0 {
+		if err = store.Delete(projectID, AuthorityAccessActor); IsMissingCredential(err) {
+			return nil
+		}
+		return err
+	}
+	return store.Put(Credential{ProjectID: projectID, Actor: AuthorityAccessActor, Access: next})
 }

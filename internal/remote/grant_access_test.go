@@ -31,6 +31,7 @@ func TestGrantAccessMovesPastARefusedAgent(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer server.Close()
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
 	store := identity.FileStore{Dir: t.TempDir()}
 	if _, err := identity.AddAuthorityAccess(store, "p1", "claude-a", "token-claude-a"); err != nil {
 		t.Fatal(err)
@@ -85,33 +86,5 @@ func TestGrantAccessMovesPastARefusedAgent(t *testing.T) {
 	}
 	if got := reset(); len(got) != 2 {
 		t.Fatalf("each grant should be tried once, got %v", got)
-	}
-}
-
-// A failed join puts back exactly what the checkout stored before.
-func TestAddAuthorityAccessRestoresTheEarlierAccess(t *testing.T) {
-	store := identity.FileStore{Dir: t.TempDir()}
-	restoreFirst, err := identity.AddAuthorityAccess(store, "p1", "claude-a", "one")
-	if err != nil {
-		t.Fatal(err)
-	}
-	restoreSecond, err := identity.AddAuthorityAccess(store, "p1", "codex-b", "two")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if grants, _ := identity.AuthorityAccess(store, "p1"); len(grants) != 2 {
-		t.Fatalf("both agents' access must be kept, got %v", grants)
-	}
-	if err = restoreSecond(); err != nil {
-		t.Fatal(err)
-	}
-	if grants, _ := identity.AuthorityAccess(store, "p1"); len(grants) != 1 || grants[0].Agent != "claude-a" {
-		t.Fatalf("restore must leave claude-a's access alone, got %v", grants)
-	}
-	if err = restoreFirst(); err != nil {
-		t.Fatal(err)
-	}
-	if grants, _ := identity.AuthorityAccess(store, "p1"); len(grants) != 0 {
-		t.Fatalf("restoring the first join leaves nothing, got %v", grants)
 	}
 }

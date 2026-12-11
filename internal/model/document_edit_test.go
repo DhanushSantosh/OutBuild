@@ -91,3 +91,29 @@ func TestDocumentBodyWithInvalidUTF8StaysAFullUpdate(t *testing.T) {
 		t.Fatal("a current body with invalid UTF-8 was sent as an edit")
 	}
 }
+
+// Counts whose sum overflows must be refused, not sliced (codex review of
+// fca9945).
+func TestDocumentEditRefusesOverflowingCounts(t *testing.T) {
+	doc := Document{Version: 1, Body: "hello world"}
+	const maxInt = int(^uint(0) >> 1)
+	for _, edit := range []DocumentBodyEdit{
+		{BaseVersion: 1, KeepPrefix: maxInt, KeepSuffix: maxInt},
+		{BaseVersion: 1, KeepPrefix: 5, KeepSuffix: maxInt},
+		{BaseVersion: 1, KeepPrefix: maxInt, KeepSuffix: 2},
+		{BaseVersion: 1, KeepPrefix: 12, KeepSuffix: 0},
+		{BaseVersion: 1, KeepPrefix: 6, KeepSuffix: 6},
+		{BaseVersion: 1, KeepPrefix: -1, KeepSuffix: 0},
+	} {
+		func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					t.Fatalf("%+v panicked: %v", edit, recovered)
+				}
+			}()
+			if _, err := ApplyDocumentBodyEdit(doc, edit); err == nil {
+				t.Fatalf("%+v was accepted", edit)
+			}
+		}()
+	}
+}

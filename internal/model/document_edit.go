@@ -67,7 +67,9 @@ func ApplyDocumentBodyEdit(doc Document, edit DocumentBodyEdit) (string, error) 
 	if edit.BaseVersion < 1 || doc.Version != edit.BaseVersion {
 		return "", fmt.Errorf("document version conflict: expected %d, current version is %d", edit.BaseVersion, doc.Version)
 	}
-	if edit.KeepPrefix < 0 || edit.KeepSuffix < 0 || edit.KeepPrefix+edit.KeepSuffix > len(doc.Body) {
+	// The counts come from a signed but untrusted payload. Checking each
+	// against what is left, rather than their sum, cannot overflow.
+	if edit.KeepPrefix < 0 || edit.KeepSuffix < 0 || edit.KeepPrefix > len(doc.Body) || edit.KeepSuffix > len(doc.Body)-edit.KeepPrefix {
 		return "", fmt.Errorf("document edit keeps more than the current body")
 	}
 	body := doc.Body[:edit.KeepPrefix] + edit.Insert + doc.Body[len(doc.Body)-edit.KeepSuffix:]

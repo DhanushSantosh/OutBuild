@@ -84,6 +84,8 @@ final class Workspace: ObservableObject {
     @Published private(set) var detailedTasks: [String: DetailedTask] = [:]
     @Published private(set) var allMessagesMap: [String: InboxMessage] = [:]
     @Published private(set) var inboxMessages: [String: InboxMessage] = [:]
+    /// Whether inboxMessages holds the whole inbox (every page was read).
+    private(set) var inboxComplete = false
     @Published private(set) var documents: [String: GovernedDocument] = [:]
     @Published private(set) var drafts: [LocalDraft] = []
     @Published private(set) var artifacts: [String: DetailedArtifact] = [:]
@@ -234,7 +236,9 @@ final class Workspace: ObservableObject {
             ))
         }
 
-        let sourceMessages = inboxMessages.isEmpty ? allMessagesMap : inboxMessages
+        // The paged inbox is authoritative only when every page was read;
+        // otherwise keep the full message map so nothing older is hidden.
+        let sourceMessages = inboxComplete ? inboxMessages : allMessagesMap.merging(inboxMessages) { _, inbox in inbox }
         for msg in sourceMessages.values where !seenIDs.contains(msg.id) {
             seenIDs.insert(msg.id)
             let recipStatus = msg.recipientStatus(for: currentActor)
@@ -748,6 +752,7 @@ final class Workspace: ObservableObject {
                 self.detailedIntegrity = st.integrity
             }
             self.inboxMessages = bundle.inboxMessages
+            self.inboxComplete = bundle.inboxComplete
             self.providerListings = bundle.providerListings
             self.drafts = bundle.drafts
             self.historyEntries = bundle.history
@@ -868,6 +873,28 @@ final class Workspace: ObservableObject {
         await runMutation("Task \(verb): \(id)") { client in
             try await client.transitionTask(id: id, verb: verb, summary: summary)
         }
+    }
+
+    /// Sends a task to a named reviewer; task review requires one (R7).
+    func reviewTask(id: String, reviewer: String, summary: String) async -> Bool {
+        await runMutation("Sent \(id) to \(reviewer) for review") { client in
+            try await client.reviewTask(id: id, reviewer: reviewer, summary: summary)
+        }
+    }
+
+    /// Active principals who can review task: everyone but its holder, with
+    /// owners and orchestrators first, since an elevated task needs one.
+    func reviewCandidates(for task: DetailedTask) -> [DetailedAgent] {
+        func rank(_ agent: DetailedAgent) -> Int {
+            switch (agent.role ?? "").uppercased() {
+            case "OWNER": return 0
+            case "ORCHESTRATOR": return 1
+            default: return 2
+            }
+        }
+        return allAgents
+            .filter { $0.status.uppercased() == "ACTIVE" && $0.id != task.owner }
+            .sorted { (rank($0), $0.id) < (rank($1), $1.id) }
     }
 
     func claimTask(id: String, worktree: String? = nil) async -> Bool {
@@ -1287,6 +1314,7 @@ final class Workspace: ObservableObject {
         detailedTasks = [:]
         allMessagesMap = [:]
         inboxMessages = [:]
+        inboxComplete = false
         documents = [:]
         drafts = []
         artifacts = [:]

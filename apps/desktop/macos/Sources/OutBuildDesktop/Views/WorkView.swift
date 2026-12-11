@@ -16,6 +16,7 @@ struct WorkView: View {
     @State private var navPath: [String] = []
     @State private var offerSheetTaskID: String?
     @State private var handoffSheetTaskID: String?
+    @State private var reviewSheetTaskID: String?
 
     private var filteredTasks: [DetailedTask] {
         let base: [DetailedTask]
@@ -132,7 +133,8 @@ struct WorkView: View {
                         workspace: workspace,
                         task: task,
                         onOffer: { offerSheetTaskID = task.id },
-                        onHandoff: { handoffSheetTaskID = task.id }
+                        onHandoff: { handoffSheetTaskID = task.id },
+                        onReview: { reviewSheetTaskID = task.id }
                     )
                 }
             }
@@ -148,6 +150,12 @@ struct WorkView: View {
             set: { handoffSheetTaskID = $0?.value }
         )) { wrap in
             TaskHandoffSheet(workspace: workspace, taskID: wrap.value)
+        }
+        .sheet(item: Binding(
+            get: { reviewSheetTaskID.map(StringWrapper.init) },
+            set: { reviewSheetTaskID = $0?.value }
+        )) { wrap in
+            TaskReviewSheet(workspace: workspace, taskID: wrap.value)
         }
     }
 
@@ -220,7 +228,7 @@ struct WorkView: View {
         Button("Claim Lease") { Task { _ = await workspace.claimTask(id: task.id) } }
         Button("Start Work") { Task { _ = await workspace.transitionTask(id: task.id, verb: "start") } }
         Button("Renew Lease") { Task { _ = await workspace.renewTask(id: task.id, progress: "Active progress") } }
-        Button("Submit for Review") { Task { _ = await workspace.transitionTask(id: task.id, verb: "review") } }
+        Button("Submit for Review…") { reviewSheetTaskID = task.id }
         Button("Mark Complete") { Task { _ = await workspace.transitionTask(id: task.id, verb: "complete") } }
         Divider()
         Button("Offer to Agent…") { offerSheetTaskID = task.id }
@@ -243,6 +251,7 @@ private struct TaskDetailView: View {
     let task: DetailedTask
     let onOffer: () -> Void
     let onHandoff: () -> Void
+    let onReview: () -> Void
 
     @State private var note = ""
 
@@ -325,7 +334,7 @@ private struct TaskDetailView: View {
                         Button("Claim") { Task { _ = await workspace.claimTask(id: task.id) } }
                         Button("Start") { run("start") }
                         Button("Renew") { Task { _ = await workspace.renewTask(id: task.id, progress: note) } }
-                        Button("Review") { run("review") }
+                        Button("Review…", action: onReview)
                         Button("Complete") { run("complete") }
                             .outbuildGlassButton(prominent: true)
 
@@ -400,6 +409,54 @@ private struct TaskOfferSheet: View {
         .padding(20)
         .frame(width: 380)
         .onAppear { target = workspace.allAgents.first?.id ?? "" }
+    }
+}
+
+/// Sends a task for review. task review requires a named reviewer (R7), so
+/// this always passes one.
+private struct TaskReviewSheet: View {
+    @ObservedObject var workspace: Workspace
+    let taskID: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var reviewer = ""
+    @State private var summary = ""
+
+    private var candidates: [DetailedAgent] {
+        guard let task = workspace.allTasks.first(where: { $0.id == taskID }) else { return [] }
+        return workspace.reviewCandidates(for: task)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Send \(taskID) for Review")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Picker("Reviewer", selection: $reviewer) {
+                ForEach(candidates) { agent in
+                    Text(agent.role.map { "\(agent.display_name) (\($0.lowercased()))" } ?? agent.display_name).tag(agent.id)
+                }
+            }
+            Text("High-risk tasks, and projects that require review, need an owner or orchestrator.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TextField("What is ready for review", text: $summary)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Cancel") { dismiss() }
+                Spacer()
+                Button("Send for Review") {
+                    Task {
+                        if await workspace.reviewTask(id: taskID, reviewer: reviewer, summary: summary) { dismiss() }
+                    }
+                }
+                .outbuildGlassButton(prominent: true)
+                .disabled(reviewer.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .onAppear { reviewer = candidates.first?.id ?? "" }
     }
 }
 

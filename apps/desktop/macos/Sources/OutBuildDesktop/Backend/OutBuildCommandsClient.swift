@@ -6,6 +6,8 @@ extension OutBuildClient {
     struct FullHydrationBundle: Sendable {
         var fullState: FullProjectState?
         var inboxMessages: [String: InboxMessage] = [:]
+        /// Whether inboxMessages holds every page of the inbox.
+        var inboxComplete = false
         var providerListings: [String: ProviderListing] = [:]
         var drafts: [LocalDraft] = []
         var history: [HistoryEntry] = []
@@ -13,7 +15,7 @@ extension OutBuildClient {
 
     func fetchFullHydrationBundle() async -> FullHydrationBundle {
         async let stateTask = tryOptional(FullProjectState.self, ["status"])
-        async let inboxTask = tryFallback([String: InboxMessage].self, ["message", "inbox", "--limit", "500"], fallback: [:])
+        async let inboxTask = fetchInbox()
         async let providersTask = tryFallback([String: ProviderListing].self, ["provider", "list"], fallback: [:])
         async let draftsTask = tryFallback(DraftListResult.self, ["draft", "list"], fallback: DraftListResult(drafts: [], authoritative: false))
         async let historyTask = tryFallback(SignedHistoryPage.self, ["history", "--all"], fallback: SignedHistoryPage(items: [], next_cursor: nil))
@@ -22,11 +24,39 @@ extension OutBuildClient {
         let newestHistory = Array((hist.items ?? []).sorted { $0.event.sequence > $1.event.sequence }.prefix(200))
         return FullHydrationBundle(
             fullState: st,
-            inboxMessages: inbox,
+            inboxMessages: inbox.messages,
+            inboxComplete: inbox.complete,
             providerListings: prov,
             drafts: dr.drafts ?? [],
             history: newestHistory
         )
+    }
+
+    /// Reads every page of the caller's inbox by following next_cursor.
+    /// complete is false when a page failed, so callers know older messages
+    /// may be missing.
+    func fetchInbox(pageSize: Int = 500, maxPages: Int = 1_000) async -> (messages: [String: InboxMessage], complete: Bool) {
+        var messages: [String: InboxMessage] = [:]
+        var cursor: String?
+        var seen = Set<String>()
+        for _ in 0..<maxPages {
+            var command = ["message", "inbox", "--limit", String(pageSize)]
+            if let cursor { command += ["--cursor", cursor] }
+            guard let page: (value: [String: InboxMessage], nextCursor: String?) = try? await requestPage(command) else {
+                return (messages, false)
+            }
+            messages.merge(page.value) { _, newer in newer }
+            guard let next = page.nextCursor else { return (messages, true) }
+            if !seen.insert(next).inserted { return (messages, false) }
+            cursor = next
+        }
+        return (messages, false)
+    }
+
+    func reviewTask(id: String, reviewer: String, summary: String) async throws -> AnyJSON {
+        var args = ["task", "review", "--id", id, "--reviewer", reviewer]
+        if !summary.isEmpty { args += ["--summary", summary] }
+        return try await request(args)
     }
 
     private func tryFallback<T: Decodable & Sendable>(_ type: T.Type, _ command: [String], fallback: T) async -> T {

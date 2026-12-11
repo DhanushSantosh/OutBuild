@@ -394,9 +394,9 @@ func TestQuietSuppressesSuccessButNotWarnings(t *testing.T) {
 }
 
 func TestMain(testingMain *testing.M) {
-	// Most fixtures model a plain terminal. Tests exercising a provider
-	// session opt in with t.Setenv.
-	for _, key := range []string{"CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"} {
+	// Most fixtures model a plain, unbound terminal. Tests exercising an
+	// agent process opt in with t.Setenv.
+	for _, key := range append(identity.AgentMarkerVariables(), "OUTBUILD_ACTOR", "OUTBUILD_AGENT_ID", "OUTBUILD_PROJECT_ID", "OUTBUILD_JOIN_TOKEN") {
 		if err := os.Unsetenv(key); err != nil {
 			panic(err)
 		}
@@ -724,76 +724,6 @@ func TestAgentSwitchRoleIsSelfServiceThroughTheRealCLI(t *testing.T) {
 	}
 }
 
-// TestTUIResolvesOwnerWhenLegacyActorIsAmbiguous is the end-to-end
-// regression test for RFC 0019: the TUI's own PersistentPreRunE wiring
-// (cmd.Name() == "tui") must resolve straight to the project owner, with
-// AmbiguousActor left false, in exactly the scenario RFC 0017 refuses for
-// every other command -- a project with 2+ locally-registered identities
-// and no recognized provider session. Invokes PersistentPreRunE directly
-// rather than through Run() (RunE would enter the TUI's real, blocking
-// bubbletea event loop, which needs a real terminal this test doesn't have).
-func TestTUIResolvesOwnerWhenLegacyActorIsAmbiguous(t *testing.T) {
-	d := t.TempDir()
-	cleanupProjectDaemon(t, d)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(d, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	t.Setenv("CODEX_THREAD_ID", "")
-
-	var out, errBuf bytes.Buffer
-	if err := Run([]string{"init", "--project", d, "--non-interactive", "--owner", "owner", "--json"}, &out, &errBuf); err != nil {
-		t.Fatalf("init failed: %v\n%s", err, errBuf.String())
-	}
-	out.Reset()
-	errBuf.Reset()
-	if err := Run([]string{"agent", "register", "--id", "claude-helper", "--principal-type", "AGENT",
-		"--project", d, "--actor", "claude-helper", "--json"}, &out, &errBuf); err != nil {
-		t.Fatalf("registering a second local identity failed: %v\n%s", err, errBuf.String())
-	}
-
-	c := &cli{out: &out, err: &errBuf, timeout: 10 * time.Second}
-	root := c.root()
-	// c.root() binds --project's flag default (registered as part of
-	// building the command tree) into c.project, overwriting any value
-	// set before this call -- so it has to be set after, not in the cli
-	// struct literal above.
-	c.project = d
-	root.SetOut(&out)
-	root.SetErr(&errBuf)
-	tuiCmd, _, findErr := root.Find([]string{"tui"})
-	if findErr != nil {
-		t.Fatal(findErr)
-	}
-	if err := root.PersistentPreRunE(tuiCmd, nil); err != nil {
-		t.Fatalf("tui's own PersistentPreRunE failed: %v", err)
-	}
-	if c.svc.AmbiguousActor {
-		t.Fatalf("expected the TUI to resolve straight to the project owner, not refuse as ambiguous: %+v", c.actorResolution)
-	}
-	if c.actorResolution.Actor != "owner" || c.actorResolution.Source != identity.ActorSourceProjectOwner {
-		t.Fatalf("expected the TUI to resolve to the project owner, got %+v", c.actorResolution)
-	}
-
-	// The identical scenario through an ordinary (non-tui) command must
-	// still refuse exactly as RFC 0017 specifies -- this opt-out is
-	// scoped to the TUI alone.
-	c2 := &cli{out: &out, err: &errBuf, timeout: 10 * time.Second}
-	root2 := c2.root()
-	c2.project = d
-	root2.SetOut(&out)
-	root2.SetErr(&errBuf)
-	agentListCmd, _, findErr2 := root2.Find([]string{"agent", "list"})
-	if findErr2 != nil {
-		t.Fatal(findErr2)
-	}
-	if err := root2.PersistentPreRunE(agentListCmd, nil); err != nil {
-		t.Fatalf("agent list's own PersistentPreRunE failed: %v", err)
-	}
-	if !c2.svc.AmbiguousActor {
-		t.Fatalf("expected an ordinary CLI command to still be refused as ambiguous, unaffected by RFC 0019: %+v", c2.actorResolution)
-	}
-}
-
 // TestEnsureDaemonReplacesIncompatibleDaemon guards ensureDaemon's
 // replace-on-mismatch path end to end: a running daemon that reports a
 // stale BuildID/ProductVersion must be shut down and replaced with a
@@ -1049,67 +979,6 @@ func TestProfileListDoesNotRequireInitializedProject(t *testing.T) {
 	}
 }
 
-// TestWriteRefusesAmbiguousLegacyActorAcrossMultipleProfiles is the
-// end-to-end regression test for RFC 0017, exercised through the real CLI
-// entry point (Run), not just Service directly -- confirms the guard is
-// actually wired into internal/app's PersistentPreRunE, not merely present
-// in the Service type. Reproduces the shape of a real, confirmed-live
-// incident: a project with more than one locally-registered identity,
-// where a bare invocation with no recognized provider session and no
-// explicit actor used to silently sign under whichever identity happened
-// to be sitting in the shared legacy slot.
-func TestWriteRefusesAmbiguousLegacyActorAcrossMultipleProfiles(t *testing.T) {
-	d := t.TempDir()
-	cleanupProjectDaemon(t, d)
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(d, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(d, "credentials"))
-	// Deliberately no recognized provider session -- the exact condition
-	// that makes the legacy fallback reachable at all.
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	t.Setenv("CODEX_THREAD_ID", "")
-
-	var out, errBuf bytes.Buffer
-	if err := Run([]string{"init", "--project", d, "--non-interactive", "--owner", "owner", "--json"}, &out, &errBuf); err != nil {
-		t.Fatalf("init failed: %v\n%s", err, errBuf.String())
-	}
-
-	// Registering a second local identity for this same project is what
-	// makes the legacy fallback genuinely ambiguous -- one profile alone
-	// (just "owner") would still be safe.
-	out.Reset()
-	errBuf.Reset()
-	if err := Run([]string{"agent", "register", "--id", "claude-helper", "--principal-type", "AGENT", "--project", d, "--actor", "claude-helper", "--json"}, &out, &errBuf); err != nil {
-		t.Fatalf("registering a second local identity failed: %v\n%s", err, errBuf.String())
-	}
-
-	// A bare write, no --actor, no session: must now be refused instead of
-	// silently signing under whichever identity the shared legacy field
-	// happens to hold.
-	out.Reset()
-	errBuf.Reset()
-	err := Run([]string{"task", "create", "--id", "task-1", "--title", "t", "--repository", "r", "--branch", "b", "--resource", "src/x", "--project", d, "--json"}, &out, &errBuf)
-	if err == nil {
-		t.Fatalf("expected the ambiguous bare write to be refused, got success: %s", out.String())
-	}
-	if !bytes.Contains(errBuf.Bytes(), []byte("more than one locally-registered identity")) {
-		t.Fatalf("refusal did not explain itself as ambiguous-actor related; stdout=%s stderr=%s", out.String(), errBuf.String())
-	}
-
-	out.Reset()
-	errBuf.Reset()
-	if err := Run([]string{"agent", "rotate-key", "--project", d, "--json"}, &out, &errBuf); err == nil || !strings.Contains(err.Error(), "more than one locally-registered identity") {
-		t.Fatalf("expected the ambiguous key rotation to be refused, got %v: %s", err, out.String())
-	}
-
-	// The same write, made explicit, must succeed -- the guard blocks
-	// ambiguity, not the write itself.
-	out.Reset()
-	errBuf.Reset()
-	if err := Run([]string{"task", "create", "--id", "task-1", "--title", "t", "--repository", "r", "--branch", "b", "--resource", "src/x", "--project", d, "--actor", "owner", "--json"}, &out, &errBuf); err != nil {
-		t.Fatalf("expected the same write to succeed once the actor is explicit: %v\n%s", err, errBuf.String())
-	}
-}
-
 func TestInitInNonGitDir(t *testing.T) {
 	d := t.TempDir()
 	var out, err bytes.Buffer
@@ -1181,50 +1050,6 @@ func TestCompletion(t *testing.T) {
 	}
 	if out.Len() < 100 {
 		t.Fatal("completion output too small")
-	}
-}
-
-// TestHostLabelResolvesActorAcrossInvocations proves the per-project,
-// per-host actor resolution round trip: a connection that sets
-// OUTBUILD_HOST_LABEL and never passes --actor self-registers once as a
-// project-chosen ID, then automatically resolves to that same actor on a
-// later, independent command with no further prompting.
-func TestHostLabelResolvesActorAcrossInvocations(t *testing.T) {
-	project := t.TempDir()
-	cleanupProjectDaemon(t, project)
-	cmd := exec.Command("git", "init")
-	cmd.Dir = project
-	if b, e := cmd.CombinedOutput(); e != nil {
-		t.Fatal(string(b))
-	}
-	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
-	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
-	t.Setenv("OUTBUILD_HOST_LABEL", "claude-test")
-	var out, stderr bytes.Buffer
-	run := func(args ...string) {
-		t.Helper()
-		out.Reset()
-		stderr.Reset()
-		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
-		}
-	}
-	run("init", "--non-interactive", "--owner", "owner", "--mode", "personal")
-	run("agent", "register", "--id", "claude-axiom")
-	run("profile", "current")
-	if !bytes.Contains(out.Bytes(), []byte(`"actor":"claude-axiom"`)) ||
-		!bytes.Contains(out.Bytes(), []byte(`"source":"host_binding"`)) {
-		t.Fatalf("profile.current did not explain the host-bound actor: %s", out.String())
-	}
-	run("agent", "activate", "--id", "claude-axiom", "--actor", "owner", "--role", "AGENT", "--scope", "src")
-	run("message", "post", "--id", "msg1", "--kind", "FYI", "--to", "owner", "--subject", "test", "--body", "hello")
-	if !bytes.Contains(out.Bytes(), []byte(`"actor":"claude-axiom"`)) {
-		t.Fatalf("message.post did not resolve to the host-labeled profile's actor: %s", out.String())
-	}
-	run("history")
-	if !bytes.Contains(out.Bytes(), []byte(`"actor":"claude-axiom"`)) || !bytes.Contains(out.Bytes(), []byte(`"type":"message.post"`)) {
-		t.Fatalf("history did not show message.post authored by the resolved actor: %s", out.String())
 	}
 }
 

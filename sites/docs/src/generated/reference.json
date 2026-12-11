@@ -48,7 +48,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -123,7 +123,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -210,7 +210,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -303,7 +303,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -384,7 +384,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -406,6 +406,285 @@
           "usage": "transaction lock timeout",
           "default": "10s",
           "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild agent env",
+      "use": "outbuild agent env [flags]",
+      "summary": "Print the variables that bind an agent process to its identity",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "usage": "agent identity to bind",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild agent grant",
+      "use": "outbuild agent grant [flags]",
+      "summary": "Invite a new agent to join with a fixed role and scope (single use, expires)",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "expires",
+          "usage": "how long the grant stays usable (at most 24h)",
+          "default": "30m0s",
+          "type": "duration"
+        },
+        {
+          "name": "id",
+          "usage": "the new agent's ID, \u003cprovider\u003e or \u003cprovider\u003e-\u003csuffix\u003e",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "revoke",
+          "usage": "withdraw the unused grant for --id instead",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "usage": "role the agent joins with (any label except OWNER and ORCHESTRATOR)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "usage": "scope (repeatable or comma-separated)",
+          "default": "[]",
+          "type": "stringSlice"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild agent join",
+      "use": "outbuild agent join [flags]",
+      "summary": "Join the project as a new agent by redeeming the owner's grant",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "display-name",
+          "usage": "display name",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "usage": "agent ID (default: the launch-bound OUTBUILD_ACTOR)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "token",
+          "usage": "join token (default: OUTBUILD_JOIN_TOKEN)",
+          "default": "",
+          "type": "string"
         },
         {
           "name": "verbose",
@@ -459,7 +738,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -552,7 +831,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -645,7 +924,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -726,7 +1005,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -807,7 +1086,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -888,7 +1167,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -969,7 +1248,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1044,7 +1323,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1125,7 +1404,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1200,7 +1479,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1281,7 +1560,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1356,7 +1635,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1437,7 +1716,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1536,7 +1815,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1641,7 +1920,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1716,7 +1995,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1791,7 +2070,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1872,7 +2151,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1947,7 +2226,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2028,7 +2307,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2109,7 +2388,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2185,7 +2464,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2260,7 +2539,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2347,7 +2626,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2422,7 +2701,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2527,7 +2806,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2614,7 +2893,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2701,7 +2980,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2782,7 +3061,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2863,7 +3142,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2968,7 +3247,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3055,7 +3334,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3136,7 +3415,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3217,7 +3496,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3316,7 +3595,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3397,7 +3676,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3473,7 +3752,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3578,7 +3857,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3677,7 +3956,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3765,7 +4044,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3840,7 +4119,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3921,7 +4200,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4002,7 +4281,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4089,7 +4368,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4212,7 +4491,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4317,7 +4596,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4398,7 +4677,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4473,7 +4752,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4508,7 +4787,7 @@
     {
       "path": "outbuild profile current",
       "use": "outbuild profile current",
-      "summary": "Show the active signing profile",
+      "summary": "Show which identity this process signs as",
       "flags": [
         {
           "name": "actor",
@@ -4548,7 +4827,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4623,7 +4902,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4704,7 +4983,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4785,7 +5064,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4832,7 +5111,7 @@
     {
       "path": "outbuild profile use",
       "use": "outbuild profile use [profile] [flags]",
-      "summary": "Select the active signing profile",
+      "summary": "Select the primary profile (humans only)",
       "flags": [
         {
           "name": "actor",
@@ -4878,7 +5157,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4953,7 +5232,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5028,7 +5307,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5109,7 +5388,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5197,7 +5476,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5272,7 +5551,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5359,7 +5638,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5434,7 +5713,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5509,7 +5788,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5590,7 +5869,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5665,7 +5944,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5740,7 +6019,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5821,7 +6100,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -5908,7 +6187,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6001,7 +6280,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6088,7 +6367,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6187,7 +6466,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6310,7 +6589,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6397,7 +6676,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6485,7 +6764,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6578,7 +6857,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6665,7 +6944,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6752,7 +7031,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6839,7 +7118,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6920,7 +7199,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7001,7 +7280,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7082,7 +7361,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7175,7 +7454,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7275,7 +7554,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7356,7 +7635,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7443,7 +7722,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7518,7 +7797,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },

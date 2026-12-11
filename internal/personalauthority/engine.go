@@ -203,9 +203,9 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 			fmt.Sprintf("expected project sequence %d, current sequence is %d", command.ExpectedSequence, sequence),
 		)
 	}
-	if command.Type == "agent.register" {
-		registration := payload.(model.AgentRegistered)
-		if registration.PublicKey != command.PublicKey {
+	if model.SelfRegistration(command.Type) {
+		registrationKey, valid := model.RegistrationPublicKey(payload)
+		if !valid || registrationKey != command.PublicKey {
 			return controlplane.Event{}, controlplane.Receipt{}, controlError(controlplane.CodeIntegrity, "registration payload and command public keys differ")
 		}
 	}
@@ -386,7 +386,7 @@ func replay(ctx context.Context, tx *sql.Tx, projectID, idempotencyKey, intentHa
 }
 
 func commandPublicKey(state model.State, command controlplane.Command, payload any) (string, error) {
-	if command.Type == "agent.register" {
+	if model.SelfRegistration(command.Type) {
 		if command.Actor != command.EntityID || command.PublicKey == "" {
 			return "", controlError(controlplane.CodeAuthorization, "registration must be self-signed with a public key")
 		}

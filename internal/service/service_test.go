@@ -610,30 +610,12 @@ func TestRegisterRejectsDuplicateIDWithoutTouchingExistingCredential(t *testing.
 	}
 }
 
-// TestRegisterDoesNotHijackTheSharedLegacyActiveProfile is the regression
-// test for a real, confirmed-live gap RFC 0017 alone did not close:
-// Register's own convenience of defaulting a freshly-registered identity to
-// "active" used to write into the shared, machine-wide legacy ActiveProfile
-// field whenever no provider session was recognized -- exactly the
-// session-less path an opencode-based agent always takes. Since that field
-// has no scoping at all, one such agent's own convenience default silently
-// became every other session-less caller's default too, including a
-// human's own plain terminal -- observed live as a project's shared slot
-// ending up permanently pointed at an agent instead of its human owner,
-// with no further action from anyone. Register must now leave the shared
-// field alone entirely when no session is recognized.
-func TestRegisterDoesNotHijackTheSharedLegacyActiveProfile(t *testing.T) {
+// TestRegisterRecordsAgentProfileWithoutSelectingIt: registration saves an
+// agent's profile as AGENT and never makes it the primary profile, from any
+// process (RFC 0051).
+func TestRegisterRecordsAgentProfileWithoutSelectingIt(t *testing.T) {
 	s := setup(t)
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	t.Setenv("CODEX_THREAD_ID", "")
-
-	// Force the exact precondition that actually made the old code fire
-	// its opportunistic default (`ActiveProfileFor(sessionID) == ""`):
-	// setup(t)'s own init already claims the legacy field for "owner" in
-	// most environments, which would otherwise mask this regression
-	// entirely -- the real incident's project was originally initialized
-	// from a real, session-scoped caller, leaving the legacy field
-	// genuinely empty until a later session-less registration claimed it.
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "agent-session")
 	before, err := identity.LoadUserConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -642,18 +624,22 @@ func TestRegisterDoesNotHijackTheSharedLegacyActiveProfile(t *testing.T) {
 	if err := identity.SaveUserConfig(before); err != nil {
 		t.Fatal(err)
 	}
-
-	if _, err := s.Register("claude-session-less-agent", "", model.PrincipalAgent); err != nil {
+	if _, err := s.Register("claude-new-agent", "", model.PrincipalAgent); err != nil {
 		t.Fatal(err)
 	}
-
 	after, err := identity.LoadUserConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if after.ActiveProfile != "" {
-		t.Fatalf("session-less registration claimed the shared legacy active profile: got %q, want empty",
-			after.ActiveProfile)
+		t.Fatalf("registration selected a primary profile: %q", after.ActiveProfile)
+	}
+	cfg, err := s.Store.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := after.Profiles[cfg.ProjectID+":claude-new-agent"].PrincipalType; got != identity.PrincipalTypeAgent {
+		t.Fatalf("agent profile recorded as %q, want AGENT", got)
 	}
 }
 
@@ -896,8 +882,9 @@ func TestExecuteRequiresPassphrasePromptToDeleteRevokedAgent(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate",
-		model.AgentRevoked{Reason: "retired"}); err != nil {
+	// Revoking another principal is itself elevated (RFC 0052).
+	if _, err := s.ExecuteWithPassphrase("owner", "agent.revoke", "claude-candidate",
+		model.AgentRevoked{Reason: "retired"}, "correct passphrase"); err != nil {
 		t.Fatalf("revoke candidate: %v", err)
 	}
 
@@ -941,49 +928,186 @@ func TestExecuteDoesNotPromptForRoutineActions(t *testing.T) {
 	must(t, s, "owner", "task.create", "task-1", model.TaskCreated{
 		Title: "Routine", Repository: "local", Branch: "feature", Resources: []string{"src/x"},
 	})
-	activate(t, s, "claude-bystander", model.PrincipalAgent)
+	must(t, s, "owner", "message.post", "note-1", model.MessagePosted{Kind: "FYI", To: []string{"owner"}, Subject: "routine"})
 }
 
-// TestExecuteRefusesWhenActorIsAmbiguous is the direct regression test for
-// RFC 0017: a real, confirmed-live incident where one agent's routine
-// writes (runtime.register/runtime.revoke, neither elevated-key-gated)
-// were silently signed under a *different*, unrelated agent's identity,
-// purely because the actor resolved through the shared, machine-wide
-// legacy ActiveProfile fallback rather than anything explicit. AmbiguousActor
-// is the caller-set gate (internal/app's PersistentPreRunE, shared by CLI/
-// TUI/MCP) that now refuses this outright instead of silently signing.
-func TestExecuteRefusesWhenActorIsAmbiguous(t *testing.T) {
+// TestGrantNeedsThePassphraseOnceAnElevatedKeyExists pins RFC 0052 option
+// B on the client: inviting an agent decrypts the elevated key.
+func TestGrantNeedsThePassphraseOnceAnElevatedKeyExists(t *testing.T) {
 	s := setup(t)
-	activate(t, s, "claude-bystander", model.PrincipalAgent)
+	if _, _, err := s.Grant("owner", "codex-a", "IMPLEMENTER", []string{"src"}, time.Hour); err != nil {
+		t.Fatalf("an owner without an elevated key grants with the everyday key: %v", err)
+	}
+	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Grant("owner", "codex-b", "IMPLEMENTER", []string{"src"}, time.Hour); err == nil || !strings.Contains(err.Error(), "passphrase") {
+		t.Fatalf("expected the grant to need the passphrase, got %v", err)
+	}
+	prompted := false
+	s.PassphrasePrompt = func(string) (string, error) { prompted = true; return "correct passphrase", nil }
+	if _, _, err := s.Grant("owner", "codex-b", "IMPLEMENTER", []string{"src"}, time.Hour); err != nil || !prompted {
+		t.Fatalf("grant with the passphrase: err=%v prompted=%v", err, prompted)
+	}
+}
 
-	s.AmbiguousActor = true
-	_, err := s.Execute("claude-bystander", "task.create", "some-task", model.TaskCreated{
-		Title: "ambiguous", Repository: "r", Branch: "main", Resources: []string{"src/ambiguous"}, Risk: "ROUTINE",
-	})
-	if err == nil {
-		t.Fatal("expected Execute to refuse an ambiguously-resolved actor")
+// failingPuts makes Put fail while broken is set, as a full or locked
+// credential store would.
+type failingPuts struct {
+	identity.Store
+	broken bool
+}
+
+func (f *failingPuts) Put(c identity.Credential) error {
+	if f.broken {
+		return errors.New("credential store unavailable")
 	}
-	if !strings.Contains(err.Error(), "ambiguous") && !strings.Contains(err.Error(), "refusing") {
-		t.Fatalf("error %q does not explain the refusal", err.Error())
+	return f.Store.Put(c)
+}
+
+// TestJoinNeverActivatesAnAgentWhoseKeyWasNotStored is codex's R6 review
+// repro: a credential-store failure used to leave the agent ACTIVE with
+// its private key lost, and the retry then failed. The key is now stored
+// first, and a retry after a committed join reports it.
+func TestJoinNeverActivatesAnAgentWhoseKeyWasNotStored(t *testing.T) {
+	s := setup(t)
+	_, token, err := s.Grant("owner", "codex-a", "IMPLEMENTER", []string{"src"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &failingPuts{Store: s.Store.Credentials, broken: true}
+	s.Store.Credentials = store
+	if _, _, err = s.Join("codex-a", "", token); err == nil || !strings.Contains(err.Error(), "grant is still unused") {
+		t.Fatalf("a failed key store must stop the join, got %v", err)
+	}
+	state, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := state.Agents["codex-a"]; exists || state.Grants["codex-a"].Status != model.GrantStatusIssued {
+		t.Fatalf("nothing may be committed when the key can't be stored: agent=%+v grant=%+v", state.Agents["codex-a"], state.Grants["codex-a"])
 	}
 
-	// The gate is a pure client-side refusal to attempt the signature at
-	// all -- confirm the transition genuinely never landed, not just that
-	// an error came back.
-	state, stateErr := s.State()
-	if stateErr != nil {
-		t.Fatal(stateErr)
+	store.broken = false
+	event, joined, err := s.Join("codex-a", "", token)
+	if err != nil || !joined || event.Type != "agent.join" {
+		t.Fatalf("retry after the store recovers: joined=%v err=%v", joined, err)
 	}
-	if _, exists := state.Tasks["some-task"]; exists {
-		t.Fatal("the refused task.create must not have been recorded")
+	// The same command again, as after a commit whose reply was lost,
+	// reports the earlier join rather than failing.
+	if _, joined, err = s.Join("codex-a", "", token); err != nil || joined {
+		t.Fatalf("a retry after a committed join must report it: joined=%v err=%v", joined, err)
 	}
+	stored, err := s.Store.Credentials.Get(mustProjectID(t, s), "codex-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Agents["codex-a"].PublicKey != stored.PublicKey {
+		t.Fatal("the active agent's key is not the stored one")
+	}
+}
 
-	// The gate must default to false and never leak into unrelated Service
-	// instances/calls -- clearing it restores completely normal behavior.
-	s.AmbiguousActor = false
-	if _, err := s.Execute("claude-bystander", "task.create", "some-task", model.TaskCreated{
-		Title: "ambiguous", Repository: "r", Branch: "main", Resources: []string{"src/ambiguous"}, Risk: "ROUTINE",
-	}); err != nil {
-		t.Fatalf("expected Execute to succeed once AmbiguousActor is cleared: %v", err)
+func mustProjectID(t *testing.T, s *service.Service) string {
+	t.Helper()
+	cfg, err := s.Store.Config()
+	if err != nil {
+		t.Fatal(err)
 	}
+	return cfg.ProjectID
+}
+
+// TestConcurrentJoinsShareOneKey is codex's R6 re-review repro: two joins
+// for the same agent each generated a key, and the loser overwrote the
+// winner's stored key. Key creation is now locked per agent, so every
+// attempt signs with the same key and the stored key stays the active one.
+func TestConcurrentJoinsShareOneKey(t *testing.T) {
+	s := setup(t)
+	_, token, err := s.Grant("owner", "codex-a", "IMPLEMENTER", []string{"src"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const attempts = 8
+	type outcome struct {
+		joined bool
+		err    error
+	}
+	results := make(chan outcome, attempts)
+	start := make(chan struct{})
+	for i := 0; i < attempts; i++ {
+		go func() {
+			<-start
+			_, joined, joinErr := s.Join("codex-a", "", token)
+			results <- outcome{joined, joinErr}
+		}()
+	}
+	close(start)
+	fresh := 0
+	for i := 0; i < attempts; i++ {
+		r := <-results
+		if r.joined {
+			fresh++
+		}
+		if r.err != nil && !strings.Contains(r.err.Error(), "principal already exists") {
+			t.Errorf("unexpected join error: %v", r.err)
+		}
+	}
+	if fresh != 1 {
+		t.Fatalf("%d joins committed, want exactly 1", fresh)
+	}
+	stored, err := s.Store.Credentials.Get(mustProjectID(t, s), "codex-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Agents["codex-a"].PublicKey != stored.PublicKey {
+		t.Fatal("the stored key no longer matches the joined agent's key")
+	}
+}
+
+// TestJoinRecoveryIsOnlyForARedeemedGrant: an existing principal is never
+// reported as joined unless it joined through its own grant with the
+// stored key. Joining as the owner fails and leaves its profile HUMAN.
+func TestJoinRecoveryIsOnlyForARedeemedGrant(t *testing.T) {
+	s := setup(t)
+	spy := &credentialReads{Store: s.Store.Credentials}
+	s.Store.Credentials = spy
+	if _, _, err := s.Join("owner", "", "any-token"); err == nil || !strings.Contains(err.Error(), "principal already exists") {
+		t.Fatalf("joining as the owner must fail, got %v", err)
+	}
+	if spy.reads["owner"] != 0 {
+		t.Fatalf("a refused join read the owner's credential %d times; RFC 0052 allows none", spy.reads["owner"])
+	}
+	s.Store.Credentials = spy.Store
+	activate(t, s, "codex-legacy", model.PrincipalAgent)
+	if _, _, err := s.Join("codex-legacy", "", "any-token"); err == nil || !strings.Contains(err.Error(), "principal already exists") {
+		t.Fatalf("an agent registered without a grant is not a join to recover, got %v", err)
+	}
+	config, err := identity.LoadUserConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := config.Profiles[mustProjectID(t, s)+":owner"]; p.PrincipalType != identity.PrincipalTypeHuman {
+		t.Fatalf("owner profile = %+v, want HUMAN", p)
+	}
+}
+
+// credentialReads counts Get calls per actor.
+type credentialReads struct {
+	identity.Store
+	reads map[string]int
+}
+
+func (c *credentialReads) Get(projectID, actor string) (identity.Credential, error) {
+	if c.reads == nil {
+		c.reads = map[string]int{}
+	}
+	c.reads[actor]++
+	return c.Store.Get(projectID, actor)
 }

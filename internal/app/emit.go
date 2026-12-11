@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"strings"
 	"time"
 
@@ -212,7 +213,11 @@ func (c *cli) emitWithDeliveryAndOrder(command string, v, delivery any, order []
 		return c.renderWarnings(mode, warnings)
 	}
 	if event, ok := v.(model.Event); ok {
-		return c.emitDocument(command, v, mutationReceipt(command, event, delivery), warnings...)
+		source := ""
+		if event.Actor == c.actorResolution.Actor {
+			source = identity.SourceLabel(c.actorResolution.Source)
+		}
+		return c.emitDocument(command, v, mutationReceipt(command, event, source), warnings...)
 	}
 	if len(c.pendingWarnings) > 0 {
 		warnings = append(append([]string{}, c.pendingWarnings...), warnings...)
@@ -237,7 +242,10 @@ func (c *cli) emitWithDeliveryAndOrder(command string, v, delivery any, order []
 	return c.renderWarnings(mode, warnings)
 }
 
-func mutationReceipt(command string, event model.Event, delivery any) cliui.Document {
+// mutationReceipt renders a signed write for people. source says how the
+// signer was chosen (RFC 0051); it is empty when the event was signed by an
+// identity other than the resolved one, such as a self-registration.
+func mutationReceipt(command string, event model.Event, source string) cliui.Document {
 	parts := strings.Split(command, ".")
 	domain, operation := "Operation", "completed"
 	if len(parts) > 0 {
@@ -251,6 +259,9 @@ func mutationReceipt(command string, event model.Event, delivery any) cliui.Docu
 		{Label: "Actor", Value: event.Actor},
 		{Label: "Event", Value: event.Type},
 		{Label: "Sequence", Value: fmt.Sprint(event.Sequence)},
+	}
+	if source != "" {
+		fields = append(fields[:2], append([]cliui.Field{{Label: "Identity", Value: source}}, fields[2:]...)...)
 	}
 	if event.Consistency != "" {
 		fields = append(fields, cliui.Field{Label: "Consistency", Value: event.Consistency})

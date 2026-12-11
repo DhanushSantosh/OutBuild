@@ -384,9 +384,9 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
-	if command.Type == "agent.register" {
-		registration := payload.(model.AgentRegistered)
-		if registration.PublicKey != command.PublicKey {
+	if model.SelfRegistration(command.Type) {
+		registrationKey, valid := model.RegistrationPublicKey(payload)
+		if !valid || registrationKey != command.PublicKey {
 			return controlplane.Event{}, controlplane.Receipt{}, &controlplane.Error{
 				Code: controlplane.CodeIntegrity, Message: "registration payload and command public keys differ",
 			}
@@ -494,7 +494,7 @@ func replay(ctx context.Context, tx *sql.Tx, projectID, key, intentHash string) 
 }
 
 func commandPublicKey(ctx context.Context, tx *sql.Tx, command controlplane.Command, payload any) (string, error) {
-	if command.Type == "agent.register" {
+	if model.SelfRegistration(command.Type) {
 		if command.Actor != command.EntityID || command.PublicKey == "" {
 			return "", &controlplane.Error{Code: controlplane.CodeAuthorization, Message: "registration must be self-signed with a public key"}
 		}
@@ -554,7 +554,7 @@ func scopedElevationState(ctx context.Context, tx *sql.Tx, command controlplane.
 			return model.State{}, err
 		}
 		return model.State{Approvals: map[string]model.Approval{command.EntityID: approval}}, nil
-	case "agent.revoke", "agent.delete":
+	case "agent.delete":
 		var stateJSON []byte
 		err := tx.QueryRowContext(ctx, `SELECT state FROM agents WHERE project_id=$1 AND agent_id=$2`,
 			command.ProjectID, command.EntityID).Scan(&stateJSON)

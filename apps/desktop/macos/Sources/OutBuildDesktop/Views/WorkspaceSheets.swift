@@ -15,8 +15,6 @@ struct WorkspaceSheetRouter: View {
             CreateTaskSheet(workspace: workspace)
         case .lockWorktree:
             LockWorktreeSheet(workspace: workspace)
-        case .requestInvocation(let target, let taskID):
-            RequestInvocationSheet(workspace: workspace, initialTarget: target, initialTaskID: taskID)
         case .createDocument:
             DocumentEditorSheet(workspace: workspace, existing: nil)
         case .editDocument(let id):
@@ -25,18 +23,10 @@ struct WorkspaceSheetRouter: View {
             SaveDraftSheet(workspace: workspace, existing: workspace.drafts.first(where: { $0.id == id }))
         case .registerAgent:
             RegisterAgentSheet(workspace: workspace)
-        case .registerRuntime:
-            RuntimeEditorSheet(workspace: workspace, existing: nil)
-        case .configureRuntime(let id):
-            if let runtime = workspace.runtimes[id] {
-                RuntimeEditorSheet(workspace: workspace, existing: runtime)
-            }
         case .addProvider:
             AddProviderSheet(workspace: workspace)
         case .requestApproval:
             RequestApprovalSheet(workspace: workspace)
-        case .setEnv(let key, let value):
-            SetEnvSheet(workspace: workspace, initialKey: key, initialValue: value)
         case .initProject:
             InitProjectSheet(workspace: workspace)
         }
@@ -335,89 +325,6 @@ private struct LockWorktreeSheet: View {
     }
 }
 
-// MARK: - Request Invocation Sheet (`invocation request`)
-
-private struct RequestInvocationSheet: View {
-    @ObservedObject var workspace: Workspace
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var target: String
-    @State private var instruction = ""
-    @State private var expectedResult = ""
-    @State private var priority = "NORMAL"
-    @State private var consumerMode = ""
-    @State private var taskID: String
-    @State private var runtimeID = ""
-    @State private var scopes = ""
-    @State private var expiresIn = "1h"
-
-    init(workspace: Workspace, initialTarget: String?, initialTaskID: String?) {
-        self.workspace = workspace
-        let defaultTarget = initialTarget ?? workspace.allAgents.first(where: { !$0.isHuman })?.id ?? ""
-        _target = State(initialValue: defaultTarget)
-        _taskID = State(initialValue: initialTaskID ?? "")
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: "Request Invocation", subtitle: "Dispatch a bounded instruction to a registered agent")
-
-            Form {
-                Section("Target") {
-                    Picker("Target Agent", selection: $target) {
-                        ForEach(workspace.allAgents) { agent in
-                            Text("\(agent.display_name) (\(agent.id))").tag(agent.id)
-                        }
-                    }
-                    Picker("Priority", selection: $priority) {
-                        ForEach(["LOW", "NORMAL", "HIGH", "URGENT"], id: \.self) { Text($0.capitalized).tag($0) }
-                    }
-                    Picker("Consumer Mode", selection: $consumerMode) {
-                        Text("Policy Default").tag("")
-                        Text("Either").tag("EITHER")
-                        Text("Interactive Only").tag("INTERACTIVE_ONLY")
-                        Text("Worker Only").tag("WORKER_ONLY")
-                    }
-                    TextField("Preferred Runtime ID (optional)", text: $runtimeID)
-                }
-
-                Section("Instruction") {
-                    TextEditor(text: $instruction)
-                        .font(.system(size: 13))
-                        .frame(minHeight: 100)
-                    TextField("Expected result (optional)", text: $expectedResult)
-                    TextField("Linked Task ID (optional)", text: $taskID)
-                    TextField("Scopes (comma-separated, optional)", text: $scopes)
-                    TextField("Expires in (e.g. 1h, 30m)", text: $expiresIn)
-                }
-            }
-            .formStyle(.grouped)
-
-            SheetFooter(
-                primaryLabel: "Dispatch Invocation",
-                disabled: target.isEmpty || instruction.trimmingCharacters(in: .whitespaces).isEmpty || workspace.busy,
-                onCancel: { dismiss() }
-            ) {
-                let scopeList = scopes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                Task {
-                    let ok = await workspace.requestInvocation(
-                        to: target,
-                        instruction: instruction.trimmingCharacters(in: .whitespacesAndNewlines),
-                        expectedResult: expectedResult,
-                        priority: priority,
-                        consumerMode: consumerMode,
-                        taskID: taskID,
-                        runtimeID: runtimeID,
-                        scopes: scopeList,
-                        expiresIn: expiresIn
-                    )
-                    if ok { dismiss() }
-                }
-            }
-        }
-        .frame(width: 540, height: 530)
-    }
-}
 
 // MARK: - Create / Edit Governed Document Sheet (`document create` / `document update`)
 
@@ -548,7 +455,7 @@ private struct SaveDraftSheet: View {
     }
 }
 
-// MARK: - Register Agent / Runtime / Provider / Approval / Env / Init Sheets
+// MARK: - Register Agent / Provider / Approval / Init Sheets
 
 private struct RegisterAgentSheet: View {
     @ObservedObject var workspace: Workspace
@@ -587,101 +494,6 @@ private struct RegisterAgentSheet: View {
             }
         }
         .frame(width: 500, height: 460)
-    }
-}
-
-private struct RuntimeEditorSheet: View {
-    @ObservedObject var workspace: Workspace
-    let existing: DetailedRuntime?
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var id = ""
-    @State private var agentID = ""
-    @State private var kind = "WORKER"
-    @State private var connector = "MANUAL"
-    @State private var maxConcurrent = 1
-    @State private var reference = ""
-    @State private var scopes = ""
-    @State private var capabilities = ""
-
-    private var action: String { existing == nil ? "Register Runtime" : "Configure Runtime" }
-    private var interactive: Bool { kind == "INTERACTIVE" }
-    private var referenceRequired: Bool { ["LOCAL_PROCESS", "WEBHOOK"].contains(connector) }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: action, subtitle: "Set the runtime connector and scopes")
-            Form {
-                Section("Runtime") {
-                    if existing == nil {
-                        TextField("Runtime ID", text: $id)
-                        Picker("Agent", selection: $agentID) {
-                            ForEach(workspace.allAgents.filter { !$0.isHuman && $0.status == "ACTIVE" }) {
-                                Text($0.display_name).tag($0.id)
-                            }
-                        }
-                    } else {
-                        LabeledContent("Runtime ID", value: id)
-                    }
-                    Picker("Kind", selection: $kind) {
-                        Text("Worker").tag("WORKER")
-                        Text("Interactive").tag("INTERACTIVE")
-                    }
-                    if !interactive {
-                        Picker("Connector", selection: $connector) {
-                            ForEach(["MANUAL", "MCP", "LOCAL_PROCESS", "WEBHOOK", "QUEUE"], id: \.self) {
-                                Text($0 == "LOCAL_PROCESS" ? "Local Process" : $0).tag($0)
-                            }
-                        }
-                        TextField(referenceRequired ? "Configuration reference" : "Configuration reference (optional)",
-                                  text: $reference)
-                        Stepper("Maximum concurrent invocations: \(maxConcurrent)", value: $maxConcurrent, in: 1...100)
-                    }
-                    TextField("Scopes (comma separated)", text: $scopes)
-                    TextField("Capabilities (comma separated)", text: $capabilities)
-                }
-            }
-            .formStyle(.grouped)
-            .onAppear {
-                if let existing {
-                    id = existing.id
-                    kind = existing.kind
-                    if !interactive { connector = existing.connector }
-                    maxConcurrent = existing.max_concurrent ?? 1
-                    reference = existing.config_reference ?? ""
-                    scopes = (existing.scopes ?? []).joined(separator: ", ")
-                    capabilities = (existing.capabilities ?? []).joined(separator: ", ")
-                } else {
-                    agentID = workspace.allAgents.first(where: { !$0.isHuman && $0.status == "ACTIVE" })?.id ?? ""
-                }
-            }
-
-            SheetFooter(primaryLabel: action, disabled: cannotSubmit, onCancel: { dismiss() }) {
-                Task {
-                    if await workspace.saveRuntime(
-                        id: id, agentID: existing == nil ? agentID : nil, kind: kind,
-                        connector: interactive ? "INTERACTIVE" : connector, reference: interactive ? "" : reference,
-                        maxConcurrent: interactive ? 1 : maxConcurrent,
-                        scopes: entries(scopes), capabilities: entries(capabilities)
-                    ) {
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .frame(width: 500, height: 525)
-    }
-
-    private var cannotSubmit: Bool {
-        !workspace.canMutate || id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-            (existing == nil && agentID.isEmpty) ||
-            (!interactive && referenceRequired && reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-
-    private func entries(_ values: String) -> [String] {
-        values.split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
     }
 }
 
@@ -754,42 +566,6 @@ private struct RequestApprovalSheet: View {
             }
         }
         .frame(width: 500, height: 390)
-    }
-}
-
-private struct SetEnvSheet: View {
-    @ObservedObject var workspace: Workspace
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var key: String
-    @State private var value: String
-
-    init(workspace: Workspace, initialKey: String?, initialValue: String?) {
-        self.workspace = workspace
-        _key = State(initialValue: initialKey ?? "")
-        _value = State(initialValue: initialValue ?? "")
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: "Environment Value", subtitle: "Governed project key-value configuration")
-            Form {
-                Section("Entry") {
-                    TextField("Key", text: $key)
-                    TextField("Value", text: $value)
-                }
-            }
-            .formStyle(.grouped)
-
-            SheetFooter(primaryLabel: "Save Variable", disabled: key.isEmpty || workspace.busy, onCancel: { dismiss() }) {
-                Task {
-                    if await workspace.setEnv(key: key.trimmingCharacters(in: .whitespaces), value: value) {
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .frame(width: 450, height: 260)
     }
 }
 

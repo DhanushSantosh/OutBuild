@@ -32,7 +32,6 @@ type Data struct {
 	Actor      string
 	Source     string
 	Profile    string
-	HostLabel  string
 	ProjectID  string
 	Registered bool
 	Active     bool
@@ -46,7 +45,7 @@ type Data struct {
 func FromActorResolution(res identity.ActorResolution, binary string, registered, active bool, role string) Data {
 	return Data{
 		Binary: binary, Actor: res.Actor, Source: res.Source, Profile: res.Profile,
-		HostLabel: res.HostLabel, ProjectID: res.ProjectID,
+		ProjectID:  res.ProjectID,
 		Registered: registered, Active: active, Role: role,
 	}
 }

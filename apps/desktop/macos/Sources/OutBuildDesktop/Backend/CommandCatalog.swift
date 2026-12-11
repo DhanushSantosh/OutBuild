@@ -99,8 +99,8 @@ extension OutBuildSystemClient {
         return entries
     }
 
-    static func contextArguments(project: URL?, profile: LocalProfile?) -> [String] {
-        (project.map { ["--project", $0.path] } ?? []) + (profile.map { ["--profile", $0.name] } ?? [])
+    static func contextArguments(project: URL?, profile: LocalProfile?, localActorFlag: Bool = false) -> [String] {
+        (project.map { ["--project", $0.path] } ?? []) + (localActorFlag ? [] : (profile.map { ["--actor", $0.actor] } ?? []))
     }
 
     static func runCatalogCommand(
@@ -123,7 +123,7 @@ extension OutBuildSystemClient {
         let argv = try command.arguments(from: input, useWorkspaceIdentity: true)
         return try await runRaw(
             executable: executable,
-            arguments: ["--no-color", "--non-interactive"] + contextArguments(project: project, profile: profile) + argv,
+            arguments: ["--no-color", "--non-interactive"] + contextArguments(project: project, profile: profile, localActorFlag: command.local_actor_flag) + argv,
             workingDirectory: project,
             timeout: 60
         )

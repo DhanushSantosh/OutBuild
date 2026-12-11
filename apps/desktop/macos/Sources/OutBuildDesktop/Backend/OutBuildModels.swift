@@ -78,13 +78,8 @@ struct FullProjectState: Decodable, Sendable {
     let agents: [String: DetailedAgent]?
     let tasks: [String: DetailedTask]?
     let messages: [String: InboxMessage]?
-    let invocations: [String: DetailedInvocation]?
-    let invocation_deliveries: [String: DetailedInvocationDelivery]?
-    let agent_runtimes: [String: DetailedRuntime]?
-    let invocation_policies: [String: DetailedInvocationPolicy]?
     let approvals: [String: DetailedApproval]?
     let documents: [String: GovernedDocument]?
-    let env: [String: DetailedEnvEntry]?
     let artifacts: [String: DetailedArtifact]?
     let providers: [String: DetailedProvider]?
     let project_settings: DetailedProjectSettings?
@@ -250,84 +245,9 @@ struct DetailedArtifact: Decodable, Identifiable, Hashable, Sendable {
     }
 }
 
-struct DetailedEnvEntry: Decodable, Identifiable, Hashable, Sendable {
-    let key: String
-    let value: String?
-    let updated_by: String?
-    let updated_at: String?
-    let created_at: String?
-    let updated_sequence: UInt64?
-
-    var id: String { key }
-    var updatedDate: Date? { updated_at.flatMap(OutBuildDates.parse) }
-}
-
-struct DetailedInvocation: Decodable, Identifiable, Hashable, Sendable {
-    let id: String
-    let requested_by: String
-    let target: String
-    let message_id: String?
-    let task_id: String?
-    let instruction: String
-    let expected_result: String?
-    let scopes: [String]?
-    let priority: String
-    let consumer_mode: String?
-    let preferred_runtime_id: String?
-    let status: String
-    let created_at: String?
-    let updated_at: String?
-    let created_sequence: UInt64?
-    let updated_sequence: UInt64?
-    let deadline: String?
-    let claimed_by: String?
-    let runtime_id: String?
-    let result_message_id: String?
-    let summary: String?
-    let reason: String?
-
-    var scopeList: [String] { scopes ?? [] }
-    var updatedDate: Date? { updated_at.flatMap(OutBuildDates.parse) }
-    var createdDate: Date? { created_at.flatMap(OutBuildDates.parse) }
-    var deadlineDate: Date? { deadline.flatMap(OutBuildDates.parse) }
-}
-
 struct DeliveryEvidence: Decodable, Hashable, Sendable {
     let stage: String
     let at: String?
-}
-
-struct DetailedInvocationDelivery: Decodable, Identifiable, Hashable, Sendable {
-    let id: String
-    let invocation_id: String
-    let runtime_id: String?
-    let transport: String?
-    let host_id: String?
-    let endpoint_id: String?
-    let attempt: Int
-    let manual: Bool?
-    let status: String
-    let attempted_at: String?
-    let notified_at: String?
-    let failed_at: String?
-    let next_retry_at: String?
-    let evidence: [DeliveryEvidence]?
-    let error: String?
-}
-
-struct DetailedInvocationPolicy: Decodable, Identifiable, Hashable, Sendable {
-    let agent_id: String
-    let mode: String
-    let trusted_actors: [String]?
-    let allowed_scopes: [String]?
-    let default_consumer_mode: String?
-    let allowed_consumer_modes: [String]?
-    let preferred_interactive_runtime_id: String?
-    let require_human_for_sensitive: Bool?
-    let updated_by: String?
-    let updated_at: String?
-
-    var id: String { agent_id }
 }
 
 struct InteractiveSessionState: Decodable, Hashable, Sendable {
@@ -335,30 +255,6 @@ struct InteractiveSessionState: Decodable, Hashable, Sendable {
     let alive: Bool?
     let busy: Bool?
     let socket_path: String?
-}
-
-struct DetailedRuntime: Decodable, Identifiable, Hashable, Sendable {
-    let id: String
-    let agent_id: String
-    let kind: String
-    let connector: String
-    let config_reference: String?
-    let host_id: String?
-    let endpoint_id: String?
-    let status: String
-    let health: String
-    let max_concurrent: Int?
-    let active_invocations: [String]?
-    let scopes: [String]?
-    let capabilities: [String]?
-    let registered_at: String?
-    let last_seen_at: String?
-    let updated_at: String?
-    let last_changed_by: String?
-    let reason: String?
-    let interactive_session: InteractiveSessionState?
-
-    var lastSeenDate: Date? { last_seen_at.flatMap(OutBuildDates.parse) }
 }
 
 struct DetailedProvider: Decodable, Identifiable, Hashable, Sendable {
@@ -664,15 +560,12 @@ enum CommandDestination: Hashable {
     case section(WorkspaceSection)
     case inbox(String)
     case task(String)
-    case invocation(String)
     case document(String)
     case agent(String)
-    case runtime(String)
     case approval(String)
     case profile(String)
     case composeMessage
     case createTask
-    case requestInvocation
     case createDocument
     case requestApproval
     case openProject

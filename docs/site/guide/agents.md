@@ -8,7 +8,7 @@ lastVerified: 2026-12-07
 related: [security/identity, agents/integrations]
 ---
 
-An agent identity and an agent process are different things. Registration creates the principal and signing key. Activation grants authority. A runtime connects a process to that principal.
+An agent identity and an agent process are different things. Registration creates the principal and signing key. Activation grants authority. A launch binding ties one agent process to that principal.
 
 ## Register and activate
 
@@ -38,6 +38,47 @@ renamed, and HUMAN IDs remain free-form. Elsewhere in these docs,
 You can also address a principal by its display name. An exact ID takes
 precedence; an ambiguous display name is refused rather than guessed. Signed
 events always retain the principal ID.
+
+## Add a new agent with a grant
+
+Invite the agent from your own terminal. The grant fixes its ID, role and
+scope, works once, and expires (30 minutes unless you pass `--expires`, at
+most 24 hours):
+
+```sh
+outbuild agent grant --id codex-api --role IMPLEMENTER --scope internal/api
+```
+
+It prints one `export` line. Run that line in the agent's terminal, start the
+agent, and have it run `outbuild agent join`. The join creates the agent's own
+key and makes it ACTIVE with the role and scope you granted, in one step. Your
+key is never used, and the grant can't be used again. Anyone holding the line
+can join as that agent until then, so hand it over the way you would a
+password. Withdraw an unused grant with
+`outbuild agent grant --revoke --id codex-api`.
+
+Once you have an elevated key (`outbuild agent elevate-key`), granting and
+every other change to who is in the project ask for its passphrase. A grant can't make an agent an
+orchestrator; use `outbuild agent activate` for that.
+
+## Launch an agent with its identity
+
+Bind each agent process to its own identity when you start it. Every command
+it runs then signs as that identity and no other, whichever tool it is:
+
+```sh
+eval "$(outbuild agent env --id codex-api)" && codex
+```
+
+`agent env` prints `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID`. You can also
+put them in the agent tool's own environment settings. The identity doesn't
+need to exist yet: a grant's launch line includes these two variables, and
+the agent joins with `outbuild agent join`.
+
+An agent that isn't launch-bound must pass `--actor <agent-id>` on every
+write. Agents can never select or change the primary profile: `profile use`
+accepts only human principals and refuses to run inside an agent process.
+See [Identity and keys](/security/identity/).
 
 ## Agent providers
 

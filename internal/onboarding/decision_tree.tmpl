@@ -35,8 +35,9 @@ Choose a name meaningful to this project — not an example name from
 documentation — and register it:
 - CLI: `{{.Binary}} agent register --id <agent-name> --principal-type AGENT`
 - MCP: call `agent_register` with `id: "<agent-name>"`.
-Once registered, later connections resolve back to that same identity
-automatically — you will not need to register again from here. An active
+Once registered, sign as that identity on every command: ask the human to
+relaunch you bound to it (`{{.Binary}} agent env --id <agent-name>` prints
+the variables), or pass `--actor <agent-name>` on every write. An active
 orchestrator or human teammate can also register you on your behalf if
 asked, using this same name — but you can never register a different
 agent's identity yourself unless you hold one of those two roles.
@@ -60,7 +61,7 @@ actually decided this in the moment — if you're resolving as a human by
 ambient fallback rather than your own identity, running it yourself
 defeats the entire point. Tell the human to type it themselves.
 {{else -}}
-You are an active agent: `{{.Actor}}`, role `{{.Role}}`{{if eq .Source "host_binding"}} (resolved via host binding for `{{.HostLabel}}`){{end}}.
+You are an active agent: `{{.Actor}}`, role `{{.Role}}`{{if eq .Source "launch_binding"}} (launch-bound through `OUTBUILD_ACTOR`){{end}}.
 You can check your inbox, post messages, and create and claim tasks now.{{end}}
 
 ## 3. Messages

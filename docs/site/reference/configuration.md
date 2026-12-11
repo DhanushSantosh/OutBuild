@@ -13,8 +13,8 @@ related: [agents/cli-json, guide/maintenance]
 | Flag | Meaning |
 |---|---|
 | `--project` | Target project root instead of the working directory. |
-| `--profile` | Select a named user identity profile. |
-| `--actor` | Select an actor only when its credential matches. |
+| `--actor` | Select an actor only when its credential matches. Refused in a launch-bound process unless it names the bound actor. |
+| `--profile` | Deprecated: use `--actor`. Selects a saved profile in this project. |
 | `--output human\|plain\|json\|jsonl` | Select the presentation contract. JSONL is accepted only by supported streams. |
 | `--json` | Emit the versioned JSON envelope. |
 | `--non-interactive` | Refuse prompts. |
@@ -28,6 +28,14 @@ Human output uses semantic styling only on a capable terminal. Redirected
 output, `TERM=dumb`, `NO_COLOR`, and `--no-color` automatically fall back to
 clean text. Requested result data stays on stdout; warnings, progress, and
 classified errors use stderr. JSON and JSONL never contain terminal styling.
+
+## Identity environment
+
+| Variable | Meaning |
+|---|---|
+| `OUTBUILD_ACTOR` | Launch-binds the process to this actor: it resolves and signs as no one else. Print it with `outbuild agent env --id <agent-id>`. |
+| `OUTBUILD_PROJECT_ID` | Required with `OUTBUILD_ACTOR`: the project the binding is for. Writes in any other project are refused, and setting only one of the two is an error. |
+| `OUTBUILD_AGENT_ID` | Deprecated spelling of `OUTBUILD_ACTOR`. |
 
 ## Result metadata
 

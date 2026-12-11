@@ -17,39 +17,40 @@ import (
 
 func (c *cli) profileCmd() *cobra.Command {
 	root := &cobra.Command{Use: "profile"}
-	current := &cobra.Command{Use: "current", Args: cobra.NoArgs, Short: "Show the active signing profile", RunE: func(cmd *cobra.Command, args []string) error {
+	current := &cobra.Command{Use: "current", Args: cobra.NoArgs, Short: "Show which identity this process signs as", RunE: func(cmd *cobra.Command, args []string) error {
 		// projectOptional (RFC 0027 section 12): inside a project the fully
-		// resolved actor (host binding, session scope, ...) is available;
-		// outside one, fall back to the active profile in user config so
-		// the command still answers.
+		// resolved actor is available; outside one, report the launch
+		// binding or the primary profile.
 		if c.actorResolution.Actor != "" {
 			return c.emitDocument("profile.current", c.actorResolution, cliui.Document{
-				Title:  "Active profile",
+				Title:  "Current identity",
 				Status: cliui.StatusInfo,
 				Fields: []cliui.Field{
 					{Label: "Actor", Value: c.actorResolution.Actor},
+					{Label: "Source", Value: identity.SourceLabel(c.actorResolution.Source)},
 					{Label: "Profile", Value: c.actorResolution.Profile},
-					{Label: "Source", Value: c.actorResolution.Source},
 					{Label: "Project", Value: c.actorResolution.ProjectID},
 				},
 			})
+		}
+		binding, e := identity.LaunchBindingFromEnvironment()
+		if e != nil {
+			return e
 		}
 		u, e := identity.LoadUserConfig()
 		if e != nil {
 			return e
 		}
-		sessionID := identity.DetectProviderSessionID()
-		activeName := u.ActiveProfileFor(sessionID, "")
-		active := u.Profiles[activeName]
-		result := map[string]any{"active": activeName, "profile": active, "session_scoped": sessionID != ""}
+		primary := u.Profiles[u.ActiveProfile]
+		result := map[string]any{"active": u.ActiveProfile, "profile": primary, "launch_binding": binding}
 		return c.emitDocument("profile.current", result, cliui.Document{
-			Title:  "Active profile",
+			Title:  "Current identity",
 			Status: cliui.StatusInfo,
 			Fields: []cliui.Field{
-				{Label: "Profile", Value: activeName},
-				{Label: "Actor", Value: active.Actor},
-				{Label: "Project", Value: active.ProjectID},
-				{Label: "Session scoped", Value: map[bool]string{true: "yes", false: "no"}[sessionID != ""]},
+				{Label: "Launch-bound to", Value: binding.Actor},
+				{Label: "Bound project", Value: binding.Project},
+				{Label: "Primary profile", Value: u.ActiveProfile},
+				{Label: "Primary actor", Value: primary.Actor},
 			},
 		})
 	}}
@@ -58,21 +59,7 @@ func (c *cli) profileCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		sessionID := identity.DetectProviderSessionID()
-		var projectID string
-		if root, ok := currentInitializedProject(c.project); ok {
-			if cfg, err := store.Open(root).Config(); err == nil {
-				projectID = cfg.ProjectID
-			}
-		}
-		active := u.ActiveProfileFor(sessionID, projectID)
-		// session_scoped tells the caller (human or agent) whether "active"
-		// below reflects its own isolated session or the shared,
-		// machine-wide legacy default -- see RFC 0016.
-		result := map[string]any{
-			"active": active, "profiles": u.Profiles,
-			"session_scoped": sessionID != "",
-		}
+		result := map[string]any{"active": u.ActiveProfile, "profiles": u.Profiles}
 		names := make([]string, 0, len(u.Profiles))
 		for name := range u.Profiles {
 			names = append(names, name)
@@ -82,15 +69,15 @@ func (c *cli) profileCmd() *cobra.Command {
 		for _, name := range names {
 			profile := u.Profiles[name]
 			marker := ""
-			if name == active {
-				marker = "active"
+			if name == u.ActiveProfile {
+				marker = "primary"
 			}
-			rows = append(rows, []string{name, profile.Actor, profile.ProjectID, profile.HostLabel, marker})
+			rows = append(rows, []string{name, profile.Actor, profile.ProjectID, profile.PrincipalType, marker})
 		}
-		return c.emitTable("profile.list", result, []string{"PROFILE", "ACTOR", "PROJECT", "HOST", "STATE"}, rows)
+		return c.emitTable("profile.list", result, []string{"PROFILE", "ACTOR", "PROJECT", "TYPE", "STATE"}, rows)
 	}}
 	var name string
-	use := &cobra.Command{Use: "use [profile]", Args: cobra.MaximumNArgs(1), Short: "Select the active signing profile", RunE: func(cmd *cobra.Command, args []string) error {
+	use := &cobra.Command{Use: "use [profile]", Args: cobra.MaximumNArgs(1), Short: "Select the primary profile (humans only)", RunE: func(cmd *cobra.Command, args []string) error {
 		selected := name
 		if len(args) == 1 {
 			if cmd.Flags().Changed("name") {
@@ -101,6 +88,9 @@ func (c *cli) profileCmd() *cobra.Command {
 		if strings.TrimSpace(selected) == "" {
 			return errors.New("a profile name is required; pass it as an argument or with --name")
 		}
+		if e := refuseInAgentProcess("change the primary profile"); e != nil {
+			return e
+		}
 		u, e := identity.LoadUserConfig()
 		if e != nil {
 			return e
@@ -109,19 +99,33 @@ func (c *cli) profileCmd() *cobra.Command {
 		if !ok {
 			return fmt.Errorf("profile %q not found", selected)
 		}
-		sessionID := identity.DetectProviderSessionID()
-		// Scoped to this exact session when one is recognized (an agent's
-		// own conversation, most commonly) rather than the legacy
-		// machine-wide field every other process would otherwise inherit
-		// too -- see RFC 0016.
-		u.SetActiveProfileFor(sessionID, profile.ProjectID, selected)
-		if e = identity.SaveUserConfig(u); e != nil {
+		if profile.PrincipalType == "" {
+			if cfg, err := store.Open(profile.ProjectRoot).Config(); err == nil && cfg.ProjectID == profile.ProjectID && cfg.Owner == profile.Actor {
+				profile.PrincipalType = identity.PrincipalTypeHuman
+				u.Profiles[selected] = profile
+			}
+		}
+		switch profile.PrincipalType {
+		case identity.PrincipalTypeHuman:
+		case identity.PrincipalTypeAgent:
+			return fmt.Errorf("refusing to make %q the primary profile: it is an agent, and only a human can be the primary profile", selected)
+		default:
+			return fmt.Errorf("cannot confirm %q is a human principal yet; run `outbuild profile current` inside project %s once, then retry", selected, profile.ProjectID)
+		}
+		if e = identity.UpdateUserConfig(func(fresh *identity.UserConfig) error {
+			if _, ok := fresh.Profiles[selected]; !ok {
+				return fmt.Errorf("profile %q not found", selected)
+			}
+			fresh.Profiles[selected] = profile
+			fresh.ActiveProfile = selected
+			return nil
+		}); e != nil {
 			return e
 		}
-		result := map[string]any{"active": selected, "session_scoped": sessionID != ""}
+		result := map[string]any{"active": selected}
 		return c.emitDocument("profile.use", result, cliui.Document{
-			Title: "Profile selected", Status: cliui.StatusSuccess,
-			Fields: []cliui.Field{{Label: "Profile", Value: selected}, {Label: "Session scoped", Value: map[bool]string{true: "yes", false: "no"}[sessionID != ""]}},
+			Title: "Primary profile selected", Status: cliui.StatusSuccess,
+			Fields: []cliui.Field{{Label: "Profile", Value: selected}, {Label: "Actor", Value: profile.Actor}},
 		})
 	}}
 	use.Flags().StringVar(&name, "name", "", "profile name")
@@ -132,6 +136,9 @@ func (c *cli) profileCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Update the saved directory path for a registered project's local profiles",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := refuseInAgentProcess("relocate local profiles"); err != nil {
+				return err
+			}
 			projectID := strings.TrimSpace(relocateProjectID)
 			rawPath := strings.TrimSpace(relocatePath)
 			if projectID == "" {
@@ -159,15 +166,14 @@ func (c *cli) profileCmd() *cobra.Command {
 			if cfg.ProjectID != projectID {
 				return fmt.Errorf("target directory belongs to project %s, not %s", cfg.ProjectID, projectID)
 			}
-			u, err := identity.LoadUserConfig()
-			if err != nil {
-				return err
-			}
-			updated, moved := u.RelocateProject(projectID, resolved)
-			if len(moved) == 0 {
-				return fmt.Errorf("no local profiles found for project %s", projectID)
-			}
-			if err := identity.SaveUserConfig(updated); err != nil {
+			var moved []identity.Profile
+			if err := identity.UpdateUserConfig(func(u *identity.UserConfig) error {
+				*u, moved = u.RelocateProject(projectID, resolved)
+				if len(moved) == 0 {
+					return fmt.Errorf("no local profiles found for project %s", projectID)
+				}
+				return nil
+			}); err != nil {
 				return err
 			}
 			names := make([]string, 0, len(moved))
@@ -200,6 +206,9 @@ func (c *cli) profileCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Remove all local profiles and saved credentials for a project on this machine",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := refuseInAgentProcess("remove local profiles"); err != nil {
+				return err
+			}
 			projectID := strings.TrimSpace(removeProjectID)
 			if projectID == "" {
 				return errors.New("--project-id is required")
@@ -208,7 +217,7 @@ func (c *cli) profileCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			updated, removed := u.RemoveProfilesForProject(projectID)
+			_, removed := u.RemoveProfilesForProject(projectID)
 			if len(removed) == 0 {
 				return fmt.Errorf("no local profiles found for project %s", projectID)
 			}
@@ -252,7 +261,10 @@ func (c *cli) profileCmd() *cobra.Command {
 			}
 			// Keep the profiles until cleanup completes so a retry can find
 			// the same actors even if the first attempt removed some keys.
-			if err := identity.SaveUserConfig(updated); err != nil {
+			if err := identity.UpdateUserConfig(func(u *identity.UserConfig) error {
+				*u, _ = u.RemoveProfilesForProject(projectID)
+				return nil
+			}); err != nil {
 				return err
 			}
 			result := map[string]any{
@@ -317,4 +329,21 @@ func (c *cli) configCmd() *cobra.Command {
 	// high-contrast one), so there is nothing left for this to select.
 	// An older user config's "theme" key is simply ignored.
 	return root
+}
+
+// refuseInAgentProcess guards the commands that change the user's local
+// profile index (RFC 0051). Those are the human's to run: an agent process,
+// launch-bound or carrying an agent marker, is refused before any side effect.
+func refuseInAgentProcess(action string) error {
+	binding, err := identity.LaunchBindingFromEnvironment()
+	if err != nil {
+		return err
+	}
+	if binding.Bound() {
+		return fmt.Errorf("refusing to %s: this process is launch-bound to %q, and only a human terminal may change local profiles", action, binding.Actor)
+	}
+	if marker := identity.AgentMarker(); marker != "" {
+		return fmt.Errorf("refusing to %s from an agent process (%s); only a human terminal may change local profiles", action, marker)
+	}
+	return nil
 }

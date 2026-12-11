@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"strings"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
@@ -212,7 +213,7 @@ func (c *cli) agentCmd() *cobra.Command {
 			{Label: "Updated", Value: formatEntityTime(a.UpdatedAt)},
 		}, true
 	})
-	root.AddCommand(reg, act, switchRoleCmd, suspend, rotate, elevate, rename, revoke, deleteAgent, list, show)
+	root.AddCommand(reg, act, switchRoleCmd, suspend, rotate, elevate, rename, revoke, deleteAgent, list, show, c.agentEnvCmd(), c.agentGrantCmd(), c.agentJoinCmd())
 	return root
 }
 
@@ -276,4 +277,47 @@ func (c *cli) resolveAgentID(id, provider string) (string, error) {
 		}
 	}
 	return id, nil
+}
+
+// agentEnvCmd prints the variables that launch-bind an agent process to one
+// identity in this project (RFC 0051), for example:
+//
+//	eval "$(outbuild agent env --id claude-builder)" && claude
+func (c *cli) agentEnvCmd() *cobra.Command {
+	var id string
+	cmd := &cobra.Command{Use: "env", Args: cobra.NoArgs, Short: "Print the variables that bind an agent process to its identity", RunE: func(cmd *cobra.Command, args []string) error {
+		id = strings.TrimSpace(id)
+		cfg, e := c.svc.Store.Config()
+		if e != nil {
+			return e
+		}
+		state, e := c.svc.State()
+		if e != nil {
+			return e
+		}
+		resolved, e := model.ResolvePrincipal(state.Agents, id)
+		registered := e == nil
+		if registered {
+			id = resolved
+			if state.Agents[id].PrincipalType != model.PrincipalAgent {
+				return fmt.Errorf("%q is a human principal; only agents are launch-bound", id)
+			}
+		} else if e = model.RegistrableProviders(state).ValidateAgentActorID(id); e != nil {
+			return e
+		}
+		env := identity.LaunchEnvironment(cfg.ProjectID, id)
+		if c.json {
+			return c.emit("agent.env", map[string]any{"actor": id, "project_id": cfg.ProjectID, "registered": registered, "env": env})
+		}
+		for _, line := range env {
+			fmt.Fprintf(c.out, "export %s\n", line)
+		}
+		if !registered {
+			fmt.Fprintf(c.err, "note: %q is not registered yet; to let it join, use `outbuild agent grant --id %s --role <role> --scope <scope>`, which prints this line plus a join token\n", id, id)
+		}
+		return nil
+	}}
+	cmd.Flags().StringVar(&id, "id", "", "agent identity to bind")
+	_ = cmd.MarkFlagRequired("id")
+	return cmd
 }

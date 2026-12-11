@@ -1,12 +1,11 @@
 import SwiftUI
 
 /// Native macOS System Settings-style Project Operations hub.
-/// Covers `config`, `env *`, `doctor`, `profile *`, `agent-instructions`, `export`,
+/// Covers `config`, `doctor`, `profile *`, `agent-instructions`, `export`,
 /// `archive`, `project upgrade`, `project delete`, `init`, `version`, `update`, `completion`, `mcp`, `tui`.
 struct ProjectOpsView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case overview = "Overview"
-        case env = "Environment"
         case doctor = "Doctor"
         case maintenance = "Maintenance"
         var id: String { rawValue }
@@ -14,7 +13,6 @@ struct ProjectOpsView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var tab: Tab = .overview
-    @State private var revealEnvValues = false
     @State private var completionShell = "zsh"
     @State private var completionPreview: String?
     @State private var updateStatus: String?
@@ -28,17 +26,13 @@ struct ProjectOpsView: View {
                     label: \.rawValue,
                     count: {
                         switch $0 {
-                        case .env: return workspace.allEnvEntries.count
                         case .doctor: return workspace.doctorReport?.findings?.count ?? 0
                         default: return nil
                         }
                     }
                 )
                 Spacer()
-                if tab == .env {
-                    Button("Add Variable") { workspace.activeSheet = .setEnv() }
-                        .controlSize(.small)
-                } else if tab == .doctor {
+                if tab == .doctor {
                     Button("Re-run Doctor") { Task { await workspace.runDoctor(fix: false) } }
                         .controlSize(.small)
                 }
@@ -51,7 +45,6 @@ struct ProjectOpsView: View {
             Group {
                 switch tab {
                 case .overview: overviewForm
-                case .env: envForm
                 case .doctor: doctorForm
                 case .maintenance: maintenanceForm
                 }
@@ -146,48 +139,6 @@ struct ProjectOpsView: View {
                             .font(.system(size: 11, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    // MARK: - Governed Environment (`env *`)
-
-    private var envForm: some View {
-        Form {
-            Section {
-                Toggle("Reveal values", isOn: $revealEnvValues)
-            }
-
-            Section("Governed Environment Variables") {
-                if workspace.allEnvEntries.isEmpty {
-                    Text("No environment entries recorded yet.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(workspace.allEnvEntries) { entry in
-                        HStack(spacing: 12) {
-                            Text(entry.key)
-                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                                .frame(minWidth: 140, alignment: .leading)
-
-                            Text(revealEnvValues ? (entry.value ?? "") : "••••••••")
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button("Edit") {
-                                workspace.activeSheet = .setEnv(key: entry.key, value: entry.value)
-                            }
-                            .controlSize(.small)
-
-                            Button("Delete", role: .destructive) {
-                                Task { _ = await workspace.deleteEnv(key: entry.key) }
-                            }
-                            .controlSize(.small)
-                        }
                     }
                 }
             }

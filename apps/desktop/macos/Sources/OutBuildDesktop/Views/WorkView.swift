@@ -228,7 +228,6 @@ struct WorkView: View {
         if task.handoff_to == workspace.currentActor {
             Button("Accept Handoff") { Task { _ = await workspace.handoffTask(id: task.id, to: "", summary: "", accept: true) } }
         }
-        Button("Request Invocation…") { workspace.activeSheet = .requestInvocation(target: task.owner, taskID: task.id) }
         Button("Post Update…") { workspace.activeSheet = .composeMessage(replyTo: task.owner, taskID: task.id) }
         Divider()
         Button("Block") { Task { _ = await workspace.transitionTask(id: task.id, verb: "block") } }
@@ -336,7 +335,6 @@ private struct TaskDetailView: View {
                             if task.handoff_to == workspace.currentActor {
                                 Button("Accept Handoff") { Task { _ = await workspace.handoffTask(id: task.id, to: "", summary: note, accept: true) } }
                             }
-                            Button("Request Invocation…") { workspace.activeSheet = .requestInvocation(target: task.owner, taskID: task.id) }
                             Button("Post Message…") { workspace.activeSheet = .composeMessage(replyTo: task.owner, taskID: task.id) }
                             Divider()
                             Button("Block") { run("block") }

@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// MARK: - Live Subprocess Streaming Client (`watch`, `invocation listen`)
+// MARK: - Live Subprocess Streaming Client (`watch`)
 
 enum OutBuildStreamClient {
     static func streamLines(
@@ -14,7 +14,7 @@ enum OutBuildStreamClient {
             let process = Process()
             process.executableURL = executable
             var args = ["--project", project.path, "--non-interactive"]
-            if let profile { args += ["--profile", profile.name] }
+            if let profile { args += profile.identityArguments(for: command) }
             args += command
             process.arguments = args
             process.currentDirectoryURL = project
@@ -104,7 +104,7 @@ final class ManagedProcessController: ObservableObject {
         stop(id: id)
 
         var args = ["--project", project.path]
-        if let profile { args += ["--profile", profile.name] }
+        if let profile { args += profile.identityArguments(for: command) }
         args += command
         let display = ([cli.lastPathComponent] + args).joined(separator: " ")
 
@@ -205,7 +205,7 @@ final class ManagedProcessController: ObservableObject {
         command: [String],
         executable: URL = OutBuildClient.installedCLI
     ) -> String {
-        let argv = [executable.path] + OutBuildSystemClient.contextArguments(project: project, profile: profile) + command
+        let argv = [executable.path] + OutBuildSystemClient.contextArguments(project: project, profile: profile, localActorFlag: command.first == "history") + command
         let invocation = argv.map(shellQuote).joined(separator: " ")
         return project.map { "cd \(shellQuote($0.path)) && " + invocation } ?? invocation
     }

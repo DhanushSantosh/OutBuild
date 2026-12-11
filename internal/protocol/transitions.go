@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -40,7 +41,9 @@ func elevated(typ string) bool {
 		// RFC 0050: widening which agent identities a project accepts is a
 		// log-wide governance write, open to the owner or an active
 		// orchestrator, human or agent.
-		typ == "provider.register" || typ == "provider.retire"
+		typ == "provider.register" || typ == "provider.retire" ||
+		// RFC 0052: inviting or uninviting an agent.
+		typ == "agent.grant" || typ == "agent.grant-revoke"
 }
 func eligibleActionApprovalID(st model.State, action string, now time.Time) (string, bool) {
 	chosen := ""
@@ -168,35 +171,20 @@ func canReplaceOrchestratorGrantApproval(id string, existing model.Approval, req
 func RequiresElevatedKey(st model.State, actor, typ, id string, payload any) bool {
 	switch typ {
 	case "agent.elevate-key":
-		// The caller falls back to the primary key only for the first enrollment.
 		return true
-	case "agent.activate":
-		activation, ok := payload.(model.AgentActivated)
-		return ok && activation.Role == model.RoleOrchestrator
+	// RFC 0052 option B: every change to who is in the project, or to how
+	// it is governed, is signed with the elevated key once the signer has
+	// one. Acting on yourself (rotating your own key, revoking yourself) is
+	// not an escalation and stays on the everyday key.
+	case "agent.grant", "agent.grant-revoke", "agent.activate", "project.settings.update", "provider.register", "provider.retire":
+		return true
+	case "agent.suspend", "agent.rename", "agent.rotate-key", "agent.revoke":
+		return id != actor
 	case "agent.switch-role":
-		// Reads only the payload, like agent.activate above -- see RFC 0018.
-		// A self-service switch to any other role needs no elevated key at
-		// all (ValidateTransition bounds its blast radius by construction:
-		// self-only, never OWNER); only a switch to ORCHESTRATOR does,
-		// exactly matching agent.activate's own classification for the same
-		// target role.
 		switched, ok := payload.(model.AgentRoleSwitched)
 		return ok && switched.Role == model.RoleOrchestrator
 	case "approval.approve":
 		return st.Approvals[id].Tier == "HUMAN"
-	case "agent.revoke":
-		// Mirrors the human-only check ValidateTransition already applies to
-		// agent.revoke: self-revocation is never an escalation and always
-		// bypasses it, but revoking a different orchestrator or human
-		// principal is exactly as sensitive as granting the role in the
-		// first place -- it was defeatable by the same ambient-fallback /
-		// local-credential-access gap agent.activate(ORCHESTRATOR) had
-		// before the elevated key existed, and nothing had closed it there.
-		if id == actor {
-			return false
-		}
-		target := st.Agents[id]
-		return target.Role == model.RoleOrchestrator || target.PrincipalType == model.PrincipalHuman
 	case "agent.delete":
 		target, found := st.Agents[id]
 		return found && target.Status == "REVOKED"
@@ -209,6 +197,96 @@ func RequiresElevatedKey(st model.State, actor, typ, id string, payload any) boo
 // real descriptive name ("Frontend-Architect", "Backend-Designer",
 // "Tester"), short enough to keep it out of a signed event log and every
 // table/list that renders it as an unbounded value. See RFC 0018.
+// validateAgentID applies the provider rules (RFC 0039, RFC 0050) to a new
+// AGENT principal ID.
+func validateAgentID(st model.State, id string) error {
+	providers := model.RegistrableProviders(st)
+	if err := providers.ValidateAgentActorID(id); err != nil {
+		// "gemini-main" names a provider the project lacks; a bare
+		// name like "reviewer" keeps RFC 0039's suggestion instead.
+		if name, _, hyphenated := strings.Cut(id, "-"); hyphenated && !providers.Has(name) && model.ValidateProviderName(name) == nil {
+			if existing, ok := st.Providers[name]; ok && existing.Status == model.ProviderStatusRetired {
+				return fmt.Errorf("%w: provider %q is retired; reactivate it with `outbuild provider add %s` before registering %q",
+					model.ErrProviderNotRegistered, name, name, id)
+			}
+			return fmt.Errorf("%w: provider %q; register it with `outbuild provider add %s` (known providers: %s)",
+				model.ErrProviderNotRegistered, name, name, strings.Join(providers.Names(), ", "))
+		}
+		return err
+	}
+	return nil
+}
+
+// maxGrantLifetime bounds how long an unused join grant stays redeemable.
+const maxGrantLifetime = 24 * time.Hour
+
+// validateGrantTransition checks RFC 0052's grant, revoke and join events.
+// The owner-or-orchestrator rule for agent.grant and agent.grant-revoke is
+// the shared elevated() check.
+func validateGrantTransition(st model.State, actor, typ, id string, payload any, now time.Time) error {
+	switch typ {
+	case "agent.grant":
+		grant, ok := payload.(model.AgentGranted)
+		if !ok {
+			return errors.New("invalid agent grant payload")
+		}
+		if _, exists := st.Agents[id]; exists {
+			return fmt.Errorf("principal %q already exists; a grant is only for a new agent", id)
+		}
+		if err := validateAgentID(st, id); err != nil {
+			return err
+		}
+		if existing, ok := st.Grants[id]; ok && existing.Usable(now) {
+			return fmt.Errorf("%q already has an unused grant until %s; revoke it first with `outbuild agent grant --revoke --id %s`",
+				id, existing.ExpiresAt.UTC().Format(time.RFC3339), id)
+		}
+		role := normalizeRole(grant.Role)
+		if err := validateRoleValue(role); err != nil {
+			return err
+		}
+		if role == model.RoleOwner || role == model.RoleOrchestrator {
+			return fmt.Errorf("a grant can't confer the %s role; activate orchestrators with `outbuild agent activate`", role)
+		}
+		if len(grant.SecretHash) != 64 || strings.Trim(grant.SecretHash, "0123456789abcdef") != "" {
+			return errors.New("grant secret hash must be a hex SHA-256")
+		}
+		if !grant.ExpiresAt.After(now) || grant.ExpiresAt.Sub(now) > maxGrantLifetime {
+			return fmt.Errorf("a grant must expire within %s", maxGrantLifetime)
+		}
+	case "agent.grant-revoke":
+		grant, ok := st.Grants[id]
+		if !ok || grant.Status != model.GrantStatusIssued {
+			return fmt.Errorf("no unused grant for %q", id)
+		}
+	case "agent.join":
+		joined, ok := payload.(model.AgentJoined)
+		if !ok || joined.PublicKey == "" {
+			return errors.New("a join needs the agent's new public key")
+		}
+		if actor != id {
+			return errors.New("an agent joins only as itself")
+		}
+		if _, exists := st.Agents[id]; exists {
+			return errors.New("principal already exists")
+		}
+		grant, ok := st.Grants[id]
+		if !ok || grant.Status != model.GrantStatusIssued {
+			return fmt.Errorf("no unused grant for %q; ask the owner to run `outbuild agent grant --id %s`", id, id)
+		}
+		if !grant.Usable(now) {
+			return fmt.Errorf("the grant for %q expired at %s; ask the owner for a new one", id, grant.ExpiresAt.UTC().Format(time.RFC3339))
+		}
+		sum := sha256.Sum256([]byte(joined.Secret))
+		if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(grant.SecretHash)) != 1 {
+			return errors.New("the join token does not match this grant")
+		}
+		if err := validateAgentID(st, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 const maxRoleLength = 64
 
 // normalizeRole trims a role value and canonicalizes it to model.RoleOwner
@@ -283,6 +361,12 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		if _, exists := st.Agents[id]; exists {
 			return nil, errors.New("principal already exists")
 		}
+		// RFC 0052: an unused grant reserves its ID for whoever holds the
+		// token, so plain registration can't take it first.
+		if grant, ok := st.Grants[id]; ok && grant.Usable(now) {
+			return nil, fmt.Errorf("%q is reserved by an unused grant until %s; join with its token (`outbuild agent join`), or the owner withdraws it with `outbuild agent grant --revoke --id %s`",
+				id, grant.ExpiresAt.UTC().Format(time.RFC3339), id)
+		}
 		// RFC 0039: an AGENT's actor ID names the runtime behind it, so
 		// "which provider produced this event" is answerable from the
 		// identity that appears in every event, table and log line. HUMAN
@@ -297,23 +381,15 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		// project's ACTIVE registered providers, derived from the same
 		// signed state every authority holds.
 		if registered.PrincipalType == model.PrincipalAgent {
-			providers := model.RegistrableProviders(st)
-			if err := providers.ValidateAgentActorID(id); err != nil {
-				// "gemini-main" names a provider the project lacks; a bare
-				// name like "reviewer" keeps RFC 0039's suggestion instead.
-				if name, _, hyphenated := strings.Cut(id, "-"); hyphenated && !providers.Has(name) && model.ValidateProviderName(name) == nil {
-					if existing, ok := st.Providers[name]; ok && existing.Status == model.ProviderStatusRetired {
-						return nil, fmt.Errorf("%w: provider %q is retired; reactivate it with `outbuild provider add %s` before registering %q",
-							model.ErrProviderNotRegistered, name, name, id)
-					}
-					return nil, fmt.Errorf("%w: provider %q; register it with `outbuild provider add %s` (known providers: %s)",
-						model.ErrProviderNotRegistered, name, name, strings.Join(providers.Names(), ", "))
-				}
+			if err := validateAgentID(st, id); err != nil {
 				return nil, err
 			}
 		}
 	}
-	if typ != "agent.register" {
+	if err := validateGrantTransition(st, actor, typ, id, payload, now); err != nil {
+		return nil, err
+	}
+	if !model.SelfRegistration(typ) {
 		a, x := active(st, actor)
 		if x != nil {
 			return nil, x

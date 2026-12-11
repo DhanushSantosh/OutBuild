@@ -19,6 +19,14 @@ Any agent that can run a shell command or speak MCP can participate. Claude Code
 
 OutBuild does not start, wake, or drive agents. A person or an orchestrating agent starts each session; the session then checks its inbox and tasks.
 
+Start each agent bound to its own identity, so everything it runs signs as that agent:
+
+```sh
+eval "$(outbuild agent env --id <agent-id>)" && claude
+```
+
+For MCP, `--actor <agent-id>` in the server command does the same for that connection.
+
 ## The boundary that matters
 
 Every mutation resolves an actor, verifies its credential, and validates role, scope, policy, lease, and target state. The transport never bypasses project authority.

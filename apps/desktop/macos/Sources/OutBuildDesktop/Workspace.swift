@@ -4,10 +4,9 @@ import SwiftUI
 enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
     case inbox = "Inbox"
     case work = "Work"
-    case invocations = "Invocations"
     case documents = "Documents"
     case activity = "Activity"
-    case agents = "Agents & Runtimes"
+    case agents = "Agents"
     case approvals = "Approvals"
     case project = "Project"
 
@@ -17,7 +16,6 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .inbox: return "tray"
         case .work: return "checklist"
-        case .invocations: return "bolt.horizontal"
         case .documents: return "doc.text"
         case .activity: return "waveform.path.ecg"
         case .agents: return "cpu"
@@ -30,12 +28,11 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .inbox: return "1"
         case .work: return "2"
-        case .invocations: return "3"
-        case .documents: return "4"
-        case .activity: return "5"
-        case .agents: return "6"
-        case .approvals: return "7"
-        case .project: return "8"
+        case .documents: return "3"
+        case .activity: return "4"
+        case .agents: return "5"
+        case .approvals: return "6"
+        case .project: return "7"
         }
     }
 }
@@ -44,16 +41,12 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case composeMessage(replyTo: String? = nil, taskID: String? = nil)
     case createTask
     case lockWorktree
-    case requestInvocation(target: String? = nil, taskID: String? = nil)
     case createDocument
     case editDocument(id: String)
     case saveDraft(existingID: String? = nil)
     case registerAgent
-    case registerRuntime
-    case configureRuntime(id: String)
     case addProvider
     case requestApproval
-    case setEnv(key: String? = nil, value: String? = nil)
     case initProject
 
     var id: String {
@@ -61,16 +54,12 @@ enum WorkspaceSheet: Identifiable, Hashable {
         case .composeMessage(let r, let t): return "compose:\(r ?? ""):\(t ?? "")"
         case .createTask: return "createTask"
         case .lockWorktree: return "lockWorktree"
-        case .requestInvocation(let tgt, let t): return "requestInvocation:\(tgt ?? ""):\(t ?? "")"
         case .createDocument: return "createDocument"
         case .editDocument(let id): return "editDocument:\(id)"
         case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
         case .registerAgent: return "registerAgent"
-        case .registerRuntime: return "registerRuntime"
-        case .configureRuntime(let id): return "configureRuntime:\(id)"
         case .addProvider: return "addProvider"
         case .requestApproval: return "requestApproval"
-        case .setEnv(let k, _): return "setEnv:\(k ?? "new")"
         case .initProject: return "initProject"
         }
     }
@@ -98,14 +87,9 @@ final class Workspace: ObservableObject {
     @Published private(set) var documents: [String: GovernedDocument] = [:]
     @Published private(set) var drafts: [LocalDraft] = []
     @Published private(set) var artifacts: [String: DetailedArtifact] = [:]
-    @Published private(set) var invocations: [String: DetailedInvocation] = [:]
-    @Published private(set) var invocationDeliveries: [String: DetailedInvocationDelivery] = [:]
-    @Published private(set) var invocationPolicies: [String: DetailedInvocationPolicy] = [:]
-    @Published private(set) var runtimes: [String: DetailedRuntime] = [:]
     @Published private(set) var providerListings: [String: ProviderListing] = [:]
     @Published private(set) var detailedAgents: [String: DetailedAgent] = [:]
     @Published private(set) var detailedApprovals: [String: DetailedApproval] = [:]
-    @Published private(set) var envEntries: [String: DetailedEnvEntry] = [:]
     @Published private(set) var projectSettings: DetailedProjectSettings?
     @Published private(set) var detailedIntegrity: DetailedIntegrity?
     @Published private(set) var historyEntries: [HistoryEntry] = []
@@ -126,7 +110,6 @@ final class Workspace: ObservableObject {
 
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false
-    @Published private(set) var invocationListenActive = false
     @Published private(set) var liveStreamEvents: [LiveStreamEvent] = []
     let processController = ManagedProcessController()
 
@@ -141,12 +124,10 @@ final class Workspace: ObservableObject {
 
     @Published var selectedInboxID: String?
     @Published var selectedTaskID: String?
-    @Published var selectedInvocationID: String?
     @Published var selectedDocumentID: String?
     @Published var selectedDraftID: String?
     @Published var selectedArtifactID: String?
     @Published var selectedAgentID: String?
-    @Published var selectedRuntimeID: String?
     @Published var selectedProviderID: String?
     @Published var selectedApprovalID: String?
     @Published var selectedHistoryID: String?
@@ -155,7 +136,6 @@ final class Workspace: ObservableObject {
     private static let rememberedProfilesKey = "dev.outbuild.desktop.rememberedProfiles"
     private var hydrationGeneration = 0
     private var watchTask: Task<Void, Never>?
-    private var invocationListenTask: Task<Void, Never>?
 
     init() {
         loadRecentProjects()
@@ -209,10 +189,6 @@ final class Workspace: ObservableObject {
 
     var pendingApprovals: [DetailedApproval] {
         allApprovals.filter { $0.status == "PENDING" }
-    }
-
-    var openInvocationCount: Int {
-        allInvocations.filter { ["QUEUED", "PENDING", "CLAIMED", "RUNNING", "DEFERRED", "WAITING"].contains($0.status.uppercased()) }.count
     }
 
     var totalAttentionCount: Int {
@@ -300,16 +276,6 @@ final class Workspace: ObservableObject {
         }.sorted { $0.id < $1.id }
     }
 
-    var allInvocations: [DetailedInvocation] {
-        invocations.values.sorted { ($0.updated_sequence ?? 0) > ($1.updated_sequence ?? 0) }
-    }
-
-    func deliveries(for invocationID: String) -> [DetailedInvocationDelivery] {
-        invocationDeliveries.values
-            .filter { $0.invocation_id == invocationID }
-            .sorted { $0.attempt < $1.attempt }
-    }
-
     var allDocuments: [GovernedDocument] {
         documents.values.sorted { ($0.updated_sequence ?? 0) > ($1.updated_sequence ?? 0) }
     }
@@ -334,10 +300,6 @@ final class Workspace: ObservableObject {
         }.sorted { $0.display_name < $1.display_name }
     }
 
-    var allRuntimes: [DetailedRuntime] {
-        runtimes.values.sorted { ($0.status == "ONLINE" ? 0 : 1, $0.id) < ($1.status == "ONLINE" ? 0 : 1, $1.id) }
-    }
-
     var allProviders: [ProviderListing] {
         providerListings.values.sorted { lhs, rhs in
             if lhs.isBuiltIn != rhs.isBuiltIn { return !lhs.isBuiltIn }
@@ -359,10 +321,6 @@ final class Workspace: ObservableObject {
                 expires_at: nil, created_at: nil, updated_at: nil, created_sequence: nil, updated_sequence: nil
             )
         }.sorted { $0.id < $1.id }
-    }
-
-    var allEnvEntries: [DetailedEnvEntry] {
-        envEntries.values.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
     }
 
     // MARK: - Command Palette Catalog (`⌘K`)
@@ -394,7 +352,6 @@ final class Workspace: ObservableObject {
         if project != nil {
             items.append(CommandPaletteItem(id: "act:compose", category: "Create", title: "Compose Message", subtitle: "Post FYI, ACTION, CONTRACT, BLOCKER, or DECISION", icon: "square.and.pencil", shortcut: "⌘N", destination: .composeMessage))
             items.append(CommandPaletteItem(id: "act:task", category: "Create", title: "New Task", subtitle: "Create a work item with branch and declared resources", icon: "plus.circle", shortcut: nil, destination: .createTask))
-            items.append(CommandPaletteItem(id: "act:invoke", category: "Create", title: "Request Invocation", subtitle: "Dispatch a bounded instruction to an agent runtime", icon: "paperplane", shortcut: nil, destination: .requestInvocation))
             items.append(CommandPaletteItem(id: "act:doc", category: "Create", title: "New Governed Document", subtitle: "Author a versioned spec or context document", icon: "doc.badge.plus", shortcut: nil, destination: .createDocument))
             items.append(CommandPaletteItem(id: "act:approval", category: "Create", title: "Request Approval", subtitle: "Create an Orchestrator or Human governance gate", icon: "checkmark.shield", shortcut: nil, destination: .requestApproval))
         }
@@ -438,9 +395,6 @@ final class Workspace: ObservableObject {
         }
         for doc in allDocuments.prefix(20) {
             items.append(CommandPaletteItem(id: "doc:\(doc.id)", category: "Documents", title: doc.title, subtitle: "v\(doc.version ?? 1) · \(doc.id)", icon: "doc.text", shortcut: nil, destination: .document(doc.id)))
-        }
-        for inv in allInvocations.prefix(15) {
-            items.append(CommandPaletteItem(id: "inv:\(inv.id)", category: "Invocations", title: inv.instruction, subtitle: "\(inv.target) · \(inv.status)", icon: "bolt.horizontal", shortcut: nil, destination: .invocation(inv.id)))
         }
         for agent in allAgents {
             items.append(CommandPaletteItem(id: "agent:\(agent.id)", category: "Team", title: agent.display_name, subtitle: "\(agent.roleLabel) · \(agent.status)", icon: agent.isHuman ? "person.crop.circle" : "cpu", shortcut: nil, destination: .agent(agent.id)))
@@ -788,13 +742,8 @@ final class Workspace: ObservableObject {
                 self.allMessagesMap = st.messages ?? [:]
                 self.documents = st.documents ?? [:]
                 self.artifacts = st.artifacts ?? [:]
-                self.invocations = st.invocations ?? [:]
-                self.invocationDeliveries = st.invocation_deliveries ?? [:]
-                self.invocationPolicies = st.invocation_policies ?? [:]
-                self.runtimes = st.agent_runtimes ?? [:]
                 self.detailedAgents = st.agents ?? [:]
                 self.detailedApprovals = st.approvals ?? [:]
-                self.envEntries = st.env ?? [:]
                 self.projectSettings = st.project_settings
                 self.detailedIntegrity = st.integrity
             }
@@ -812,14 +761,12 @@ final class Workspace: ObservableObject {
         if selectedTaskID == nil {
             selectedTaskID = allTasks.first(where: { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" })?.id ?? allTasks.first?.id
         }
-        if selectedInvocationID == nil { selectedInvocationID = allInvocations.first?.id }
         if selectedDocumentID == nil {
             selectedDocumentID = allDocuments.first(where: { $0.id == "project-context" })?.id ?? allDocuments.first?.id
         }
         if selectedDraftID == nil { selectedDraftID = drafts.first?.id }
         if selectedArtifactID == nil { selectedArtifactID = allArtifacts.first?.id }
         if selectedAgentID == nil { selectedAgentID = allAgents.first?.id }
-        if selectedRuntimeID == nil { selectedRuntimeID = allRuntimes.first?.id }
         if selectedProviderID == nil { selectedProviderID = allProviders.first?.id }
         if selectedApprovalID == nil { selectedApprovalID = allApprovals.first?.id }
         if selectedHistoryID == nil { selectedHistoryID = historyEntries.first?.id }
@@ -953,44 +900,6 @@ final class Workspace: ObservableObject {
         }
     }
 
-    // MARK: - Invocations & Policies Parity
-
-    func requestInvocation(to target: String, instruction: String, expectedResult: String, priority: String, consumerMode: String, taskID: String, runtimeID: String, scopes: [String], expiresIn: String) async -> Bool {
-        await runMutation("Requested invocation for \(target)") { client in
-            try await client.requestInvocation(to: target, instruction: instruction, expectedResult: expectedResult, priority: priority, consumerMode: consumerMode, taskID: taskID, runtimeID: runtimeID, scopes: scopes, expiresIn: expiresIn)
-        }
-    }
-
-    func transitionInvocation(id: String, verb: String, summary: String = "", reason: String = "", runtimeID: String = "", retryIn: String = "") async -> Bool {
-        await runMutation("Invocation \(verb): \(id)") { client in
-            try await client.transitionInvocation(id: id, verb: verb, summary: summary, reason: reason, runtimeID: runtimeID, retryIn: retryIn)
-        }
-    }
-
-    private var invocationRuntimeID: String? {
-        guard let actor = selectedProfile?.actor else { return nil }
-        let eligible = runtimes.values.filter { $0.agent_id == actor && $0.status == "ONLINE" }
-        if let selectedRuntimeID, eligible.contains(where: { $0.id == selectedRuntimeID }) {
-            return selectedRuntimeID
-        }
-        return eligible.count == 1 ? eligible.first?.id : nil
-    }
-
-    func claimNextInvocation(runtimeID: String? = nil) async -> Bool {
-        guard let runtimeID = runtimeID ?? invocationRuntimeID else {
-            error = "Select an online runtime for your profile in Agents & Runtimes."
-            return false
-        }
-        return await runMutation("Checked next invocation") { client in
-            try await client.nextInvocation(runtimeID: runtimeID, claim: true)
-        }
-    }
-
-    func setInvocationPolicy(agentID: String, mode: String, defaultConsumer: String, trustedActors: [String], allowedScopes: [String], requireHuman: Bool) async -> Bool {
-        await runMutation("Updated invocation policy for \(agentID)") { client in
-            try await client.setInvocationPolicy(agentID: agentID, mode: mode, defaultConsumer: defaultConsumer, trustedActors: trustedActors, allowedScopes: allowedScopes, requireHumanForSensitive: requireHuman)
-        }
-    }
 
     // MARK: - Documents, Drafts, Artifacts Parity
 
@@ -1051,7 +960,7 @@ final class Workspace: ObservableObject {
         }
     }
 
-    // MARK: - Agents, Runtimes, Providers Parity
+    // MARK: - Agents, Providers Parity
 
     func registerAgent(id: String, displayName: String, provider: String, principalType: String) async -> Bool {
         await runMutation("Registered \(displayName)") { client in
@@ -1068,29 +977,6 @@ final class Workspace: ObservableObject {
     func suspendAgent(id: String) async -> Bool {
         await runMutation("Suspended \(id)") { client in
             try await client.suspendAgent(id: id)
-        }
-    }
-
-    func saveRuntime(id: String, agentID: String?, kind: String, connector: String, reference: String,
-                     maxConcurrent: Int, scopes: [String], capabilities: [String]) async -> Bool {
-        let action = agentID == nil ? "Configured" : "Registered"
-        return await runMutation("\(action) runtime \(id)") { client in
-            try await client.saveRuntime(
-                id: id, agentID: agentID, kind: kind, connector: connector, reference: reference,
-                maxConcurrent: maxConcurrent, scopes: scopes, capabilities: capabilities
-            )
-        }
-    }
-
-    func runtimeOperation(id: String, verb: String, reason: String = "", health: String = "") async -> Bool {
-        await runMutation("Runtime \(verb): \(id)") { client in
-            try await client.runtimeOperation(id: id, verb: verb, reason: reason, health: health)
-        }
-    }
-
-    func verifyRuntimeAdapter(adapter: String, executable: String) async -> Bool {
-        await runMutation("Verified adapter \(adapter)", requiresProfile: false) { client in
-            try await client.verifyRuntimeAdapter(adapter: adapter, executable: executable)
         }
     }
 
@@ -1164,19 +1050,7 @@ final class Workspace: ObservableObject {
         }
     }
 
-    // MARK: - Env, Doctor, Config, Upgrade, Export, Archive, Profiles, Init
-
-    func setEnv(key: String, value: String) async -> Bool {
-        await runMutation("Set env \(key)") { client in
-            try await client.setEnv(key: key, value: value)
-        }
-    }
-
-    func deleteEnv(key: String) async -> Bool {
-        await runMutation("Deleted env \(key)") { client in
-            try await client.deleteEnv(key: key)
-        }
-    }
+    // MARK: - Doctor, Config, Upgrade, Export, Archive, Profiles, Init
 
     func runDoctor(fix: Bool = false) async {
         guard let client else { return }
@@ -1268,7 +1142,7 @@ final class Workspace: ObservableObject {
         }
     }
 
-    // MARK: - Live Streams (`watch`, `invocation listen`)
+    // MARK: - Live Streams (`watch`)
 
     func toggleWatchStream() {
         if watchActive {
@@ -1296,44 +1170,10 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func toggleInvocationListen() {
-        if invocationListenActive {
-            invocationListenTask?.cancel()
-            invocationListenTask = nil
-            invocationListenActive = false
-            return
-        }
-        guard let project, let selectedProfile, let runtimeID = invocationRuntimeID else {
-            error = "Select a profile and one of its online runtimes before listening."
-            return
-        }
-        invocationListenActive = true
-        invocationListenTask = Task {
-            let stream = OutBuildStreamClient.streamLines(
-                project: project, profile: selectedProfile,
-                command: ["invocation", "listen", "--runtime", runtimeID, "--wait", "10s", "--claim=false"]
-            )
-            do {
-                for try await line in stream {
-                    if Task.isCancelled { break }
-                    self.liveStreamEvents.insert(LiveStreamEvent(timestamp: Date(), stream: "invocation", line: line), at: 0)
-                    if self.liveStreamEvents.count > 200 { self.liveStreamEvents.removeLast() }
-                    await self.refresh()
-                }
-            } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
-            }
-            if !Task.isCancelled { self.invocationListenActive = false }
-        }
-    }
-
     func stopStreams() {
         watchTask?.cancel()
         watchTask = nil
         watchActive = false
-        invocationListenTask?.cancel()
-        invocationListenTask = nil
-        invocationListenActive = false
         processController.stopAll()
     }
 
@@ -1357,10 +1197,6 @@ final class Workspace: ObservableObject {
             showProjectsHub = false
             section = .work
             selectedTaskID = id
-        case .invocation(let id):
-            showProjectsHub = false
-            section = .invocations
-            selectedInvocationID = id
         case .document(let id):
             showProjectsHub = false
             section = .documents
@@ -1369,10 +1205,6 @@ final class Workspace: ObservableObject {
             showProjectsHub = false
             section = .agents
             selectedAgentID = id
-        case .runtime(let id):
-            showProjectsHub = false
-            section = .agents
-            selectedRuntimeID = id
         case .approval(let id):
             showProjectsHub = false
             section = .approvals
@@ -1383,8 +1215,6 @@ final class Workspace: ObservableObject {
             activeSheet = .composeMessage()
         case .createTask:
             activeSheet = .createTask
-        case .requestInvocation:
-            activeSheet = .requestInvocation()
         case .createDocument:
             activeSheet = .createDocument
         case .requestApproval:
@@ -1460,14 +1290,9 @@ final class Workspace: ObservableObject {
         documents = [:]
         drafts = []
         artifacts = [:]
-        invocations = [:]
-        invocationDeliveries = [:]
-        invocationPolicies = [:]
-        runtimes = [:]
         providerListings = [:]
         detailedAgents = [:]
         detailedApprovals = [:]
-        envEntries = [:]
         projectSettings = nil
         detailedIntegrity = nil
         historyEntries = []
@@ -1480,12 +1305,10 @@ final class Workspace: ObservableObject {
         elevatedRequest = nil
         selectedInboxID = nil
         selectedTaskID = nil
-        selectedInvocationID = nil
         selectedDocumentID = nil
         selectedDraftID = nil
         selectedArtifactID = nil
         selectedAgentID = nil
-        selectedRuntimeID = nil
         selectedProviderID = nil
         selectedApprovalID = nil
         selectedHistoryID = nil

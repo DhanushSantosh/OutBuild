@@ -96,6 +96,16 @@ func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, 
 				return nil
 			})
 		},
+		func() error {
+			return loadProjection(ctx, tx, "grants", "agent_id", projectID, func(id string, raw []byte) error {
+				var v model.Grant
+				if err := json.Unmarshal(raw, &v); err != nil {
+					return err
+				}
+				state.Grants[id] = v
+				return nil
+			})
+		},
 	}
 	for _, load := range loaders {
 		if err := load(); err != nil {
@@ -122,6 +132,7 @@ func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID 
 		"approvals.approval_id": true,
 		"documents.document_id": true, "artifacts.sha256": true,
 		"environment_entries.entry_key": true, "providers.provider_name": true,
+		"grants.agent_id": true,
 	}
 	if !allowed[table+"."+idColumn] {
 		return errors.New("invalid projection query")
@@ -192,7 +203,10 @@ func persistProjectionChanges(ctx context.Context, tx *sql.Tx, projectID string,
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "artifacts", "sha256", before.Artifacts, after.Artifacts); err != nil {
 		return err
 	}
-	return persistSimpleChanges(ctx, tx, projectID, sequence, "providers", "provider_name", before.Providers, after.Providers)
+	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "providers", "provider_name", before.Providers, after.Providers); err != nil {
+		return err
+	}
+	return persistSimpleChanges(ctx, tx, projectID, sequence, "grants", "agent_id", before.Grants, after.Grants)
 }
 
 func upsertAgent(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, agent model.Agent) error {
@@ -243,7 +257,7 @@ func persistSimpleChanges[V any](ctx context.Context, tx *sql.Tx, projectID stri
 		"messages.message_id": true, "approvals.approval_id": true,
 		"documents.document_id": true,
 		"artifacts.sha256":      true, "environment_entries.entry_key": true,
-		"providers.provider_name": true,
+		"providers.provider_name": true, "grants.agent_id": true,
 	}
 	if !allowed[table+"."+idColumn] {
 		return errors.New("invalid projection update")

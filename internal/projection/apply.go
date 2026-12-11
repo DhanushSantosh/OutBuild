@@ -25,6 +25,10 @@ func ApplyEvent(s *model.State, e model.Event) error {
 	if s.Providers == nil {
 		s.Providers = map[string]model.Provider{}
 	}
+	// Snapshots written before RFC 0052 have no grants collection.
+	if s.Grants == nil {
+		s.Grants = map[string]model.Grant{}
+	}
 	v, x := model.DecodePayload(e.Type, e.Data)
 	if x != nil {
 		return x
@@ -32,6 +36,29 @@ func ApplyEvent(s *model.State, e model.Event) error {
 	switch p := v.(type) {
 	case *model.AgentRegistered:
 		s.Agents[e.EntityID] = model.Agent{ID: e.EntityID, DisplayName: p.DisplayName, Status: "PENDING", PrincipalType: p.PrincipalType, PublicKey: p.PublicKey, KeyFingerprint: identity.Fingerprint(p.PublicKey)}
+	case *model.AgentGranted:
+		grant := model.Grant{
+			AgentID: e.EntityID, Role: p.Role, Scopes: p.Scopes, SecretHash: p.SecretHash,
+			ExpiresAt: p.ExpiresAt, Status: model.GrantStatusIssued, IssuedBy: e.Actor,
+		}
+		stampClock(&grant.EntityClock, e)
+		s.Grants[e.EntityID] = grant
+	case *model.AgentGrantRevoked:
+		if grant, ok := s.Grants[e.EntityID]; ok {
+			grant.Status, grant.RevokedBy = model.GrantStatusRevoked, e.Actor
+			stampClock(&grant.EntityClock, e)
+			s.Grants[e.EntityID] = grant
+		}
+	case *model.AgentJoined:
+		grant := s.Grants[e.EntityID]
+		s.Agents[e.EntityID] = model.Agent{
+			ID: e.EntityID, DisplayName: p.DisplayName, Status: "ACTIVE", PrincipalType: model.PrincipalAgent,
+			PublicKey: p.PublicKey, KeyFingerprint: identity.Fingerprint(p.PublicKey),
+			Role: grant.Role, Scopes: grant.Scopes,
+		}
+		grant.Status = model.GrantStatusUsed
+		stampClock(&grant.EntityClock, e)
+		s.Grants[e.EntityID] = grant
 	case *model.AgentActivated:
 		a := s.Agents[e.EntityID]
 		a.Status = "ACTIVE"

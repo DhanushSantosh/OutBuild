@@ -153,11 +153,11 @@ func TestIdentityToolReportsConnectionActor(t *testing.T) {
 	instance, _ := testsupport.StartPersonalProject(t)
 	input := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"identity","arguments":{}}}` + "\n"
 	var output bytes.Buffer
-	resolution := identity.ActorResolution{Actor: "claude-axiom", Source: identity.ActorSourceHostBinding, HostLabel: "claude"}
+	resolution := identity.ActorResolution{Actor: "claude-axiom", Source: identity.ActorSourceLaunchBinding}
 	if err := Serve(instance, resolution, testServerVersion, strings.NewReader(input), &output); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.String(), `"actor":"claude-axiom"`) || !strings.Contains(output.String(), `"source":"host_binding"`) {
+	if !strings.Contains(output.String(), `"actor":"claude-axiom"`) || !strings.Contains(output.String(), `"source":"launch_binding"`) {
 		t.Fatalf("identity tool did not report the bound actor and resolution source: %s", output.String())
 	}
 }
@@ -193,7 +193,7 @@ func TestGetStartedToolReportsRegistrationState(t *testing.T) {
 	}
 
 	var after bytes.Buffer
-	registeredResolution := identity.ActorResolution{Actor: "claude-fresh-agent", Source: identity.ActorSourceHostBinding, HostLabel: "claude"}
+	registeredResolution := identity.ActorResolution{Actor: "claude-fresh-agent", Source: identity.ActorSourceLaunchBinding}
 	if err := Serve(instance, registeredResolution, testServerVersion, strings.NewReader(input), &after); err != nil {
 		t.Fatal(err)
 	}

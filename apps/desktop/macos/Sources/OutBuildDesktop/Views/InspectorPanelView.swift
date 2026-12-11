@@ -14,8 +14,6 @@ struct InspectorPanelView: View {
                     inboxInspector
                 case .work:
                     taskInspector
-                case .invocations:
-                    invocationInspector
                 case .documents:
                     documentInspector
                 case .activity:
@@ -128,61 +126,6 @@ struct InspectorPanelView: View {
         }
     }
 
-    // MARK: - Invocation Inspector
-
-    @ViewBuilder
-    private var invocationInspector: some View {
-        if let inv = workspace.allInvocations.first(where: { $0.id == workspace.selectedInvocationID }) ?? workspace.allInvocations.first {
-            inspectorSection("Invocation") {
-                InspectorRow(label: "ID", value: inv.id, monospaced: true, onCopy: workspace.copyToClipboard)
-                InspectorRow(label: "Status", value: inv.status)
-                InspectorRow(label: "Target", value: inv.target)
-                InspectorRow(label: "Requested By", value: inv.requested_by)
-                InspectorRow(label: "Priority", value: inv.priority)
-                if let mode = inv.consumer_mode { InspectorRow(label: "Consumer", value: mode) }
-                if let rt = inv.runtime_id ?? inv.preferred_runtime_id {
-                    InspectorRow(label: "Runtime", value: rt, monospaced: true)
-                }
-                if let taskID = inv.task_id { InspectorRow(label: "Task", value: taskID, monospaced: true) }
-                if let deadline = inv.deadlineDate {
-                    InspectorRow(label: "Deadline", value: deadline.formatted(date: .abbreviated, time: .shortened))
-                }
-            }
-
-            let deliveries = workspace.deliveries(for: inv.id)
-            if !deliveries.isEmpty {
-                inspectorSection("Delivery Attempts (\(deliveries.count))") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(deliveries) { d in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text("Attempt #\(d.attempt)")
-                                        .font(.system(size: 12, weight: .medium))
-                                    Spacer()
-                                    Text(d.status)
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundStyle(OutBuildTheme.statusColor(d.status))
-                                }
-                                if let transport = d.transport {
-                                    Text("\(transport) · \(d.runtime_id ?? "—")")
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                }
-                                if let err = d.error, !err.isEmpty {
-                                    Text(err)
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(OutBuildTheme.halted)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            emptyInspector("Select an invocation to inspect delivery evidence.")
-        }
-    }
-
     // MARK: - Document / Draft / Artifact Inspector
 
     @ViewBuilder
@@ -260,7 +203,7 @@ struct InspectorPanelView: View {
         }
     }
 
-    // MARK: - Agents & Runtimes Inspector
+    // MARK: - Agents Inspector
 
     @ViewBuilder
     private var agentsInspector: some View {
@@ -287,7 +230,7 @@ struct InspectorPanelView: View {
                 }
             }
         } else {
-            emptyInspector("Select an agent or runtime to inspect keys and scopes.")
+            emptyInspector("Select an agent to inspect keys and scopes.")
         }
     }
 

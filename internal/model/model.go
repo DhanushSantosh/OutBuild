@@ -144,6 +144,35 @@ type Provider struct {
 	RetiredBy    string `json:"retired_by,omitempty"`
 	RetireReason string `json:"retire_reason,omitempty"`
 }
+
+// Grant is an owner-issued, single-use invitation for one agent ID to
+// register and activate itself with a fixed role and scope (RFC 0052).
+// Only the SHA-256 hash of its join secret is recorded.
+type Grant struct {
+	EntityClock
+	AgentID    string    `json:"agent_id"`
+	Role       Role      `json:"role"`
+	Scopes     []string  `json:"scopes"`
+	SecretHash string    `json:"secret_hash"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	Status     string    `json:"status"`
+	IssuedBy   string    `json:"issued_by"`
+	RevokedBy  string    `json:"revoked_by,omitempty"`
+}
+
+// Grant statuses. An ISSUED grant past ExpiresAt is expired; nothing
+// rewrites it.
+const (
+	GrantStatusIssued  = "ISSUED"
+	GrantStatusUsed    = "USED"
+	GrantStatusRevoked = "REVOKED"
+)
+
+// Usable reports whether g can still be redeemed at now.
+func (g Grant) Usable(now time.Time) bool {
+	return g.Status == GrantStatusIssued && now.Before(g.ExpiresAt)
+}
+
 type Integrity struct {
 	Verified       bool   `json:"verified"`
 	EventCount     int    `json:"event_count"`
@@ -202,6 +231,7 @@ type State struct {
 	Documents       map[string]Document `json:"documents"`
 	Artifacts       map[string]Artifact `json:"artifacts"`
 	Providers       map[string]Provider `json:"providers"`
+	Grants          map[string]Grant    `json:"grants,omitempty"`
 	ProjectSettings ProjectSettings     `json:"project_settings"`
 	Integrity       Integrity           `json:"integrity"`
 }
@@ -219,6 +249,7 @@ func EmptyState() State {
 		Documents:       map[string]Document{},
 		Artifacts:       map[string]Artifact{},
 		Providers:       map[string]Provider{},
+		Grants:          map[string]Grant{},
 		ProjectSettings: DefaultProjectSettings(),
 	}
 }

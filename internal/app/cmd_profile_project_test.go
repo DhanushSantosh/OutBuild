@@ -262,10 +262,9 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 
 func TestProfileUseAcceptsOneName(t *testing.T) {
 	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "profile-use-fixture")
-	const name = "proj-fixture:claude-fixture"
+	const name = "proj-fixture:alex"
 	config := identity.UserConfig{Profiles: map[string]identity.Profile{
-		name: {Name: name, ProjectID: "proj-fixture", Actor: "claude-fixture"},
+		name: {Name: name, ProjectID: "proj-fixture", Actor: "alex", PrincipalType: identity.PrincipalTypeHuman},
 	}}
 	if err := identity.SaveUserConfig(config); err != nil {
 		t.Fatal(err)

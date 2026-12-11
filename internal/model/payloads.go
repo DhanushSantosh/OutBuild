@@ -30,6 +30,46 @@ type AgentRegistered struct {
 	PrincipalType PrincipalType `json:"principal_type"`
 	DisplayName   string        `json:"display_name,omitempty"`
 }
+
+// AgentGranted is RFC 0052's owner-issued join grant for the event's
+// entity ID. SecretHash is the hex SHA-256 of the join secret.
+type AgentGranted struct {
+	Role       Role      `json:"role"`
+	Scopes     []string  `json:"scopes"`
+	SecretHash string    `json:"secret_hash"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
+// AgentGrantRevoked withdraws an unused grant.
+type AgentGrantRevoked struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// AgentJoined registers and activates a principal in one self-signed event
+// by redeeming its grant (RFC 0052). Secret is the grant's join secret; the
+// grant is used up by this event, so recording it reveals nothing usable.
+type AgentJoined struct {
+	PublicKey   string `json:"public_key"`
+	DisplayName string `json:"display_name,omitempty"`
+	Secret      string `json:"secret"`
+}
+
+// SelfRegistration reports whether typ is an event its actor signs with a
+// brand-new key carried in the command, before the actor exists.
+func SelfRegistration(typ string) bool { return typ == "agent.register" || typ == "agent.join" }
+
+// RegistrationPublicKey returns the new key a self-registration payload
+// carries.
+func RegistrationPublicKey(payload any) (string, bool) {
+	switch p := payload.(type) {
+	case AgentRegistered:
+		return p.PublicKey, true
+	case AgentJoined:
+		return p.PublicKey, true
+	}
+	return "", false
+}
+
 type AgentActivated struct {
 	Role         Role     `json:"role"`
 	Capabilities []string `json:"capabilities"`
@@ -172,6 +212,7 @@ type DocumentPayload struct {
 
 var payloadFactories = map[string]func() any{
 	"agent.register": func() any { return &AgentRegistered{} }, "agent.activate": func() any { return &AgentActivated{} }, "agent.switch-role": func() any { return &AgentRoleSwitched{} }, "agent.suspend": func() any { return &TaskStatus{} }, "agent.rotate-key": func() any { return &AgentKeyRotated{} }, "agent.rename": func() any { return &AgentRenamed{} }, "agent.revoke": func() any { return &AgentRevoked{} }, "agent.delete": func() any { return &AgentDeleted{} }, "agent.elevate-key": func() any { return &AgentElevatedKeyRegistered{} },
+	"agent.grant": func() any { return &AgentGranted{} }, "agent.grant-revoke": func() any { return &AgentGrantRevoked{} }, "agent.join": func() any { return &AgentJoined{} },
 	"task.create": func() any { return &TaskCreated{} }, "task.offer": func() any { return &TaskOffered{} }, "task.claim": func() any { return &TaskClaimed{} }, "task.start": func() any { return &TaskStatus{} }, "task.renew": func() any { return &TaskRenewed{} }, "task.block": func() any { return &TaskStatus{} }, "task.review": func() any { return &TaskStatus{} }, "task.complete": func() any { return &TaskStatus{} }, "task.cancel": func() any { return &TaskStatus{} }, "task.handoff": func() any { return &TaskHandoff{} }, "task.handoff.accept": func() any { return &TaskStatus{} }, "task.takeover": func() any { return &TaskStatus{} },
 	"message.post": func() any { return &MessagePosted{} }, "message.ack": func() any { return &MessageResponse{} }, "message.reject": func() any { return &MessageResponse{} }, "message.complete": func() any { return &MessageResponse{} },
 	"project.settings.update": func() any { return &ProjectSettingsUpdated{} },

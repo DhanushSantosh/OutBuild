@@ -67,13 +67,13 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 		},
 		{
 			name:       "registered but not activated",
-			resolution: identity.ActorResolution{Actor: "reviewer", Source: identity.ActorSourceHostBinding, HostLabel: "claude"},
+			resolution: identity.ActorResolution{Actor: "reviewer", Source: identity.ActorSourceLaunchBinding},
 			registered: true,
 			want:       "You are registered as `reviewer` but not yet activated",
 		},
 		{
 			name:       "active agent",
-			resolution: identity.ActorResolution{Actor: "reviewer", Source: identity.ActorSourceHostBinding, HostLabel: "claude"},
+			resolution: identity.ActorResolution{Actor: "reviewer", Source: identity.ActorSourceLaunchBinding},
 			registered: true,
 			active:     true,
 			role:       "AGENT",
@@ -104,22 +104,19 @@ func TestSourceBranchesProduceDistinctText(t *testing.T) {
 	}
 }
 
-// TestActiveOwnerFallbackDoesNotClaimHostBinding guards a real bug found
-// while live-testing: identity.ActorResolution.HostLabel is set whenever a
-// caller passed OUTBUILD_HOST_LABEL, regardless of which Source the
-// resolution actually landed on — including the project_owner fallback, the
-// project's very first, brand-new connection. The template must not say
-// "resolved via host binding" just because HostLabel happens to be
-// non-empty; that phrase is only true when Source is actually
-// "host_binding".
-func TestActiveOwnerFallbackDoesNotClaimHostBinding(t *testing.T) {
-	resolution := identity.ActorResolution{Actor: "owner", Source: identity.ActorSourceProjectOwner, HostLabel: "claude"}
-	rendered, err := Render(FromActorResolution(resolution, "outbuild", true, true, "OWNER"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(rendered, "resolved via host binding") {
-		t.Fatalf("owner-fallback resolution falsely claimed host binding:\n%s", rendered)
+// TestOnlyLaunchBoundAgentsAreToldTheyAreBound keeps the "launch-bound"
+// phrase tied to the source that earns it.
+func TestOnlyLaunchBoundAgentsAreToldTheyAreBound(t *testing.T) {
+	for source, want := range map[string]bool{
+		identity.ActorSourceLaunchBinding: true, identity.ActorSourceFlag: false, identity.ActorSourceProjectOwner: false,
+	} {
+		rendered, err := Render(FromActorResolution(identity.ActorResolution{Actor: "reviewer", Source: source}, "outbuild", true, true, "AGENT"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(rendered, "launch-bound through `OUTBUILD_ACTOR`"); got != want {
+			t.Fatalf("source %s: launch-bound phrase present=%v, want %v", source, got, want)
+		}
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 //go:embed schema.sql
 var schema string
 
-const CurrentSchemaVersion = 8
+const CurrentSchemaVersion = 9
 
 const addActorKeyFingerprintMigration = `
 ALTER TABLE events
@@ -83,6 +83,18 @@ CREATE TABLE IF NOT EXISTS providers (
 	state JSONB NOT NULL,
 	updated_sequence BIGINT NOT NULL,
 	PRIMARY KEY (project_id, provider_name)
+);
+`
+
+// addGrantsMigration stores RFC 0052's agent join grants. Additive: it
+// creates an empty table and rewrites nothing.
+const addGrantsMigration = `
+CREATE TABLE IF NOT EXISTS grants (
+	project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+	agent_id TEXT NOT NULL,
+	state JSONB NOT NULL,
+	updated_sequence BIGINT NOT NULL,
+	PRIMARY KEY (project_id, agent_id)
 );
 `
 
@@ -169,6 +181,7 @@ var schemaMigrations = []schemaMigration{
 	{Version: 7, Name: "backfill-entity-timestamps-from-history", Automatic: false, SQL: entityTimestampsBackfill,
 		Run: backfillEntityTimestamps, NeedsConfirmation: backfillNeedsConfirmation},
 	{Version: 8, Name: "project-registered-providers", Automatic: true, SQL: addProvidersMigration},
+	{Version: 9, Name: "agent-join-grants", Automatic: true, SQL: addGrantsMigration},
 }
 
 type SchemaMigrationStatus struct {

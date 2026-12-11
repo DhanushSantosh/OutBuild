@@ -437,7 +437,15 @@ func (c *cli) root() *cobra.Command {
 			if e = c.svc.Store.EnsureRuntimeHidden(); e != nil {
 				return e
 			}
-			autoRelocateStaleProfiles(cfg.ProjectID, root)
+			binding, e := identity.LaunchBindingFromEnvironment()
+			if e != nil {
+				return e
+			}
+			// Repairing stale profile paths rewrites the user's profile index,
+			// which only a human terminal may change (RFC 0051).
+			if !binding.Bound() && identity.AgentMarker() == "" {
+				autoRelocateStaleProfiles(cfg.ProjectID, root)
+			}
 			c.svc.Store.LockTimeout = c.timeout
 			c.svc.SetRemoteRecovery(func() error { return ensureDaemon(root, cfg) })
 			if scope == projectRequired && cmd.Name() != "doctor" && (cfg.RuntimeMode == "service" || cfg.RuntimeMode == "personal") {
@@ -445,76 +453,60 @@ func (c *cli) root() *cobra.Command {
 					return e
 				}
 			}
-			providerSessionID := identity.DetectProviderSessionID()
-			managedActor := strings.TrimSpace(os.Getenv("OUTBUILD_AGENT_ID"))
-			managedProject := strings.TrimSpace(os.Getenv("OUTBUILD_PROJECT_ID"))
-			hostLabel := strings.TrimSpace(os.Getenv("OUTBUILD_HOST_LABEL"))
-			environmentActor := os.Getenv("OUTBUILD_ACTOR")
-			if managedActor != "" {
-				environmentActor = managedActor
+			if binding.Deprecated {
+				fmt.Fprintln(c.err, "warning: OUTBUILD_AGENT_ID is deprecated; set OUTBUILD_ACTOR instead (see `outbuild agent env`)")
 			}
+			if c.profile != "" && !binding.Bound() {
+				fmt.Fprintln(c.err, "warning: --profile is deprecated; use --actor")
+			}
+			explicitActor := strings.TrimSpace(c.actor)
 			userConfig := identity.UserConfig{Profiles: map[string]identity.Profile{}}
-			needsUserConfig := providerSessionID != "" || hostLabel != "" ||
-				(c.actor == "" && (c.profile != "" || environmentActor == ""))
-			if needsUserConfig {
-				userConfig, e = identity.LoadUserConfig()
-				if e != nil {
+			if !binding.Bound() && explicitActor == "" {
+				if userConfig, e = identity.LoadUserConfig(); e != nil {
 					return fmt.Errorf("load identity profiles: %w", e)
+				}
+				for _, warning := range userConfig.Warnings {
+					fmt.Fprintln(c.err, "warning: "+warning)
 				}
 			}
 			c.actorResolution, e = identity.ResolveActor(identity.ActorResolutionRequest{
 				ProjectID: cfg.ProjectID, ProjectOwner: cfg.Owner,
-				ExplicitActor: c.actor, ExplicitProfile: c.profile,
-				EnvironmentActor: environmentActor, HostLabel: hostLabel,
-				ProviderSessionID: providerSessionID,
-				UserConfig:        userConfig,
-				// Only the TUI: a real, attached, interactive terminal session
-				// nothing session-less could plausibly be driving -- see RFC
-				// 0019. CLI/MCP/worker are unaffected, matching cmd.Name() !=
-				// "doctor" above as the established per-command check pattern.
-				PreferOwnerOnAmbiguousLegacy: cmd.Name() == "tui",
+				Binding: binding, ExplicitActor: explicitActor, ExplicitProfile: c.profile,
+				UserConfig: userConfig,
 			})
 			if e != nil {
 				return e
 			}
 			c.actor = c.actorResolution.Actor
 			// RFC 0039 section 4: --actor may name a principal by display
-			// name. Resolved here rather than in identity.ResolveActor,
-			// which has no access to project state and must stay usable
-			// before a service exists. Only an explicit flag is resolved:
-			// every other source already yields a canonical ID, and
-			// re-resolving them would let a display name collide with the
-			// profile machinery. A reference that resolves to nothing is
-			// left alone so the existing "unknown actor" paths report it,
-			// rather than turning an unregistered actor into a resolution
-			// error -- but an AMBIGUOUS one stops the command here and
-			// names the candidates, which is RFC 0039 section 4's actual
-			// promise. Swallowing it (as this did) turned "you named two
-			// principals, say which" into the generic unknown-actor
-			// message, under the one source where the user typed the
-			// reference themselves and can act on the list. Reported by
-			// codex-main reviewing 1b7aa4c.
-			if c.actorResolution.Source == identity.ActorSourceFlag && c.svc != nil {
+			// name. Resolved here, against project state, rather than in
+			// identity.ResolveActor. A reference that resolves to nothing is
+			// left alone so the "unknown actor" paths report it; an
+			// ambiguous one stops the command and names the candidates.
+			if explicitActor != "" {
+				named := explicitActor
 				if state, stateErr := c.svc.State(); stateErr == nil {
-					resolved, resolveErr := model.ResolvePrincipal(state.Agents, c.actor)
+					resolved, resolveErr := model.ResolvePrincipal(state.Agents, explicitActor)
 					var ambiguous *model.AmbiguousPrincipalError
 					switch {
 					case resolveErr == nil:
-						c.actor = resolved
-						c.actorResolution.Actor = resolved
+						named = resolved
 					case errors.As(resolveErr, &ambiguous):
 						return resolveErr
 					}
 				}
+				if binding.Bound() && named != binding.Actor {
+					return &controlplane.Error{Code: controlplane.CodeAuthorization, Message: fmt.Sprintf(
+						"this process is launch-bound to %q (OUTBUILD_ACTOR); it cannot act as %q", binding.Actor, named)}
+				}
+				c.actor, c.actorResolution.Actor = named, named
 			}
-			// Refuse to sign anything under an actor this ambiguously resolved
-			// -- see RFC 0017. Only ActorSourceActiveProfile (the legacy,
-			// machine-wide fallback used when no recognized provider session
-			// is present at all) is ever ambiguous; every other resolution
-			// source is either explicit or already provably unambiguous.
-			c.svc.AmbiguousActor = c.actorResolution.Source == identity.ActorSourceActiveProfile &&
-				userConfig.ProfileCountForProject(cfg.ProjectID) > 1
-			c.configureSigner(cfg, userConfig, providerSessionID, hostLabel, managedActor, managedProject, cmd.Name() == "mcp")
+			if !binding.Bound() && explicitActor == "" {
+				if e = c.reconcileProfiles(cfg, &userConfig); e != nil {
+					return e
+				}
+			}
+			c.configureSigner(cfg, binding, cmd.Name() == "mcp")
 			return nil
 		}}
 	r.AddGroup(
@@ -526,7 +518,7 @@ func (c *cli) root() *cobra.Command {
 	)
 	f := r.PersistentFlags()
 	f.StringVar(&c.project, "project", "", "target project root")
-	f.StringVar(&c.profile, "profile", "", "user profile name")
+	f.StringVar(&c.profile, "profile", "", "deprecated: use --actor")
 	f.StringVar(&c.actor, "actor", "", "actor override (credential must match)")
 	f.BoolVar(&c.json, "json", false, "emit a versioned JSON envelope")
 	f.StringVar(&c.output, "output", "human", "output format: human, plain, json, or jsonl")
@@ -626,11 +618,10 @@ func autoRelocateStaleProfiles(projectID, root string) {
 	if !hasStale {
 		return
 	}
-	updated, moved := userConfig.RelocateProject(projectID, canonicalRoot)
-	if len(moved) == 0 {
-		return
-	}
-	_ = identity.SaveUserConfig(updated)
+	_ = identity.UpdateUserConfig(func(u *identity.UserConfig) error {
+		*u, _ = u.RelocateProject(projectID, canonicalRoot)
+		return nil
+	})
 }
 
 // removedCommandGroups are the command groups restructure R4 (2026-12-11)

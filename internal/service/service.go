@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -39,20 +41,6 @@ type Service struct {
 	// transitions then fail with a clear error rather than silently
 	// falling back to the actor's unprotected primary key.
 	PassphrasePrompt func(actor string) (string, error)
-	// AmbiguousActor is set once, by whichever caller resolved the actor
-	// this Service will sign as (internal/app's PersistentPreRunE, shared
-	// by the CLI, TUI, and MCP), when that resolution came from the
-	// legacy, machine-wide identity.UserConfig.ActiveProfile fallback (no
-	// recognized provider session ID at all) *and* the project has two or
-	// more locally-registered identities to silently choose between.
-	// ExecuteWithPassphrase refuses outright rather than sign under a
-	// value this ambiguous -- confirmed live as a real defect, not
-	// theoretical: exactly this condition let one agent's governed writes
-	// get silently signed under a different, unrelated agent's identity.
-	// See RFC 0017. Default false (every caller that never sets it, e.g.
-	// internal/worker's standalone worker-loop Service instances, is
-	// completely unaffected).
-	AmbiguousActor bool
 	// CheckSigner authorizes the caller context before any signing key is loaded.
 	CheckSigner func(actor string, registering model.PrincipalType) error
 }
@@ -93,7 +81,7 @@ func configure(instance *Service, cfg store.Config, err error) *Service {
 // remote itself against an in-process daemon -- no real filesystem or
 // network involved -- so there is no store.Config to read here and nothing
 // for configure to validate. remoteErr is left nil (remote is assumed
-// already valid), and recoverRemote/PassphrasePrompt/AmbiguousActor are left
+// already valid), and recoverRemote/PassphrasePrompt are left
 // at their zero values exactly as New/NewTolerant leave them on their own
 // success path -- those are populated later by whichever caller needs them
 // (SetRemoteRecovery, internal/app's PersistentPreRunE), never by the
@@ -315,9 +303,6 @@ func (s *Service) ExecuteWithPassphrase(actor, typ, id string, payload any, pass
 }
 
 func (s *Service) authorizeSigner(actor, typ string) error {
-	if s.AmbiguousActor {
-		return fmt.Errorf("refusing to sign %s as %q: the machine-wide active profile is ambiguous because this project has more than one locally-registered identity; select an identity with --actor or OUTBUILD_ACTOR, or inspect `outbuild profile current`", typ, actor)
-	}
 	if s.CheckSigner != nil {
 		return s.CheckSigner(actor, "")
 	}
@@ -361,7 +346,11 @@ func (s *Service) execute(actor, typ, id string, payload any, passphrase string,
 func (s *Service) elevateCredentialIfNeeded(
 	cfg store.Config, actor, typ, id string, payload any, primary identity.Credential, overridePassphrase string,
 ) (identity.Credential, error) {
-	if typ != "agent.activate" && typ != "agent.switch-role" && typ != "approval.approve" && typ != "agent.revoke" && typ != "agent.delete" && typ != "agent.elevate-key" {
+	switch typ {
+	case "agent.elevate-key", "agent.grant", "agent.grant-revoke", "agent.activate", "agent.switch-role", "agent.suspend", "agent.rename",
+		"agent.rotate-key", "agent.revoke", "agent.delete", "approval.approve",
+		"project.settings.update", "provider.register", "provider.retire":
+	default:
 		return primary, nil
 	}
 	// st stays the zero-value model.State{} for agent.activate and
@@ -372,7 +361,7 @@ func (s *Service) elevateCredentialIfNeeded(
 	// the same per-type assumption via targeted SQL instead of a full
 	// fetch). Only fetch state for the transition types that actually need it.
 	var st model.State
-	if typ == "approval.approve" || typ == "agent.revoke" || typ == "agent.delete" {
+	if typ == "approval.approve" || typ == "agent.delete" {
 		fetched, err := s.State()
 		if err != nil {
 			return identity.Credential{}, err
@@ -435,7 +424,7 @@ func (s *Service) executeRemoteWithCredential(
 		Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC(),
 		ExpectedSequence: expectedSequence,
 	}
-	if typ == "agent.register" {
+	if model.SelfRegistration(typ) {
 		command.PublicKey = credential.PublicKey
 	}
 	if err = command.Sign(credential.PrivateKey); err != nil {
@@ -493,40 +482,27 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 		return model.Event{}, e
 	}
 
-	if e = s.Store.Credentials.Put(cred); e != nil {
-		return event, fmt.Errorf("registration recorded but credential could not be stored: %w", e)
+	return event, s.saveNewPrincipal(cfg, cred, pt)
+}
+
+// saveNewPrincipal stores a just-registered principal's key and records its
+// local profile, without selecting it.
+func (s *Service) saveNewPrincipal(cfg store.Config, cred identity.Credential, pt model.PrincipalType) error {
+	if e := s.Store.Credentials.Put(cred); e != nil {
+		return fmt.Errorf("registration recorded but credential could not be stored: %w", e)
 	}
-	user, e := identity.LoadUserConfig()
-	if e != nil {
-		return event, fmt.Errorf("registration recorded but could not load the identity profile registry: %w", e)
-	}
+	return s.saveProfile(cfg, cred.Actor, pt)
+}
+
+// saveProfile records actor's local profile without selecting it.
+func (s *Service) saveProfile(cfg store.Config, actor string, pt model.PrincipalType) error {
 	name := cfg.ProjectID + ":" + actor
-	user.Profiles[name] = identity.Profile{Name: name, ProjectID: cfg.ProjectID, Actor: actor, ProjectRoot: s.Store.Root, HostLabel: os.Getenv("OUTBUILD_HOST_LABEL")}
-	// Scoped to the registering session when one is recognized, rather
-	// than the legacy machine-wide field every other process on this
-	// account would otherwise inherit too -- see RFC 0016.
-	//
-	// identity.DetectProviderSessionID, not sessionbind.Capture: this
-	// package cannot import internal/sessionbind without a real cycle
-	// (sessionbind -> worker -> service), so it uses the narrower,
-	// dependency-free subset of the same detection logic instead -- see
-	// DetectProviderSessionID's own doc comment.
-	sessionID := identity.DetectProviderSessionID()
-	// Only the convenience of defaulting a *real, isolated* session to its
-	// own just-registered identity -- never the shared, machine-wide
-	// legacy field. That field has no scoping at all, so a session-less
-	// caller's (an opencode-based agent, a script) own convenience default
-	// would otherwise silently become every other session-less caller's
-	// default too, including a human's own plain terminal -- confirmed
-	// live: exactly this is how a project's shared legacy slot ended up
-	// permanently pointed at an agent instead of its human owner, with no
-	// further action from anyone. A session-less caller must already pass
-	// --actor/OUTBUILD_ACTOR explicitly on every write regardless (see
-	// RFC 0017), so it never needed this convenience to begin with.
-	if sessionID != "" && user.ActiveProfileFor(sessionID, cfg.ProjectID) == "" {
-		user.SetActiveProfileFor(sessionID, cfg.ProjectID, name)
-	}
-	if e = identity.SaveUserConfig(user); e != nil {
+	// Registration never selects the new profile: an agent signs only
+	// through its launch binding or --actor (RFC 0051).
+	if e := identity.UpdateUserConfig(func(user *identity.UserConfig) error {
+		user.Profiles[name] = identity.Profile{Name: name, ProjectID: cfg.ProjectID, Actor: actor, ProjectRoot: s.Store.Root, PrincipalType: string(pt)}
+		return nil
+	}); e != nil {
 		// The registration itself is already durably recorded above --
 		// only the local profile-registry entry failed to save. Surface
 		// this rather than discarding it silently: the whole managed
@@ -534,9 +510,123 @@ func (s *Service) Register(actor, display string, pt model.PrincipalType) (model
 		// project upgrade --all-known) depends on this registry to know
 		// which projects exist at all, so a silently-lost entry here means
 		// this project would never be reconciled automatically.
-		return event, fmt.Errorf("registration recorded but could not save the identity profile registry entry: %w", e)
+		return fmt.Errorf("registration recorded but could not save the identity profile registry entry: %w", e)
 	}
-	return event, nil
+	return nil
+}
+
+// DefaultGrantLifetime is how long a join grant stays redeemable unless the
+// owner picks otherwise (RFC 0052).
+const DefaultGrantLifetime = 30 * time.Minute
+
+// Grant issues a single-use join grant for agent id and returns the join
+// token to hand to that agent. Only the token's hash is recorded.
+func (s *Service) Grant(actor, id string, role model.Role, scopes []string, lifetime time.Duration) (model.Event, string, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return model.Event{}, "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(secret)
+	sum := sha256.Sum256([]byte(token))
+	payload := model.AgentGranted{
+		Role: model.Role(strings.TrimSpace(string(role))), Scopes: scopes,
+		SecretHash: hex.EncodeToString(sum[:]), ExpiresAt: time.Now().UTC().Add(lifetime).Truncate(time.Second),
+	}
+	event, err := s.Execute(actor, "agent.grant", id, payload)
+	if err != nil {
+		return model.Event{}, "", err
+	}
+	return event, token, nil
+}
+
+// Join redeems the grant for actor with token: it signs one agent.join
+// event with actor's own key, which registers and activates actor with the
+// grant's role and scope. It never reads another principal's credential,
+// so the owner's key is never loaded (RFC 0052).
+//
+// The key is created or reused under a per-agent cross-process lock and
+// stored before the event is sent, so concurrent joins share one key and a
+// commit can never leave an agent whose private key was lost. A retry
+// after a join that committed without reporting back is recognized only
+// when actor is an AGENT registered by redeeming its grant with this very
+// key; joined is then false.
+func (s *Service) Join(actor, display, token string) (event model.Event, joined bool, err error) {
+	if s.CheckSigner != nil {
+		if err = s.CheckSigner(actor, model.PrincipalAgent); err != nil {
+			return model.Event{}, false, err
+		}
+	}
+	cfg, err := s.Store.Config()
+	if err != nil {
+		return model.Event{}, false, err
+	}
+	state, err := s.State()
+	if err != nil {
+		return model.Event{}, false, err
+	}
+	if _, exists := state.Agents[actor]; exists {
+		// Only an agent that joined through its own grant can be a join to
+		// recover; anyone else (the owner, a human, an agent registered
+		// without a grant) is refused before any credential is read.
+		if !joinedThroughGrant(state, actor) {
+			return model.Event{}, false, errors.New("principal already exists")
+		}
+		cred, getErr := s.Store.Credentials.Get(cfg.ProjectID, actor)
+		if getErr != nil || cred.PublicKey != state.Agents[actor].PublicKey {
+			return model.Event{}, false, errors.New("principal already exists")
+		}
+		return model.Event{}, false, s.saveProfile(cfg, actor, model.PrincipalAgent)
+	}
+	if strings.TrimSpace(token) == "" {
+		return model.Event{}, false, errors.New("a join token is required; the owner prints it with `outbuild agent grant`")
+	}
+	cred, err := s.joinCredential(cfg.ProjectID, actor)
+	if err != nil {
+		return model.Event{}, false, err
+	}
+	payload := model.AgentJoined{PublicKey: cred.PublicKey, DisplayName: display, Secret: strings.TrimSpace(token)}
+	event, err = s.executeRemoteWithCredential(cfg, actor, "agent.join", actor, payload, cred, 0)
+	if err != nil {
+		// A concurrent join with the same key may have committed first.
+		if after, stateErr := s.State(); stateErr == nil && joinedThroughGrant(after, actor) && after.Agents[actor].PublicKey == cred.PublicKey {
+			return model.Event{}, false, s.saveProfile(cfg, actor, model.PrincipalAgent)
+		}
+		return model.Event{}, false, err
+	}
+	return event, true, s.saveProfile(cfg, actor, model.PrincipalAgent)
+}
+
+// joinedThroughGrant reports whether actor is an AGENT whose grant was
+// redeemed. It reads only project state, never a credential.
+func joinedThroughGrant(state model.State, actor string) bool {
+	agent, ok := state.Agents[actor]
+	grant, granted := state.Grants[actor]
+	return ok && granted && agent.PublicKey != "" &&
+		agent.PrincipalType == model.PrincipalAgent && grant.Status == model.GrantStatusUsed
+}
+
+// joinCredential returns actor's stored key, creating and storing one if
+// there is none, under the per-agent lock so concurrent joins agree.
+func (s *Service) joinCredential(projectID, actor string) (identity.Credential, error) {
+	unlock, err := identity.LockCredential(projectID, actor)
+	if err != nil {
+		return identity.Credential{}, fmt.Errorf("lock %s's key: %w", actor, err)
+	}
+	defer unlock()
+	cred, err := s.Store.Credentials.Get(projectID, actor)
+	if err == nil && cred.PublicKey != "" && cred.PrivateKey != "" {
+		return cred, nil
+	}
+	if err != nil && !identity.IsMissingCredential(err) {
+		return identity.Credential{}, fmt.Errorf("read %s's stored key: %w", actor, err)
+	}
+	if cred, err = identity.Generate(projectID, actor); err != nil {
+		return identity.Credential{}, err
+	}
+	if err = s.Store.Credentials.Put(cred); err != nil {
+		return identity.Credential{}, fmt.Errorf("could not store %s's new key, so nothing was sent and the grant is still unused: %w", actor, err)
+	}
+	return cred, nil
 }
 
 // CanSponsorRegistration reports whether actor is authorized to register a
@@ -763,17 +853,16 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	for id := range state.Agents {
 		actors[id] = true
 	}
-	if config, cfgErr := identity.LoadUserConfig(); cfgErr != nil {
-		result.Warnings = append(result.Warnings, "load local identity profiles: "+cfgErr.Error())
-	} else {
-		updated, removedProfiles := config.RemoveProfilesForProject(cfg.ProjectID)
-		for _, p := range removedProfiles {
-			actors[p.Actor] = true
-			result.ProfilesRemoved = append(result.ProfilesRemoved, p.Name)
-		}
-		if saveErr := identity.SaveUserConfig(updated); saveErr != nil {
-			result.Warnings = append(result.Warnings, "save local identity profiles: "+saveErr.Error())
-		}
+	var removedProfiles []identity.Profile
+	if updateErr := identity.UpdateUserConfig(func(config *identity.UserConfig) error {
+		*config, removedProfiles = config.RemoveProfilesForProject(cfg.ProjectID)
+		return nil
+	}); updateErr != nil {
+		result.Warnings = append(result.Warnings, "update local identity profiles: "+updateErr.Error())
+	}
+	for _, p := range removedProfiles {
+		actors[p.Actor] = true
+		result.ProfilesRemoved = append(result.ProfilesRemoved, p.Name)
 	}
 	for id := range actors {
 		if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, id); deleteErr == nil {

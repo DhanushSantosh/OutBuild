@@ -13,11 +13,9 @@ func TestRequiresElevatedKeyClassifiesOrchestratorGrant(t *testing.T) {
 	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", model.AgentActivated{Role: model.RoleOrchestrator}) != true {
 		t.Fatal("expected an ORCHESTRATOR grant to require the elevated key")
 	}
-	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", model.AgentActivated{Role: model.Role("MEMBER")}) != false {
-		t.Fatal("expected a plain AGENT-role activation not to require the elevated key")
-	}
-	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", "not-a-payload") != false {
-		t.Fatal("expected a malformed payload to fail closed to false, not panic")
+	// RFC 0052 option B: every activation is a governance write.
+	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", model.AgentActivated{Role: model.Role("MEMBER")}) != true {
+		t.Fatal("expected every activation to require the elevated key")
 	}
 }
 
@@ -49,8 +47,8 @@ func TestRequiresElevatedKeyClassifiesRevokeOfOrchestratorOrHuman(t *testing.T) 
 	if RequiresElevatedKey(st, "owner", "agent.revoke", "human-agent", model.AgentRevoked{}) != true {
 		t.Fatal("expected revoking a human principal to require the elevated key")
 	}
-	if RequiresElevatedKey(st, "owner", "agent.revoke", "plain-agent", model.AgentRevoked{}) != false {
-		t.Fatal("expected revoking a plain agent principal not to require the elevated key")
+	if RequiresElevatedKey(st, "owner", "agent.revoke", "plain-agent", model.AgentRevoked{}) != true {
+		t.Fatal("expected revoking any other principal to require the elevated key (RFC 0052)")
 	}
 	if RequiresElevatedKey(st, "agent-orch", "agent.revoke", "agent-orch", model.AgentRevoked{}) != false {
 		t.Fatal("expected self-revocation to bypass the elevated-key requirement, mirroring the human-only check's self-bypass")
@@ -107,9 +105,28 @@ func TestAgentDeleteRequiresRevokedTargetAndHumanActor(t *testing.T) {
 
 func TestRequiresElevatedKeyFalseForUnrelatedTransitions(t *testing.T) {
 	st := model.State{}
-	for _, typ := range []string{"task.create", "message.post", "agent.register", "agent.rotate-key"} {
+	for _, typ := range []string{"task.create", "message.post", "agent.register", "agent.join", "document.create"} {
 		if RequiresElevatedKey(st, "owner", typ, "x", nil) {
 			t.Fatalf("expected %q not to require the elevated key", typ)
+		}
+	}
+	// Acting on yourself is never an escalation.
+	for _, typ := range []string{"agent.rotate-key", "agent.revoke", "agent.suspend", "agent.rename"} {
+		if RequiresElevatedKey(st, "owner", typ, "owner", nil) {
+			t.Fatalf("expected %q on yourself not to require the elevated key", typ)
+		}
+	}
+}
+
+// TestRequiresElevatedKeyCoversGovernance pins RFC 0052 option B: changes
+// to who is in the project, or how it is governed, need the elevated key
+// once the signer has one.
+func TestRequiresElevatedKeyCoversGovernance(t *testing.T) {
+	st := model.State{}
+	for _, typ := range []string{"agent.grant", "agent.grant-revoke", "agent.activate", "agent.suspend", "agent.rename", "agent.rotate-key", "agent.revoke",
+		"project.settings.update", "provider.register", "provider.retire"} {
+		if !RequiresElevatedKey(st, "owner", typ, "codex-2", nil) {
+			t.Fatalf("expected %q to require the elevated key", typ)
 		}
 	}
 }

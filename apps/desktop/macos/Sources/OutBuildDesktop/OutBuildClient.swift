@@ -54,6 +54,13 @@ struct LocalProfile: Decodable, Identifiable, Hashable {
     let actor: String
     let project_root: String
     var id: String { name }
+
+    /// The global flags that sign `command` as this profile's actor (RFC
+    /// 0051). `history` has its own `--actor` filter and is a read, so it
+    /// gets none.
+    func identityArguments(for command: [String]) -> [String] {
+        command.first == "history" ? [] : ["--actor", actor]
+    }
 }
 
 struct Profiles: Decodable {
@@ -121,7 +128,7 @@ struct OutBuildClient {
 
     func request<T: Decodable & Sendable>(_ command: [String]) async throws -> T {
         let arguments = ["--project", project.path, "--json", "--non-interactive", "--timeout", "8s"]
-            + (profile.map { ["--profile", $0.name] } ?? []) + command
+            + (profile?.identityArguments(for: command) ?? []) + command
         let output = try await OutBuildSystemClient.runRaw(
             executable: executable, arguments: arguments, workingDirectory: project, timeout: 15
         )

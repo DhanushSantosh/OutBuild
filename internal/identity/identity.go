@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	keyring "github.com/zalando/go-keyring"
 	"golang.org/x/crypto/argon2"
@@ -219,68 +218,153 @@ func Fingerprint(publicKey string) string {
 	return hex.EncodeToString(h[:8])
 }
 
+// Profile indexes one local credential: an actor in a project. PrincipalType
+// records whether the actor is a HUMAN or an AGENT so that only a human can
+// become the primary profile (RFC 0051). It is empty for profiles saved
+// before R5 until a command in that project records it.
 type Profile struct {
-	Name        string `json:"name"`
-	ProjectID   string `json:"project_id"`
-	Actor       string `json:"actor"`
-	ProjectRoot string `json:"project_root"`
-	HostLabel   string `json:"host_label,omitempty"`
+	Name          string `json:"name"`
+	ProjectID     string `json:"project_id"`
+	Actor         string `json:"actor"`
+	ProjectRoot   string `json:"project_root"`
+	PrincipalType string `json:"principal_type,omitempty"`
 }
 
 const (
-	ActorSourceFlag           = "actor_flag"
+	PrincipalTypeHuman = "HUMAN"
+	PrincipalTypeAgent = "AGENT"
+)
+
+// Actor resolution sources, in precedence order (RFC 0051).
+const (
+	ActorSourceLaunchBinding = "launch_binding"
+	ActorSourceFlag          = "actor_flag"
+	// ActorSourceProfileFlag is the deprecated --profile flag.
 	ActorSourceProfileFlag    = "profile_flag"
-	ActorSourceEnvironment    = "actor_environment"
-	ActorSourceHostBinding    = "host_binding"
-	ActorSourceSessionProfile = "session_profile"
-	ActorSourceActiveProfile  = "active_profile"
+	ActorSourcePrimaryProfile = "primary_profile"
 	ActorSourceProjectOwner   = "project_owner"
 )
+
+// SourceLabel describes a resolution source for people.
+func SourceLabel(source string) string {
+	switch source {
+	case ActorSourceLaunchBinding:
+		return "launch-bound (OUTBUILD_ACTOR)"
+	case ActorSourceFlag:
+		return "explicit --actor"
+	case ActorSourceProfileFlag:
+		return "explicit --profile (deprecated)"
+	case ActorSourcePrimaryProfile:
+		return "primary profile"
+	case ActorSourceProjectOwner:
+		return "project owner (default)"
+	}
+	return source
+}
+
+// LaunchBinding is the identity an agent process was started with. It is
+// read once from the environment, so every command the agent runs inherits
+// it: OUTBUILD_ACTOR names the actor and OUTBUILD_PROJECT_ID the project,
+// and both are required. A bound process can resolve and sign as no one else.
+type LaunchBinding struct {
+	Actor   string `json:"actor,omitempty"`
+	Project string `json:"project_id,omitempty"`
+	// Deprecated is true when the actor came from OUTBUILD_AGENT_ID, the
+	// pre-R5 spelling, which is still read for one minor release.
+	Deprecated bool `json:"-"`
+}
+
+func (b LaunchBinding) Bound() bool { return b.Actor != "" }
+
+// LaunchBindingFromEnvironment reads the launch binding of this process.
+func LaunchBindingFromEnvironment() (LaunchBinding, error) {
+	actor := strings.TrimSpace(os.Getenv("OUTBUILD_ACTOR"))
+	legacy := strings.TrimSpace(os.Getenv("OUTBUILD_AGENT_ID"))
+	binding := LaunchBinding{Actor: actor, Project: strings.TrimSpace(os.Getenv("OUTBUILD_PROJECT_ID"))}
+	switch {
+	case legacy == "":
+	case actor == "":
+		binding.Actor, binding.Deprecated = legacy, true
+	case actor != legacy:
+		return LaunchBinding{}, fmt.Errorf("OUTBUILD_ACTOR=%q and the deprecated OUTBUILD_AGENT_ID=%q disagree; unset OUTBUILD_AGENT_ID", actor, legacy)
+	}
+	if (binding.Actor == "") != (binding.Project == "") {
+		return LaunchBinding{}, errors.New("a launch binding needs both OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID; set both (see `outbuild agent env`) or neither")
+	}
+	return binding, nil
+}
+
+// LaunchEnvironment returns the variables that bind an agent process to
+// actor in projectID.
+// JoinTokenVariable carries an RFC 0052 join token to `outbuild agent join`.
+const JoinTokenVariable = "OUTBUILD_JOIN_TOKEN"
+
+func LaunchEnvironment(projectID, actor string) []string {
+	return []string{"OUTBUILD_ACTOR=" + actor, "OUTBUILD_PROJECT_ID=" + projectID}
+}
+
+// agentMarkers are variables agent tools set in the shells they run. They
+// are a safety net only: an unbound process carrying one must name its
+// identity rather than fall through to the owner (RFC 0051). Nothing
+// depends on this list being complete.
+var agentMarkers = []string{
+	"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", // Claude Code
+	"CODEX_THREAD_ID",                 // Codex
+	"OPENCODE", "OPENCODE_SESSION_ID", // OpenCode
+	"AI_AGENT", // cross-tool convention
+}
+
+// AgentMarkerVariables lists the variables AgentMarker checks.
+func AgentMarkerVariables() []string { return append([]string(nil), agentMarkers...) }
+
+// AgentMarker returns the first agent marker variable set in this process,
+// or "" for an ordinary terminal.
+func AgentMarker() string {
+	for _, name := range agentMarkers {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			return name
+		}
+	}
+	return ""
+}
 
 type ActorResolutionRequest struct {
 	ProjectID    string
 	ProjectOwner string
-	// ProviderSessionID scopes the active-profile lookup to one specific
-	// agent/human session (see UserConfig.ActiveProfileFor) instead of the
-	// single machine-wide legacy default -- see RFC 0016. Typically
-	// sessionbind.Capture()'s first return value; empty for a plain
-	// interactive terminal with no recognized provider session.
-	ProviderSessionID string
-	ExplicitActor     string
-	ExplicitProfile   string
-	EnvironmentActor  string
-	HostLabel         string
-	UserConfig        UserConfig
-	// PreferOwnerOnAmbiguousLegacy, when true, skips the legacy
-	// machine-wide ActiveProfile fallback entirely whenever it would
-	// otherwise be genuinely ambiguous (2+ locally-registered identities
-	// for this project, no recognized provider session) and resolves
-	// straight to ProjectOwner instead -- see RFC 0019. Only ever set by
-	// the TUI's own entry point: a real, attached, interactive terminal
-	// session nothing session-less could plausibly be driving, unlike the
-	// CLI/MCP/worker paths this does not apply to. Every other resolution
-	// tier (explicit actor/profile, env var, host binding, and RFC 0016's
-	// session-scoped tier for a real provider session) is unaffected.
-	PreferOwnerOnAmbiguousLegacy bool
+	// Binding, when bound, is the only identity this process resolves to.
+	// ExplicitActor is then ignored here: the caller resolves display names
+	// against project state and refuses any other actor.
+	Binding         LaunchBinding
+	ExplicitActor   string
+	ExplicitProfile string
+	UserConfig      UserConfig
 }
 
 type ActorResolution struct {
 	Actor     string `json:"actor"`
 	Source    string `json:"source"`
 	Profile   string `json:"profile,omitempty"`
-	HostLabel string `json:"host_label,omitempty"`
 	ProjectID string `json:"project_id"`
 }
 
+// ResolveActor picks the actor for one command (RFC 0051): the launch
+// binding, then --actor, then the deprecated --profile, then the primary
+// profile when it belongs to this project and is not an agent, then the
+// project owner.
 func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 	request.ExplicitActor = strings.TrimSpace(request.ExplicitActor)
 	request.ExplicitProfile = strings.TrimSpace(request.ExplicitProfile)
-	request.EnvironmentActor = strings.TrimSpace(request.EnvironmentActor)
-	request.HostLabel = strings.TrimSpace(request.HostLabel)
 	if request.ProjectID == "" || request.ProjectOwner == "" {
 		return ActorResolution{}, errors.New("project ID and owner are required for actor resolution")
 	}
-	result := ActorResolution{ProjectID: request.ProjectID, HostLabel: request.HostLabel}
+	result := ActorResolution{ProjectID: request.ProjectID}
+	if request.Binding.Bound() {
+		if request.ExplicitProfile != "" {
+			return ActorResolution{}, fmt.Errorf("this process is launch-bound to %q (OUTBUILD_ACTOR); --profile is not allowed", request.Binding.Actor)
+		}
+		result.Actor, result.Source = request.Binding.Actor, ActorSourceLaunchBinding
+		return result, nil
+	}
 	if request.ExplicitActor != "" {
 		result.Actor, result.Source = request.ExplicitActor, ActorSourceFlag
 		return result, nil
@@ -299,173 +383,44 @@ func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 		result.Actor, result.Source, result.Profile = profile.Actor, ActorSourceProfileFlag, request.ExplicitProfile
 		return result, nil
 	}
-	if request.EnvironmentActor != "" {
-		result.Actor, result.Source = request.EnvironmentActor, ActorSourceEnvironment
-		return result, nil
-	}
-	if request.HostLabel != "" {
-		matches := ProfilesByProjectAndHost(request.UserConfig.Profiles, request.ProjectID, request.HostLabel)
-		if len(matches) > 1 {
-			return ActorResolution{}, fmt.Errorf(
-				"host label %q is bound to multiple actors in project %s; use --actor or --profile",
-				request.HostLabel, request.ProjectID,
-			)
-		}
-		if len(matches) == 1 {
-			result.Actor, result.Source, result.Profile = matches[0].Actor, ActorSourceHostBinding, matches[0].Name
-			return result, nil
-		}
-		result.Actor, result.Source = request.ProjectOwner, ActorSourceProjectOwner
-		return result, nil
-	}
-	if name := request.UserConfig.ActiveProfileFor(request.ProviderSessionID, request.ProjectID); name != "" {
+	if name := request.UserConfig.ActiveProfile; name != "" {
 		profile, found := request.UserConfig.Profiles[name]
-		if found && profile.ProjectID == request.ProjectID {
-			source := ActorSourceActiveProfile
-			if request.ProviderSessionID != "" {
-				source = ActorSourceSessionProfile
-			}
-			// See RFC 0019: the caller (only ever the TUI) has opted out of
-			// this specific tier when it's genuinely ambiguous -- the same
-			// 2+-locally-registered-identity condition RFC 0017 already
-			// classifies as unsafe for a governed write. Falls through to
-			// the unambiguous ProjectOwner default below instead of using
-			// this profile at all.
-			ambiguous := source == ActorSourceActiveProfile &&
-				request.UserConfig.ProfileCountForProject(request.ProjectID) > 1
-			if !(request.PreferOwnerOnAmbiguousLegacy && ambiguous) {
-				result.Actor, result.Source, result.Profile = profile.Actor, source, name
-				return result, nil
-			}
+		if found && profile.ProjectID == request.ProjectID && profile.PrincipalType != PrincipalTypeAgent {
+			result.Actor, result.Source, result.Profile = profile.Actor, ActorSourcePrimaryProfile, name
+			return result, nil
 		}
 	}
 	result.Actor, result.Source = request.ProjectOwner, ActorSourceProjectOwner
 	return result, nil
 }
 
-func ProfilesByProjectAndHost(profiles map[string]Profile, projectID, hostLabel string) []Profile {
-	matches := make([]Profile, 0)
-	for _, profile := range profiles {
-		if profile.ProjectID == projectID && profile.HostLabel == hostLabel {
-			matches = append(matches, profile)
-		}
-	}
-	sort.Slice(matches, func(left, right int) bool {
-		return matches[left].Name < matches[right].Name
-	})
-	return matches
-}
-
+// UserConfig is the per-user profile index. ActiveProfile is the primary
+// profile: it may name only a human principal (RFC 0051).
 type UserConfig struct {
-	ActiveProfile string `json:"active_profile,omitempty"`
-	// Keep reading the previous format so existing sessions keep their binding
-	// to the project that owns the saved profile.
-	ActiveProfileBySession map[string]SessionProfile            `json:"active_profile_by_session,omitempty"`
-	SessionProfiles        map[string]map[string]SessionProfile `json:"active_profiles_by_session_project,omitempty"`
-	UpdateChannel          string                               `json:"update_channel"`
-	CheckUpdates           bool                                 `json:"check_updates"`
-	Profiles               map[string]Profile                   `json:"profiles"`
+	ActiveProfile string             `json:"active_profile,omitempty"`
+	UpdateChannel string             `json:"update_channel"`
+	CheckUpdates  bool               `json:"check_updates"`
+	Profiles      map[string]Profile `json:"profiles"`
+	// Warnings reports what loading changed, for the caller to show.
+	Warnings []string `json:"-"`
 }
 
-// SessionProfile records a local profile selection and when it was made.
-type SessionProfile struct {
-	Profile string    `json:"profile"`
-	SetAt   time.Time `json:"set_at"`
-}
-
-const sessionProfileTTL = 30 * 24 * time.Hour
-
-// ActiveProfileFor resolves a provider session within projectID. Outside a
-// project, it reports the session's last selection for profile discovery.
-// A provider session never inherits the machine-wide terminal selection.
-func (c UserConfig) ActiveProfileFor(sessionID, projectID string) string {
-	if sessionID == "" {
-		return c.ActiveProfile
+// ClearAgentPrimary drops ActiveProfile when it names an agent, reporting
+// whether it did.
+func (c *UserConfig) ClearAgentPrimary() bool {
+	if profile, ok := c.Profiles[c.ActiveProfile]; ok && profile.PrincipalType == PrincipalTypeAgent {
+		c.Warnings = append(c.Warnings, fmt.Sprintf("cleared the primary profile %q: it names an agent, and only a human can be the primary profile", c.ActiveProfile))
+		c.ActiveProfile = ""
+		return true
 	}
-	candidates := c.SessionProfiles[sessionID]
-	legacy := c.ActiveProfileBySession[sessionID]
-	valid := func(entry SessionProfile, project string) bool {
-		profile, ok := c.Profiles[entry.Profile]
-		return ok && (project == "" || profile.ProjectID == project) && time.Since(entry.SetAt) <= sessionProfileTTL
-	}
-	if projectID != "" {
-		if entry := candidates[projectID]; valid(entry, projectID) {
-			return entry.Profile
-		}
-		if valid(legacy, projectID) {
-			return legacy.Profile
-		}
-		return ""
-	}
-	var latest SessionProfile
-	if valid(legacy, "") {
-		latest = legacy
-	}
-	for project, entry := range candidates {
-		if valid(entry, project) && (entry.SetAt.After(latest.SetAt) ||
-			(entry.SetAt.Equal(latest.SetAt) && entry.Profile < latest.Profile)) {
-			latest = entry
-		}
-	}
-	return latest.Profile
-}
-
-func (c *UserConfig) SetActiveProfileFor(sessionID, projectID, profile string) {
-	if sessionID == "" {
-		c.ActiveProfile = profile
-		return
-	}
-	if c.SessionProfiles == nil {
-		c.SessionProfiles = make(map[string]map[string]SessionProfile)
-	}
-	now := time.Now().UTC()
-	for session, projects := range c.SessionProfiles {
-		for project, entry := range projects {
-			if now.Sub(entry.SetAt) > sessionProfileTTL {
-				delete(projects, project)
-			}
-		}
-		if len(projects) == 0 {
-			delete(c.SessionProfiles, session)
-		}
-	}
-	for session, entry := range c.ActiveProfileBySession {
-		if now.Sub(entry.SetAt) > sessionProfileTTL {
-			delete(c.ActiveProfileBySession, session)
-		}
-	}
-	if c.SessionProfiles[sessionID] == nil {
-		c.SessionProfiles[sessionID] = make(map[string]SessionProfile)
-	}
-	c.SessionProfiles[sessionID][projectID] = SessionProfile{Profile: profile, SetAt: now}
-	if legacy := c.ActiveProfileBySession[sessionID]; c.Profiles[legacy.Profile].ProjectID == projectID {
-		delete(c.ActiveProfileBySession, sessionID)
-	}
-}
-
-// ProfileCountForProject counts locally-saved profiles scoped to projectID
-// -- Profiles spans every project ever touched on this machine, so this
-// filters rather than just returning len(Profiles). Used to decide whether
-// the legacy ActiveProfile fallback is genuinely ambiguous for a given
-// project (2+ locally-registered identities to silently choose between) or
-// safe (0-1, nothing else it could reasonably mean) -- see RFC 0017.
-func (c UserConfig) ProfileCountForProject(projectID string) int {
-	count := 0
-	for _, p := range c.Profiles {
-		if p.ProjectID == projectID {
-			count++
-		}
-	}
-	return count
+	return false
 }
 
 // RemoveProfilesForProject deletes every profile belonging to projectID
-// from c.Profiles (mutated in place -- Go maps are reference types, so this
-// is visible to c's caller too, but SaveUserConfig(c) is still required to
-// persist it), clearing ActiveProfile and any ActiveProfileBySession entry
-// that pointed at one of them. Returns the removed profiles, sorted by
-// name, so the caller can also purge their keyring credentials -- see RFC
-// 0020's Service.DeleteProject, the only caller.
+// from c.Profiles (mutated in place; persist it through UpdateUserConfig),
+// clearing ActiveProfile if it pointed at one of them. Returns the removed
+// profiles, sorted by name, so the caller can also purge their keyring
+// credentials -- see RFC 0020's Service.DeleteProject, the only caller.
 func (c UserConfig) RemoveProfilesForProject(projectID string) (UserConfig, []Profile) {
 	removed := make([]Profile, 0)
 	removedNames := make(map[string]bool)
@@ -480,24 +435,13 @@ func (c UserConfig) RemoveProfilesForProject(projectID string) (UserConfig, []Pr
 	if removedNames[c.ActiveProfile] {
 		c.ActiveProfile = ""
 	}
-	for session, sp := range c.ActiveProfileBySession {
-		if removedNames[sp.Profile] {
-			delete(c.ActiveProfileBySession, session)
-		}
-	}
-	for session, projects := range c.SessionProfiles {
-		delete(projects, projectID)
-		if len(projects) == 0 {
-			delete(c.SessionProfiles, session)
-		}
-	}
 	sort.Slice(removed, func(i, j int) bool { return removed[i].Name < removed[j].Name })
 	return c, removed
 }
 
 // RelocateProject updates ProjectRoot on every locally-saved profile
 // belonging to projectID and returns the sorted list of updated profiles.
-// SaveUserConfig(c) is still required to persist the update.
+// Persist the update through UpdateUserConfig.
 func (c UserConfig) RelocateProject(projectID, newRoot string) (UserConfig, []Profile) {
 	updated := make([]Profile, 0)
 	for name, p := range c.Profiles {
@@ -510,27 +454,6 @@ func (c UserConfig) RelocateProject(projectID, newRoot string) (UserConfig, []Pr
 	}
 	sort.Slice(updated, func(i, j int) bool { return updated[i].Name < updated[j].Name })
 	return c, updated
-}
-
-// DetectProviderSessionID checks the current process environment for the
-// two provider session variables their respective CLIs guarantee to
-// inject into every subprocess they spawn -- CLAUDE_CODE_SESSION_ID and
-// CODEX_THREAD_ID -- not something a caller has to remember to export.
-// This is the subset internal/sessionbind.Capture also checks (and now
-// delegates to for these two); kept here too, rather than imported,
-// specifically so internal/identity (a zero-internal-dependency leaf
-// package) and packages like internal/service that cannot import
-// internal/sessionbind without an import cycle through internal/worker
-// can use it without pulling in sessionbind's broader
-// declarative-adapter detection. See RFC 0016.
-func DetectProviderSessionID() string {
-	if id := strings.TrimSpace(os.Getenv("CLAUDE_CODE_SESSION_ID")); id != "" {
-		return id
-	}
-	if id := strings.TrimSpace(os.Getenv("CODEX_THREAD_ID")); id != "" {
-		return id
-	}
-	return ""
 }
 
 func ConfigDir() (string, error) {
@@ -610,42 +533,144 @@ func readHostID(path string, securePermissions bool) (string, error) {
 	return value, nil
 }
 
+// LoadUserConfig reads the user's profile index. It never writes: pre-R5
+// fields are dropped and an agent primary profile is cleared in memory, and
+// when that changed anything the rewrite is done under the config lock by
+// UpdateUserConfig, so it can't race another process's update.
 func LoadUserConfig() (UserConfig, error) {
+	c, migrate, err := readUserConfig()
+	if err != nil || !migrate {
+		return c, err
+	}
+	if err = UpdateUserConfig(func(*UserConfig) error { return nil }); err != nil {
+		return UserConfig{}, fmt.Errorf("migrate identity profiles: %w", err)
+	}
+	return c, nil
+}
+
+// UpdateUserConfig is the only way to change the profile index: it holds an
+// exclusive cross-process lock while it re-reads the file, applies update
+// and writes the result atomically.
+func UpdateUserConfig(update func(*UserConfig) error) error {
+	d, err := ConfigDir()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(d, 0o700); err != nil {
+		return err
+	}
+	unlock, err := lockConfig(filepath.Join(d, "config.lock"))
+	if err != nil {
+		return fmt.Errorf("lock identity profiles: %w", err)
+	}
+	defer unlock()
+	c, _, err := readUserConfig()
+	if err != nil {
+		return err
+	}
+	if err = update(&c); err != nil {
+		return err
+	}
+	return writeUserConfig(d, c)
+}
+
+// SaveUserConfig replaces the whole profile index under the config lock.
+// Code that changes part of the index must use UpdateUserConfig instead, so
+// it applies its change to the current file rather than a stale copy.
+func SaveUserConfig(c UserConfig) error {
+	return UpdateUserConfig(func(current *UserConfig) error {
+		*current = c
+		return nil
+	})
+}
+
+// LockCredential takes an exclusive cross-process lock for creating
+// actor's key in projectID, so two processes joining as the same agent
+// can't each generate and store a different key (RFC 0052).
+func LockCredential(projectID, actor string) (func(), error) {
+	d, err := ConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	locks := filepath.Join(d, "credential-locks")
+	if err = os.MkdirAll(locks, 0o700); err != nil {
+		return nil, err
+	}
+	return lockConfig(filepath.Join(locks, projectID+"--"+actor+".lock"))
+}
+
+// readUserConfig parses config.json, applying the R5 migration in memory and
+// reporting whether the file needs rewriting.
+func readUserConfig() (UserConfig, bool, error) {
 	d, e := ConfigDir()
 	if e != nil {
-		return UserConfig{}, e
+		return UserConfig{}, false, e
 	}
 	b, e := os.ReadFile(filepath.Join(d, "config.json"))
 	if os.IsNotExist(e) {
-		return UserConfig{UpdateChannel: "stable", Profiles: map[string]Profile{}}, nil
+		return UserConfig{UpdateChannel: "stable", Profiles: map[string]Profile{}}, false, nil
 	}
 	if e != nil {
-		return UserConfig{}, e
+		return UserConfig{}, false, e
 	}
 	var c UserConfig
-	e = json.Unmarshal(b, &c)
+	if e = json.Unmarshal(b, &c); e != nil {
+		return UserConfig{}, false, e
+	}
 	if c.Profiles == nil {
 		c.Profiles = map[string]Profile{}
 	}
-	return c, e
+	cleared := c.ClearAgentPrimary()
+	return c, needsMigration(b) || cleared, nil
 }
-func SaveUserConfig(c UserConfig) error {
-	d, e := ConfigDir()
-	if e != nil {
-		return e
+
+// writeUserConfig replaces config.json atomically through a temp file unique
+// to this write, so concurrent writers never share a temp path.
+func writeUserConfig(dir string, c UserConfig) error {
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
 	}
-	if e = os.MkdirAll(d, 0700); e != nil {
-		return e
+	tmp, err := os.CreateTemp(dir, "config.json.*.tmp")
+	if err != nil {
+		return err
 	}
-	b, e := json.MarshalIndent(c, "", "  ")
-	if e != nil {
-		return e
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(append(b, '\n')); err != nil {
+		_ = tmp.Close()
+		return err
 	}
-	tmp := filepath.Join(d, "config.json.tmp")
-	if e = os.WriteFile(tmp, append(b, '\n'), 0600); e != nil {
-		return e
+	if err = tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
 	}
-	return os.Rename(tmp, filepath.Join(d, "config.json"))
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(dir, "config.json"))
+}
+
+// needsMigration reports whether raw still carries pre-R5 fields.
+func needsMigration(raw []byte) bool {
+	var legacy struct {
+		BySession  json.RawMessage `json:"active_profile_by_session"`
+		BySessions json.RawMessage `json:"active_profiles_by_session_project"`
+		Profiles   map[string]struct {
+			HostLabel *string `json:"host_label"`
+		} `json:"profiles"`
+	}
+	if json.Unmarshal(raw, &legacy) != nil {
+		return false
+	}
+	if legacy.BySession != nil || legacy.BySessions != nil {
+		return true
+	}
+	for _, profile := range legacy.Profiles {
+		if profile.HostLabel != nil {
+			return true
+		}
+	}
+	return false
 }
 func ResolveCredential(s Store, p, a string) (Credential, error) {
 	if raw := os.Getenv("OUTBUILD_CREDENTIAL"); raw != "" {

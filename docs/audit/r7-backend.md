@@ -66,6 +66,7 @@ Codex's re-review of 3fb71a4 found two more gaps in join rollback, both fixed:
 | --- | --- | --- |
 | L8 | Access was stored before the project opened, but only a failure of the join step itself rolled it back. A failure in between, such as a conflicting launch identity, left the new access in place. | The rollback runs whenever the command fails, and is cleared once the join is recorded. The end-to-end test fails a join on its launch identity and checks the access is unchanged. |
 | L8 | Two attempts with the same grant token looked identical, so a failed first attempt could remove a successful retry. | Each attempt stores a random attempt ID, and rollback matches it. |
+| L8 | (Re-review of 963a8f0.) When the authority recorded the join but this machine's profile couldn't be saved, the rollback still removed the access, though the authority admits the agent. | Profile failures after a confirmed join, including the already-enrolled recovery path, are reported as `JoinProfileError`. The join command keeps the access and still reports the error. |
 
 ### Scope decisions (owner delegated)
 

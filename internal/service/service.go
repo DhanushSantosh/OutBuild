@@ -602,7 +602,7 @@ func (s *Service) Join(actor, display, token string) (event model.Event, joined 
 		if getErr != nil || cred.PublicKey != state.Agents[actor].PublicKey {
 			return model.Event{}, false, errors.New("principal already exists")
 		}
-		return model.Event{}, false, s.saveProfile(cfg, actor, model.PrincipalAgent)
+		return model.Event{}, false, s.saveJoinedProfile(cfg, actor)
 	}
 	if strings.TrimSpace(token) == "" {
 		return model.Event{}, false, errors.New("a join token is required; the owner prints it with `outbuild agent grant`")
@@ -616,11 +616,27 @@ func (s *Service) Join(actor, display, token string) (event model.Event, joined 
 	if err != nil {
 		// A concurrent join with the same key may have committed first.
 		if after, stateErr := s.State(); stateErr == nil && joinedThroughGrant(after, actor) && after.Agents[actor].PublicKey == cred.PublicKey {
-			return model.Event{}, false, s.saveProfile(cfg, actor, model.PrincipalAgent)
+			return model.Event{}, false, s.saveJoinedProfile(cfg, actor)
 		}
 		return model.Event{}, false, err
 	}
-	return event, true, s.saveProfile(cfg, actor, model.PrincipalAgent)
+	return event, true, s.saveJoinedProfile(cfg, actor)
+}
+
+// JoinProfileError reports that a join is confirmed, recorded by the
+// authority or recovered as already enrolled, but this machine's profile
+// entry could not be saved. Callers must keep anything the join depends
+// on, such as stored Team access, and still report the error.
+type JoinProfileError struct{ Err error }
+
+func (e *JoinProfileError) Error() string { return e.Err.Error() }
+func (e *JoinProfileError) Unwrap() error { return e.Err }
+
+func (s *Service) saveJoinedProfile(cfg store.Config, actor string) error {
+	if err := s.saveProfile(cfg, actor, model.PrincipalAgent); err != nil {
+		return &JoinProfileError{Err: err}
+	}
+	return nil
 }
 
 // joinedThroughGrant reports whether actor is an AGENT whose grant was

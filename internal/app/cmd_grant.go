@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -122,11 +123,15 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 			token = grant.Token
 		}
 		event, fresh, err := c.svc.Join(id, display, token)
+		// Once the join is confirmed, its access stays even if saving the
+		// profile or writing the output fails; the error is still reported.
+		var profileErr *service.JoinProfileError
+		if err == nil || errors.As(err, &profileErr) {
+			c.restoreTeamAccess = nil
+		}
 		if err != nil {
 			return err
 		}
-		// The join is recorded, so its access stays even if output fails.
-		c.restoreTeamAccess = nil
 		state, _ := c.svc.State()
 		joined := state.Agents[id]
 		title := "Joined · ACTIVE"

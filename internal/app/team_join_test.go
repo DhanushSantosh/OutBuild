@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,6 +152,28 @@ func TestTeamAgentJoinsFromGrantAlone(t *testing.T) {
 	t.Setenv("OUTBUILD_AGENT_ID", "")
 	if after := agentsWithAccess(); strings.Join(after, ",") != strings.Join(before, ",") {
 		t.Fatalf("a join that failed before it ran left access behind: before %v, after %v", before, after)
+	}
+	// Once the authority has recorded the join, a failure to save this
+	// machine's profile must keep the access, both on the first join and
+	// on the already-enrolled recovery path, and still report the error
+	// (codex re-review of 963a8f0).
+	profileLock := filepath.Join(os.Getenv("OUTBUILD_CONFIG_DIR"), "config.lock")
+	if err = os.Remove(profileLock); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(profileLock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, attempt := range []string{"first join", "recovery"} {
+		if _, err = run(agentRoot, "agent", "join"); err == nil || !strings.Contains(err.Error(), "identity profile") {
+			t.Fatalf("%s: a failed profile save must be reported, got %v", attempt, err)
+		}
+		if after := agentsWithAccess(); !slices.Contains(after, "claude-second") {
+			t.Fatalf("%s: a confirmed join lost its access when the profile save failed: %v", attempt, after)
+		}
+	}
+	if err = os.Remove(profileLock); err != nil {
+		t.Fatal(err)
 	}
 	if _, err = run(agentRoot, "agent", "join"); err != nil {
 		t.Fatalf("second join in the same checkout: %v", err)

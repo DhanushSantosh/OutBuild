@@ -150,7 +150,7 @@ func (c *cli) taskCmd() *cobra.Command {
 	handoff.Flags().Bool("accept", false, "accept pending handoff")
 	takeover := statusWithSummary(c, "task", "takeover")
 	list := &cobra.Command{Use: "list", Short: "List tasks", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection("", "tasks")
 		if e != nil {
 			return e
 		}

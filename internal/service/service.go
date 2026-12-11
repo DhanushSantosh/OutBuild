@@ -95,6 +95,12 @@ func (s *Service) SetRemoteRecovery(recoverRemote func() error) {
 	s.recoverRemote = recoverRemote
 }
 func (s *Service) State() (model.State, error) {
+	return s.StateSelection("")
+}
+
+// StateSelection loads the requested collections, optionally for a single
+// entity. Reads retain the same synchronization and integrity metadata.
+func (s *Service) StateSelection(id string, kinds ...string) (model.State, error) {
 	if s.remoteErr != nil {
 		return model.State{}, s.remoteErr
 	}
@@ -108,7 +114,7 @@ func (s *Service) State() (model.State, error) {
 	var metadata controlplane.ResultMetadata
 	if err := s.retryOnDaemonOffline(ctx, func() error {
 		var stateErr error
-		state, metadata, stateErr = s.remote.State(ctx, cfg.ProjectID)
+		state, metadata, stateErr = s.remote.StateSelection(ctx, cfg.ProjectID, kinds, id)
 		return stateErr
 	}); err != nil {
 		return state, err

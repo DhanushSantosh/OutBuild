@@ -83,7 +83,7 @@ func (c *cli) messageCmd() *cobra.Command {
 				Message: "`outbuild message resolve` was removed: a BLOCKER closes when its recipient runs `message ack`"}
 		}})
 	inbox := &cobra.Command{Use: "inbox", Short: "List messages addressed to you", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection("", "messages")
 		if e != nil {
 			return e
 		}

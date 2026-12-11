@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
-	"github.com/DhanushSantosh/OutBuild/internal/remote"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
 )
 
 const (
@@ -207,7 +207,26 @@ func (d *Daemon) state(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), syncTimeout)
 	defer cancel()
 	syncErr := d.Sync(ctx, projectID)
-	state, metadata, cacheErr := d.cache.State(r.Context(), projectID)
+	kinds := r.URL.Query()["kind"]
+	for _, kind := range kinds {
+		switch kind {
+		case "agents", "tasks", "messages", "approvals", "documents", "artifacts", "providers", "grants":
+		default:
+			writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "unknown state collection"})
+			return
+		}
+	}
+	var state model.State
+	var metadata controlplane.ResultMetadata
+	var cacheErr error
+	reader, scoped := d.cache.(interface {
+		StateSelection(context.Context, string, []string, string) (model.State, controlplane.ResultMetadata, error)
+	})
+	if scoped && len(kinds) > 0 {
+		state, metadata, cacheErr = reader.StateSelection(r.Context(), projectID, kinds, r.URL.Query().Get("id"))
+	} else {
+		state, metadata, cacheErr = d.cache.State(r.Context(), projectID)
+	}
 	if cacheErr != nil {
 		if syncErr != nil {
 			writeControlError(w, syncErr)

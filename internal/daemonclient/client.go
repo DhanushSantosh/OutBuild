@@ -66,11 +66,23 @@ func NewWithTransport(endpoint string, timeout time.Duration, transport http.Rou
 }
 
 func (c *Client) State(ctx context.Context, projectID string) (model.State, controlplane.ResultMetadata, error) {
+	return c.StateSelection(ctx, projectID, nil, "")
+}
+
+func (c *Client) StateSelection(ctx context.Context, projectID string, kinds []string, id string) (model.State, controlplane.ResultMetadata, error) {
 	var response struct {
 		State    model.State                 `json:"state"`
 		Metadata controlplane.ResultMetadata `json:"metadata"`
 	}
-	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/v1/projects/%s/state", url.PathEscape(projectID)), nil, &response)
+	path := fmt.Sprintf("/v1/projects/%s/state", url.PathEscape(projectID))
+	if len(kinds) > 0 {
+		query := url.Values{"kind": kinds}
+		if id != "" {
+			query.Set("id", id)
+		}
+		path += "?" + query.Encode()
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &response)
 	return response.State, response.Metadata, err
 }
 

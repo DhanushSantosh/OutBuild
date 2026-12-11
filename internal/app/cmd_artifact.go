@@ -198,7 +198,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	supersede.Flags().StringVar(&docReplacement, "replacement", "", "replacement document ID")
 	_ = supersede.MarkFlagRequired("replacement")
 	list := &cobra.Command{Use: "list", Short: "List governed documents", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection("", "documents")
 		if e != nil {
 			return e
 		}
@@ -218,7 +218,7 @@ func (c *cli) documentCmd() *cobra.Command {
 		if id == "" {
 			return errors.New("document ID required (use --id or positional argument)")
 		}
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection(id, "documents")
 		if e != nil {
 			return e
 		}

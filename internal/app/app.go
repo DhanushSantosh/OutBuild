@@ -485,7 +485,7 @@ func (c *cli) root() *cobra.Command {
 			// ambiguous one stops the command and names the candidates.
 			if explicitActor != "" {
 				named := explicitActor
-				if state, stateErr := c.svc.State(); stateErr == nil {
+				if state, stateErr := c.svc.StateSelection("", "agents"); stateErr == nil {
 					resolved, resolveErr := model.ResolvePrincipal(state.Agents, explicitActor)
 					var ambiguous *model.AmbiguousPrincipalError
 					switch {

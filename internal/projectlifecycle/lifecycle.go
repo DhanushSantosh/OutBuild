@@ -30,6 +30,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/durablefs"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
 	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/blang/semver"
@@ -551,14 +552,28 @@ func migrateDatabases(ctx context.Context, root string, config store.Config) err
 			return err
 		}
 		path := runtimeinit.DatabasePath(root)
-		if err := foldDecisionsIntoDocuments(path); err != nil {
+		version, err := sqliteVersion(path)
+		if err != nil {
 			return err
 		}
-		if err := rebuildSnapshotsFromEvents(ctx, path, personalAuthoritySnapshots); err != nil {
-			return err
-		}
-		if err := setSQLiteVersion("personal_authority", path, PersonalAuthoritySchemaVersion); err != nil {
-			return err
+		if version < PersonalAuthoritySchemaVersion {
+			if err := foldDecisionsIntoDocuments(path); err != nil {
+				return err
+			}
+			if err := rebuildSnapshotsFromEvents(ctx, path, personalAuthoritySnapshots); err != nil {
+				return err
+			}
+			if err := setSQLiteVersion("personal_authority", path, 2); err != nil {
+				return err
+			}
+			db, err := sqliteOpen(path)
+			if err != nil {
+				return err
+			}
+			err = errors.Join(personalauthority.MigrateProjectionRows(ctx, db), db.Close())
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if err := migrateDrafts(ctx, root, config); err != nil {

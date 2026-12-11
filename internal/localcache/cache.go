@@ -206,18 +206,38 @@ func (c *Cache) Apply(ctx context.Context, event controlplane.Event, receipt con
 }
 
 func (c *Cache) State(ctx context.Context, projectID string) (model.State, controlplane.ResultMetadata, error) {
+	return c.StateSelection(ctx, projectID, nil, "")
+}
+
+func (c *Cache) StateSelection(ctx context.Context, projectID string, kinds []string, id string) (model.State, controlplane.ResultMetadata, error) {
 	var raw []byte
 	var sequence uint64
 	var head string
-	err := c.db.QueryRowContext(ctx, `SELECT state_json,server_sequence,server_head FROM projects WHERE project_id=?`,
-		projectID).Scan(&raw, &sequence, &head)
+	projection := "state_json"
+	var args []any
+	if len(kinds) > 0 {
+		parts := make([]string, 0, len(kinds))
+		for _, kind := range kinds {
+			if id == "" {
+				parts = append(parts, "?, COALESCE(json_extract(CAST(state_json AS TEXT), ?), json('{}'))")
+				args = append(args, kind, "$."+kind)
+			} else {
+				parts = append(parts, `?, (SELECT json_group_object(item.key, json(item.value))
+					FROM json_each(CAST(state_json AS TEXT), ?) item WHERE item.key=?)`)
+				args = append(args, kind, "$."+kind, id)
+			}
+		}
+		projection = "json_object(" + strings.Join(parts, ", ") + ")"
+	}
+	args = append(args, projectID)
+	err := c.db.QueryRowContext(ctx, "SELECT "+projection+",server_sequence,server_head FROM projects WHERE project_id=?", args...).Scan(&raw, &sequence, &head)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.State{}, controlplane.ResultMetadata{}, &controlplane.Error{Code: controlplane.CodeOffline, Message: "project is not available in the local cache"}
 	}
 	if err != nil {
 		return model.State{}, controlplane.ResultMetadata{}, err
 	}
-	var state model.State
+	state := model.EmptyState()
 	if err = json.Unmarshal(raw, &state); err != nil {
 		return state, controlplane.ResultMetadata{}, err
 	}

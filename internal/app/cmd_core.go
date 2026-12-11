@@ -675,7 +675,7 @@ type attentionAction = model.OpenAction
 
 func (c *cli) attentionCmd() *cobra.Command {
 	return &cobra.Command{Use: "attention", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		state, err := c.svc.State()
+		state, err := c.svc.StateSelection("", "tasks", "approvals", "messages")
 		if err != nil {
 			return err
 		}
@@ -793,7 +793,7 @@ func (c *cli) historyCmd() *cobra.Command {
 func (c *cli) entityShow(domain string, lookup func(model.State, string) (any, []cliui.Field, bool)) *cobra.Command {
 	cmd := &cobra.Command{Use: "show", Args: cobra.NoArgs, Short: "Show one " + domain + " by ID", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection(id, domain+"s")
 		if e != nil {
 			return e
 		}

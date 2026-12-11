@@ -11,9 +11,9 @@ import "time"
 // project databases to inspect in the first place).
 
 const (
-	// 2 and 4: state rebuilt from signed history with event-derived
-	// timestamps (RFC 0041).
-	PersonalAuthoritySchemaVersion = 2
+	// Personal V3 stores one projection row per entity. Cache V4 rebuilt
+	// timestamps from signed history (RFC 0041).
+	PersonalAuthoritySchemaVersion = 3
 	ProjectionCacheSchemaVersion   = 4
 	DraftStoreSchemaVersion        = 1
 )

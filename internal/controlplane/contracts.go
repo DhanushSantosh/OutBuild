@@ -22,14 +22,14 @@ const (
 	// MaxPageBytes bounds the stored bytes an event page carries, so one
 	// page always fits the 8 MiB response limit however large its events
 	// are (R1 D2). A page always holds at least one event.
-	MaxPageBytes = 2 * 1024 * 1024
-	MaxDraftBytes              = 5 * 1024 * 1024
-	MaxDraftsPerProject        = 1_000
-	MaxDraftStorageBytes       = 50 * 1024 * 1024
-	DefaultClaimLease          = 15 * time.Minute
-	MaxClaimLease              = time.Hour
-	CommandClockSkew           = 5 * time.Minute
-	DefaultRequestTimeout      = 15 * time.Second
+	MaxPageBytes          = 2 * 1024 * 1024
+	MaxDraftBytes         = 5 * 1024 * 1024
+	MaxDraftsPerProject   = 1_000
+	MaxDraftStorageBytes  = 50 * 1024 * 1024
+	DefaultClaimLease     = 15 * time.Minute
+	MaxClaimLease         = time.Hour
+	CommandClockSkew      = 5 * time.Minute
+	DefaultRequestTimeout = 15 * time.Second
 )
 
 type ErrorCode string

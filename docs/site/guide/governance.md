@@ -69,7 +69,7 @@ unrestricted writes to a path. Both tasks must exist. The arrangement remains
 reusable for that task pair until any stated expiry; task takeover instead
 consumes one eligible approval per takeover (`task.takeover:<task-id>`).
 
-Contract publication and approval-gated invocation requests bind approval to
+Contract publication binds approval to
 the canonical operation payload and require a future expiry. Use the command's
 approval-required guidance to obtain the exact subject JSON and digest; an
 action string alone cannot authorize these operations. Review that payload

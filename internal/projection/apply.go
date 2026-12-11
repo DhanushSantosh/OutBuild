@@ -21,21 +21,13 @@ func ApplyEvent(s *model.State, e model.Event) error {
 	if !model.KnownEventType(e.Type) {
 		return nil
 	}
-	if s.Invocations == nil {
-		s.Invocations = map[string]model.Invocation{}
-	}
-	if s.InvocationDeliveries == nil {
-		s.InvocationDeliveries = map[string]model.InvocationDelivery{}
-	}
-	if s.AgentRuntimes == nil {
-		s.AgentRuntimes = map[string]model.AgentRuntime{}
-	}
-	if s.InvocationPolicies == nil {
-		s.InvocationPolicies = map[string]model.InvocationPolicy{}
-	}
 	// Snapshots written before RFC 0050 have no providers collection.
 	if s.Providers == nil {
 		s.Providers = map[string]model.Provider{}
+	}
+	// Snapshots written before RFC 0052 have no grants collection.
+	if s.Grants == nil {
+		s.Grants = map[string]model.Grant{}
 	}
 	v, x := model.DecodePayload(e.Type, e.Data)
 	if x != nil {
@@ -44,6 +36,29 @@ func ApplyEvent(s *model.State, e model.Event) error {
 	switch p := v.(type) {
 	case *model.AgentRegistered:
 		s.Agents[e.EntityID] = model.Agent{ID: e.EntityID, DisplayName: p.DisplayName, Status: "PENDING", PrincipalType: p.PrincipalType, PublicKey: p.PublicKey, KeyFingerprint: identity.Fingerprint(p.PublicKey)}
+	case *model.AgentGranted:
+		grant := model.Grant{
+			AgentID: e.EntityID, Role: p.Role, Scopes: p.Scopes, SecretHash: p.SecretHash,
+			ExpiresAt: p.ExpiresAt, Status: model.GrantStatusIssued, IssuedBy: e.Actor,
+		}
+		stampClock(&grant.EntityClock, e)
+		s.Grants[e.EntityID] = grant
+	case *model.AgentGrantRevoked:
+		if grant, ok := s.Grants[e.EntityID]; ok {
+			grant.Status, grant.RevokedBy = model.GrantStatusRevoked, e.Actor
+			stampClock(&grant.EntityClock, e)
+			s.Grants[e.EntityID] = grant
+		}
+	case *model.AgentJoined:
+		grant := s.Grants[e.EntityID]
+		s.Agents[e.EntityID] = model.Agent{
+			ID: e.EntityID, DisplayName: p.DisplayName, Status: "ACTIVE", PrincipalType: model.PrincipalAgent,
+			PublicKey: p.PublicKey, KeyFingerprint: identity.Fingerprint(p.PublicKey),
+			Role: grant.Role, Scopes: grant.Scopes,
+		}
+		grant.Status = model.GrantStatusUsed
+		stampClock(&grant.EntityClock, e)
+		s.Grants[e.EntityID] = grant
 	case *model.AgentActivated:
 		a := s.Agents[e.EntityID]
 		a.Status = "ACTIVE"
@@ -94,6 +109,10 @@ func ApplyEvent(s *model.State, e model.Event) error {
 		t := s.Tasks[e.EntityID]
 		t.Owner = e.Actor
 		t.Status = "CLAIMED"
+		t.HandoffTo, t.Reviewer = "", ""
+		if e.Type == "task.take" {
+			t.Status = "IN_PROGRESS"
+		}
 		t.LeaseUntil = p.LeaseUntil
 		t.StaleUntil = p.LeaseUntil.Add(staleGrace)
 		if p.Worktree != "" {
@@ -131,6 +150,11 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			t.Status = "BLOCKED"
 		case "task.review":
 			t.Status = "REVIEW"
+			t.Reviewer = p.Reviewer
+		case "task.release":
+			t.Status = "OPEN"
+			t.Owner, t.HandoffTo, t.Reviewer = "", "", ""
+			t.LeaseUntil, t.StaleUntil = time.Time{}, time.Time{}
 		case "task.complete":
 			t.Status = "COMPLETED"
 			z := e.Time
@@ -173,6 +197,17 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			Body: p.Body, TaskID: p.TaskID, Status: status, Recipients: r,
 			CreatedAt: e.Time, UpdatedAt: e.Time, CreatedSequence: e.Sequence, UpdatedSequence: e.Sequence,
 		}
+		if p.LeaseRenewedUntil != nil {
+			task, exists := s.Tasks[p.TaskID]
+			if !exists || task.Owner != e.Actor {
+				return fmt.Errorf("message lease renewal does not match the task holder")
+			}
+			grace, _ := time.ParseDuration(model.EffectiveProjectSettings(s.ProjectSettings).StaleGrace)
+			task.LeaseUntil = *p.LeaseRenewedUntil
+			task.StaleUntil = p.LeaseRenewedUntil.Add(grace)
+			stampClock(&task.EntityClock, e)
+			s.Tasks[p.TaskID] = task
+		}
 	case *model.MessageResponse:
 		m := s.Messages[e.EntityID]
 		for i := range m.Recipients {
@@ -193,229 +228,11 @@ func ApplyEvent(s *model.State, e model.Event) error {
 				s.Tasks[m.TaskID] = t
 			}
 		}
-	case *model.InvocationRequested:
-		priority := strings.ToUpper(strings.TrimSpace(p.Priority))
-		if priority == "" {
-			priority = "NORMAL"
-		}
-		s.Invocations[e.EntityID] = model.Invocation{
-			ID: e.EntityID, RequestedBy: e.Actor, Target: p.Target, MessageID: p.MessageID,
-			TaskID: p.TaskID, Instruction: p.Instruction, ExpectedResult: p.ExpectedResult,
-			Scopes: p.Scopes, Priority: priority, ConsumerMode: effectiveConsumerMode(p.ConsumerMode),
-			PreferredRuntimeID: p.PreferredRuntimeID, Status: "PENDING",
-			CreatedAt: e.Time, Deadline: p.Deadline,
-		}
-	case *model.InvocationDeliveryAttempted:
-		now := e.Time
-		attemptUntil := p.AttemptUntil
-		s.InvocationDeliveries[p.DeliveryID] = model.InvocationDelivery{
-			ID: p.DeliveryID, InvocationID: e.EntityID, RuntimeID: p.RuntimeID,
-			Transport: p.Transport, HostID: p.HostID, EndpointID: p.EndpointID, Attempt: p.Attempt,
-			Manual: p.Manual, Status: "ATTEMPTED", AttemptedAt: &now,
-			AttemptUntil: &attemptUntil,
-		}
-	case *model.InvocationNotified:
-		invocation := s.Invocations[e.EntityID]
-		now := e.Time
-		if invocation.Status == "PENDING" {
-			invocation.Status = "NOTIFIED"
-		}
-		s.Invocations[e.EntityID] = invocation
-		delivery, attempted := s.InvocationDeliveries[p.DeliveryID]
-		if !attempted {
-			// Compatibility for signed 2.0 histories where notify itself
-			// created the delivery record.
-			delivery = model.InvocationDelivery{
-				ID: p.DeliveryID, InvocationID: e.EntityID,
-				RuntimeID: p.RuntimeID, Attempt: p.Attempt, Status: "NOTIFIED",
-			}
-		} else {
-			delivery.Status = "SUCCEEDED"
-		}
-		delivery.RuntimeID = p.RuntimeID
-		delivery.Transport = p.Transport
-		delivery.EndpointID = p.EndpointID
-		delivery.Evidence = p.Evidence
-		delivery.NotifiedAt = &now
-		s.InvocationDeliveries[p.DeliveryID] = delivery
-	case *model.InvocationClaimed:
-		invocation := s.Invocations[e.EntityID]
-		claimUntil := p.ClaimUntil
-		claimedAt := e.Time
-		invocation.Status = "CLAIMED"
-		invocation.ClaimedBy = e.Actor
-		invocation.RuntimeID = p.RuntimeID
-		invocation.ClaimedAt = &claimedAt
-		invocation.ClaimUntil = &claimUntil
-		s.Invocations[e.EntityID] = invocation
-	case *model.InvocationProgress:
-		invocation := s.Invocations[e.EntityID]
-		invocation.Status = "RUNNING"
-		if invocation.StartedAt == nil {
-			now := e.Time
-			invocation.StartedAt = &now
-		}
-		invocation.Summary = p.Summary
-		invocation.Reason = ""
-		invocation.NextAttemptAt = nil
-		s.Invocations[e.EntityID] = invocation
-	case *model.InvocationWaiting:
-		invocation := s.Invocations[e.EntityID]
-		invocation.Status = "WAITING"
-		invocation.Reason = p.Reason
-		invocation.NextAttemptAt = p.NextAttemptAt
-		s.Invocations[e.EntityID] = invocation
-	case *model.InvocationCompleted:
-		invocation := s.Invocations[e.EntityID]
-		now := e.Time
-		invocation.Status = "COMPLETED"
-		invocation.CompletedAt = &now
-		invocation.ResultMessageID = p.ResultMessageID
-		invocation.Summary = p.Summary
-		s.Invocations[e.EntityID] = invocation
-	case *model.InvocationRejected:
-		invocation := s.Invocations[e.EntityID]
-		now := e.Time
-		if e.Type == "invocation.expire" {
-			invocation.Status = "EXPIRED"
-		} else if e.Type == "invocation.cancel" {
-			invocation.Status = "CANCELLED"
-		} else {
-			invocation.Status = "REJECTED"
-		}
-		invocation.CompletedAt = &now
-		invocation.Reason = p.Reason
-		s.Invocations[e.EntityID] = invocation
-	case *model.InvocationDeliveryFailed:
-		invocation := s.Invocations[e.EntityID]
-		now := e.Time
-		status := "FAILED"
-		if p.Final {
-			status = "EXHAUSTED"
-		}
-		if invocation.Status == "PENDING" || invocation.Status == "NOTIFIED" {
-			if hasSuccessfulDelivery(*s, e.EntityID) {
-				invocation.Status = "NOTIFIED"
-			} else {
-				invocation.Status = "PENDING"
-			}
-		}
-		s.Invocations[e.EntityID] = invocation
-		delivery := s.InvocationDeliveries[p.DeliveryID]
-		delivery.Status = status
-		delivery.FailedAt = &now
-		delivery.NextRetryAt = p.NextRetry
-		delivery.Error = p.Error
-		s.InvocationDeliveries[p.DeliveryID] = delivery
-	case *model.RuntimeRegistered:
-		kind := effectiveRuntimeKind(p.Kind, p.Connector)
-		s.AgentRuntimes[e.EntityID] = model.AgentRuntime{
-			ID: e.EntityID, AgentID: p.AgentID, Kind: kind,
-			Connector: p.Connector, ConfigReference: p.ConfigReference, HostID: p.HostID,
-			Status: "OFFLINE", Health: "UNKNOWN",
-			MaxConcurrent: p.MaxConcurrent, Scopes: p.Scopes, Capabilities: p.Capabilities,
-			RegisteredAt: e.Time, LastChangedBy: e.Actor,
-		}
-		if _, configured := s.InvocationPolicies[p.AgentID]; !configured {
-			if kind == model.RuntimeKindInteractive || p.Connector == "INTERACTIVE" {
-				s.InvocationPolicies[p.AgentID] = model.InvocationPolicy{
-					AgentID: p.AgentID, Mode: "AUTOMATIC",
-					DefaultConsumerMode: model.ConsumerModeEither,
-					AllowedConsumerModes: []model.ConsumerMode{
-						model.ConsumerModeInteractiveOnly,
-						model.ConsumerModeWorkerOnly,
-						model.ConsumerModeEither,
-					},
-					RequireHumanForSensitive: true,
-					UpdatedBy:                e.Actor, UpdatedAt: e.Time,
-					CreatedAt: e.Time, CreatedSequence: e.Sequence, UpdatedSequence: e.Sequence,
-				}
-			}
-		}
-	case *model.RuntimeConfigured:
-		runtime := s.AgentRuntimes[e.EntityID]
-		runtime.Kind = effectiveRuntimeKind(p.Kind, p.Connector)
-		runtime.Connector = p.Connector
-		runtime.ConfigReference = p.ConfigReference
-		runtime.HostID = p.HostID
-		runtime.EndpointID = ""
-		runtime.MaxConcurrent = p.MaxConcurrent
-		runtime.Scopes = p.Scopes
-		runtime.Capabilities = p.Capabilities
-		runtime.Status = "OFFLINE"
-		runtime.Health = "UNKNOWN"
-		runtime.Reason = ""
-		runtime.LastChangedBy = e.Actor
-		s.AgentRuntimes[e.EntityID] = runtime
-	case *model.RuntimeHeartbeat:
-		runtime := s.AgentRuntimes[e.EntityID]
-		runtime.Status = "ONLINE"
-		runtime.Health = p.Health
-		runtime.EndpointID = p.EndpointID
-		runtime.ActiveInvocations = p.ActiveInvocations
-		runtime.LastSeenAt = e.Time
-		runtime.LastChangedBy = e.Actor
-		runtime.Reason = ""
-		s.AgentRuntimes[e.EntityID] = runtime
-	case *model.RuntimeStatusChanged:
+	case *model.AgentRevoked:
 		if e.Type == "agent.revoke" {
 			a := s.Agents[e.EntityID]
 			a.Status = "REVOKED"
 			s.Agents[e.EntityID] = a
-			// Cascade revocation to the principal's runtimes so neither the
-			// delivery coordinator nor a consumer can route new work to them.
-			for rid, rt := range s.AgentRuntimes {
-				if rt.AgentID == e.EntityID && rt.Status != "REVOKED" {
-					rt.Status, rt.Reason, rt.LastChangedBy = "REVOKED", "agent revoked", e.Actor
-					rt.UpdatedAt, rt.UpdatedSequence = e.Time, e.Sequence
-					s.AgentRuntimes[rid] = rt
-				}
-			}
-			break
-		}
-		runtime := s.AgentRuntimes[e.EntityID]
-		switch e.Type {
-		case "runtime.offline":
-			runtime.Status = "OFFLINE"
-			runtime.Health = "UNKNOWN"
-			runtime.EndpointID = ""
-			runtime.ActiveInvocations = nil
-		case "runtime.drain":
-			runtime.Status = "DRAINING"
-		case "runtime.resume":
-			runtime.Status = "OFFLINE"
-		case "runtime.revoke":
-			runtime.Status = "REVOKED"
-		case "runtime.delete":
-			delete(s.AgentRuntimes, e.EntityID)
-			return nil
-		}
-		runtime.Reason = p.Reason
-		runtime.LastChangedBy = e.Actor
-		s.AgentRuntimes[e.EntityID] = runtime
-	case *model.InvocationPolicyUpdated:
-		previous := s.InvocationPolicies[e.EntityID]
-		createdAt, createdSequence := previous.CreatedAt, previous.CreatedSequence
-		if createdAt.IsZero() {
-			createdAt, createdSequence = e.Time, e.Sequence
-		}
-		defaultConsumer := effectiveConsumerMode(p.DefaultConsumerMode)
-		allowedConsumers := p.AllowedConsumerModes
-		if len(allowedConsumers) == 0 {
-			allowedConsumers = []model.ConsumerMode{
-				model.ConsumerModeInteractiveOnly,
-				model.ConsumerModeWorkerOnly,
-				model.ConsumerModeEither,
-			}
-		}
-		s.InvocationPolicies[e.EntityID] = model.InvocationPolicy{
-			AgentID: e.EntityID, Mode: p.Mode, TrustedActors: p.TrustedActors,
-			AllowedScopes: p.AllowedScopes, DefaultConsumerMode: defaultConsumer,
-			AllowedConsumerModes:          allowedConsumers,
-			PreferredInteractiveRuntimeID: p.PreferredInteractiveRuntimeID,
-			RequireHumanForSensitive:      p.RequireHumanForSensitive,
-			UpdatedBy:                     e.Actor, UpdatedAt: e.Time,
-			CreatedAt: createdAt, CreatedSequence: createdSequence, UpdatedSequence: e.Sequence,
 		}
 	case *model.ProjectSettingsUpdated:
 		s.ProjectSettings = model.ProjectSettings{
@@ -465,9 +282,31 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			s.Documents[e.EntityID] = model.Document{ID: e.EntityID, Title: p.Title, Body: p.Body, Tags: p.Tags, Status: "ACTIVE", Version: 1, Author: e.Actor}
 		case "document.update":
 			d := s.Documents[e.EntityID]
-			d.Title = p.Title
-			d.Body = p.Body
-			d.Tags = p.Tags
+			d.Title, d.Body, d.Tags = p.Title, p.Body, p.Tags
+			d.Version++
+			s.Documents[e.EntityID] = d
+		case "document.edit":
+			d := s.Documents[e.EntityID]
+			if p.BodyEdit == nil {
+				return fmt.Errorf("document.edit has no body edit")
+			}
+			body, err := model.ApplyDocumentBodyEdit(d, *p.BodyEdit)
+			if err != nil {
+				return err
+			}
+			d.Title, d.Body, d.Tags = p.Title, body, p.Tags
+			d.Version++
+			s.Documents[e.EntityID] = d
+		case "document.patch":
+			d := s.Documents[e.EntityID]
+			if p.SectionPatch == nil {
+				return fmt.Errorf("document.patch has no section patch")
+			}
+			body, err := model.PatchDocumentSection(d, *p.SectionPatch)
+			if err != nil {
+				return err
+			}
+			d.Body = body
 			d.Version++
 			s.Documents[e.EntityID] = d
 		case "document.supersede":
@@ -482,15 +321,6 @@ func ApplyEvent(s *model.State, e model.Event) error {
 				s.Documents[p.ReplacementID] = nd
 			}
 		}
-	case *model.EnvSetPayload:
-		previous := s.Env[p.Key]
-		createdAt, createdSequence := previous.CreatedAt, previous.CreatedSequence
-		if createdAt.IsZero() {
-			createdAt, createdSequence = e.Time, e.Sequence
-		}
-		s.Env[p.Key] = model.EnvEntry{Key: p.Key, Value: p.Value, CreatedAt: createdAt, CreatedSequence: createdSequence, UpdatedAt: e.Time, UpdatedSequence: e.Sequence, UpdatedBy: e.Actor}
-	case *model.EnvDeletePayload:
-		delete(s.Env, p.Key)
 	case *model.ProviderRegistered:
 		// Registering a RETIRED name reactivates it and keeps its creation
 		// clock; stampEntity below advances the update clock.
@@ -528,22 +358,6 @@ func stampEntity(s *model.State, e model.Event) {
 		if value, ok := s.Tasks[e.EntityID]; ok {
 			stampClock(&value.EntityClock, e)
 			s.Tasks[e.EntityID] = value
-		}
-	case strings.HasPrefix(e.Type, "invocation."):
-		if value, ok := s.Invocations[e.EntityID]; ok {
-			value.UpdatedAt, value.UpdatedSequence = e.Time, e.Sequence
-			if value.CreatedAt.IsZero() {
-				value.CreatedAt, value.CreatedSequence = e.Time, e.Sequence
-			}
-			s.Invocations[e.EntityID] = value
-		}
-	case strings.HasPrefix(e.Type, "runtime."):
-		if value, ok := s.AgentRuntimes[e.EntityID]; ok {
-			if value.CreatedAt.IsZero() {
-				value.CreatedAt, value.CreatedSequence = e.Time, e.Sequence
-			}
-			value.UpdatedAt, value.UpdatedSequence = e.Time, e.Sequence
-			s.AgentRuntimes[e.EntityID] = value
 		}
 	case strings.HasPrefix(e.Type, "approval."):
 		if value, ok := s.Approvals[e.EntityID]; ok {
@@ -626,32 +440,6 @@ func defaultRisk(v string) string {
 		return "ROUTINE"
 	}
 	return strings.ToUpper(v)
-}
-func effectiveRuntimeKind(kind model.RuntimeKind, connector string) model.RuntimeKind {
-	if kind != "" {
-		return kind
-	}
-	if strings.EqualFold(connector, "INTERACTIVE") {
-		return model.RuntimeKindInteractive
-	}
-	return model.RuntimeKindWorker
-}
-func effectiveConsumerMode(mode model.ConsumerMode) model.ConsumerMode {
-	switch mode {
-	case model.ConsumerModeInteractiveOnly, model.ConsumerModeWorkerOnly, model.ConsumerModeEither:
-		return mode
-	default:
-		return model.ConsumerModeEither
-	}
-}
-func hasSuccessfulDelivery(state model.State, invocationID string) bool {
-	for _, delivery := range state.InvocationDeliveries {
-		if delivery.InvocationID == invocationID &&
-			(delivery.Status == "SUCCEEDED" || delivery.Status == "NOTIFIED") {
-			return true
-		}
-	}
-	return false
 }
 func initialRecipientStatus(kind string) string {
 	if kind == "FYI" {

@@ -116,14 +116,17 @@ func TestInitializeAndToolCatalog(t *testing.T) {
 		t.Fatalf("initialize did not report the supplied binary version: %s", out.String())
 	}
 	for _, want := range []string{
-		"outbuild", `"identity"`, `"get_started"`, "task_create", "message_post", "invocation_request",
-		"invocation_get", "invocation_redeliver", "invocation_policy_set",
-		"invocation_next", "invocation_listen", "invocation_claim",
-		"runtime_register", "runtime_configure", "runtime_heartbeat", "verify", `"agent_revoke"`,
+		"outbuild", `"identity"`, `"get_started"`, "task_create", "task_claim", "message_post",
+		"message_inbox", "verify", `"agent_revoke"`,
 		`"provider_list"`, `"provider_register"`, `"provider_retire"`,
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %s", want)
+		}
+	}
+	for _, removed := range []string{"invocation_", "runtime_", "env_"} {
+		if strings.Contains(out.String(), `"name":"`+removed) {
+			t.Errorf("removed tool family %s* is still advertised", removed)
 		}
 	}
 	if strings.Contains(out.String(), `"name":"agent_delete"`) {
@@ -150,11 +153,11 @@ func TestIdentityToolReportsConnectionActor(t *testing.T) {
 	instance, _ := testsupport.StartPersonalProject(t)
 	input := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"identity","arguments":{}}}` + "\n"
 	var output bytes.Buffer
-	resolution := identity.ActorResolution{Actor: "claude-axiom", Source: identity.ActorSourceHostBinding, HostLabel: "claude"}
+	resolution := identity.ActorResolution{Actor: "claude-axiom", Source: identity.ActorSourceLaunchBinding}
 	if err := Serve(instance, resolution, testServerVersion, strings.NewReader(input), &output); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.String(), `"actor":"claude-axiom"`) || !strings.Contains(output.String(), `"source":"host_binding"`) {
+	if !strings.Contains(output.String(), `"actor":"claude-axiom"`) || !strings.Contains(output.String(), `"source":"launch_binding"`) {
 		t.Fatalf("identity tool did not report the bound actor and resolution source: %s", output.String())
 	}
 }
@@ -190,7 +193,7 @@ func TestGetStartedToolReportsRegistrationState(t *testing.T) {
 	}
 
 	var after bytes.Buffer
-	registeredResolution := identity.ActorResolution{Actor: "claude-fresh-agent", Source: identity.ActorSourceHostBinding, HostLabel: "claude"}
+	registeredResolution := identity.ActorResolution{Actor: "claude-fresh-agent", Source: identity.ActorSourceLaunchBinding}
 	if err := Serve(instance, registeredResolution, testServerVersion, strings.NewReader(input), &after); err != nil {
 		t.Fatal(err)
 	}
@@ -199,41 +202,6 @@ func TestGetStartedToolReportsRegistrationState(t *testing.T) {
 	}
 	if !strings.Contains(after.String(), `"role":"MEMBER"`) {
 		t.Fatalf("expected role MEMBER in get_started response: %s", after.String())
-	}
-}
-
-func TestInvocationToolsReturnAndClaimWork(t *testing.T) {
-	instance, _ := testsupport.StartPersonalProject(t)
-	if _, err := instance.Register("claude-builder", "Builder", model.PrincipalAgent); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := instance.Execute("owner", "agent.activate", "claude-builder",
-		model.AgentActivated{Role: model.Role("MEMBER"), Scopes: []string{"src"}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := instance.Execute("claude-builder", "runtime.register", "runtime-builder",
-		model.RuntimeRegistered{AgentID: "claude-builder", Connector: "MCP", MaxConcurrent: 1}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := instance.Execute("claude-builder", "runtime.heartbeat", "runtime-builder",
-		model.RuntimeHeartbeat{Health: "HEALTHY"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := instance.Execute("owner", "invocation.request", "inv-mcp",
-		model.InvocationRequested{Target: "claude-builder", Instruction: "Exercise MCP"}); err != nil {
-		t.Fatal(err)
-	}
-	input := strings.Join([]string{
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"invocation_listen","arguments":{"runtime_id":"runtime-builder","wait_seconds":1}}}`,
-	}, "\n") + "\n"
-	var output bytes.Buffer
-	if err := Serve(instance, asActor("claude-builder"), testServerVersion, strings.NewReader(input), &output); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(output.String(), `"found":true`) ||
-		!strings.Contains(output.String(), `"claimed":true`) ||
-		!strings.Contains(output.String(), `"type":"invocation.claim"`) {
-		t.Fatalf("unexpected invocation tool output: %s", output.String())
 	}
 }
 
@@ -292,13 +260,13 @@ func TestAgentRegisterToolCreatesCredential(t *testing.T) {
 		t.Fatalf("agent_activate failed: %s", activateOut.String())
 	}
 
-	runtimeInput := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"runtime_register","arguments":{"id":"fresh-runtime","connector":"MCP","max_concurrent":1}}}` + "\n"
+	runtimeInput := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_create","arguments":{"id":"fresh-task","title":"fresh","repository":"r","branch":"main","resources":["src/fresh"]}}}` + "\n"
 	var runtimeOut bytes.Buffer
 	if e := Serve(instance, asActor("claude-fresh-agent"), testServerVersion, strings.NewReader(runtimeInput), &runtimeOut); e != nil {
 		t.Fatal(e)
 	}
 	if strings.Contains(runtimeOut.String(), `"error"`) {
-		t.Fatalf("runtime_register with the newly-registered agent's own signature failed: %s", runtimeOut.String())
+		t.Fatalf("task_create with the newly-registered agent's own signature failed: %s", runtimeOut.String())
 	}
 }
 

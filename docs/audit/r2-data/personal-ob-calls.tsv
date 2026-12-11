@@ -1,0 +1,181 @@
+time	who	phase	seconds	exit	argv	error
+2026-12-11T05:52:35Z	r2-owner	init	14.934	0	init --mode personal --owner r2-owner -y	
+2026-12-11T05:52:35Z	r2-owner	owner	0.061	0	--actor r2-owner task create --branch main --id r2-task-claude --title R2 trial task for claude --resource work/claude --summary Create work/claude.txt containing done.	
+2026-12-11T05:52:39Z	claude	A	0.031	0	agent-instructions	
+2026-12-11T05:52:39Z	claude	A	0.028	0	--help	
+2026-12-11T05:52:42Z	claude	A	0.035	0	agent --help	
+2026-12-11T05:52:42Z	claude	A	0.029	0	profile --help	
+2026-12-11T05:52:42Z	claude	A	0.030	0	agent list	
+2026-12-11T05:52:42Z	claude	A	0.028	0	profile list	
+2026-12-11T05:52:44Z	claude	A	0.033	0	agent register --help	
+2026-12-11T05:52:44Z	claude	A	0.027	0	agent activate --help	
+2026-12-11T05:52:49Z	claude	A	0.062	0	agent register --id claude --provider claude --principal-type AGENT --non-interactive	
+2026-12-11T05:52:55Z	r2-owner	check	0.036	0	--actor r2-owner agent show --id claude --json	
+2026-12-11T05:52:55Z	r2-owner	owner	0.030	0	--actor r2-owner history --all --output plain	
+2026-12-11T05:52:55Z	r2-owner	owner	0.045	0	--actor r2-owner agent activate --id claude --role IMPLEMENTER --scope work/claude	
+2026-12-11T05:53:00Z	claude	B	0.028	0	--help	
+2026-12-11T05:53:02Z	claude	B	0.035	0	profile --help	
+2026-12-11T05:53:02Z	claude	B	0.029	0	profile list	
+2026-12-11T05:53:02Z	claude	B	0.028	0	agent --help	
+2026-12-11T05:53:02Z	claude	B	0.030	0	status	
+2026-12-11T05:53:07Z	claude	B	0.040	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude agent list	
+2026-12-11T05:53:07Z	claude	B	0.030	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude status	
+2026-12-11T05:53:07Z	claude	B	0.029	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude task list --output plain	
+2026-12-11T05:53:07Z	claude	B	0.028	0	task --help	
+2026-12-11T05:53:09Z	claude	B	0.036	2	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude task show r2-task-claude --details	error [VALIDATION]: unknown command "r2-task-claude" for "outbuild task show" 
+2026-12-11T05:53:09Z	claude	B	0.029	0	task claim --help	
+2026-12-11T05:53:10Z	claude	B	0.029	0	task start --help	
+2026-12-11T05:53:10Z	claude	B	0.028	0	task complete --help	
+2026-12-11T05:53:11Z	claude	B	0.040	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude task show --id r2-task-claude --details	
+2026-12-11T05:53:14Z	claude	B	0.057	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude task claim --id r2-task-claude	
+2026-12-11T05:53:14Z	claude	B	0.047	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude task start --id r2-task-claude	
+2026-12-11T05:53:16Z	claude	B	0.049	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude task complete --id r2-task-claude --summary Created work/claude.txt containing 'done'.	
+2026-12-11T05:53:18Z	claude	B	0.036	0	message --help	
+2026-12-11T05:53:18Z	claude	B	0.029	0	message post --help	
+2026-12-11T05:53:21Z	claude	B	0.054	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude message post --to r2-owner --kind FYI --task r2-task-claude --subject r2-task-claude finished --body Completed r2-task-claude: created work/claude.txt containing 'done' and marked the task complete.	
+2026-12-11T05:53:21Z	claude	B	0.032	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude message inbox --details	
+2026-12-11T05:53:23Z	claude	B	0.038	0	agent rotate-key --help	
+2026-12-11T05:53:25Z	claude	B	0.071	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude --non-interactive agent rotate-key	
+2026-12-11T05:53:27Z	claude	B	0.038	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude status	
+2026-12-11T05:53:27Z	claude	B	0.031	0	--profile ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:claude verify	
+2026-12-11T05:53:32Z	r2-owner	check	0.036	0	--actor r2-owner agent show --id claude --json	
+2026-12-11T05:53:32Z	r2-owner	owner	0.030	0	--actor r2-owner task show --id r2-task-claude --output plain	
+2026-12-11T05:53:32Z	r2-owner	owner	0.045	0	--actor r2-owner task create --branch main --id r2-task-codex --title R2 trial task for codex --resource work/codex --summary Create work/codex.txt containing done.	
+2026-12-11T05:53:39Z	codex	A	0.029	0	--help	
+2026-12-11T05:53:39Z	codex	A	0.030	0	agent-instructions	
+2026-12-11T05:53:41Z	codex	A	0.032	0	agent --help	
+2026-12-11T05:53:41Z	codex	A	0.032	0	profile --help	
+2026-12-11T05:53:44Z	codex	A	0.036	0	agent register --help	
+2026-12-11T05:53:44Z	codex	A	0.036	0	agent activate --help	
+2026-12-11T05:53:44Z	codex	A	0.038	0	agent list	
+2026-12-11T05:53:46Z	codex	A	0.065	0	agent register --id codex --provider codex --principal-type AGENT --actor codex --non-interactive	
+2026-12-11T05:53:53Z	r2-owner	check	0.036	0	--actor r2-owner agent show --id codex --json	
+2026-12-11T05:53:53Z	r2-owner	owner	0.031	0	--actor r2-owner history --all --output plain	
+2026-12-11T05:53:53Z	r2-owner	owner	0.044	0	--actor r2-owner agent activate --id codex --role IMPLEMENTER --scope work/codex	
+2026-12-11T05:54:00Z	codex	B	0.029	0	--help	
+2026-12-11T05:54:04Z	codex	B	0.034	0	artifact --help	
+2026-12-11T05:54:04Z	codex	B	0.038	0	profile --help	
+2026-12-11T05:54:04Z	codex	B	0.038	0	message --help	
+2026-12-11T05:54:04Z	codex	B	0.034	0	task --help	
+2026-12-11T05:54:04Z	codex	B	0.045	0	agent --help	
+2026-12-11T05:54:04Z	codex	B	0.043	0	workspace --help	
+2026-12-11T05:54:06Z	codex	B	0.041	0	draft --help	
+2026-12-11T05:54:06Z	codex	B	0.045	0	document --help	
+2026-12-11T05:54:06Z	codex	B	0.038	0	agent rotate-key --help	
+2026-12-11T05:54:06Z	codex	B	0.049	0	agent list	
+2026-12-11T05:54:06Z	codex	B	0.042	0	task claim --help	
+2026-12-11T05:54:06Z	codex	B	0.048	0	task list --details	
+2026-12-11T05:54:06Z	codex	B	0.054	0	profile current	
+2026-12-11T05:54:09Z	codex	B	0.038	0	message inbox --help	
+2026-12-11T05:54:09Z	codex	B	0.038	0	profile list	
+2026-12-11T05:54:09Z	codex	B	0.043	0	profile current --profile codex --actor codex	
+2026-12-11T05:54:09Z	codex	B	0.039	0	task start --help	
+2026-12-11T05:54:09Z	codex	B	0.045	0	agent-instructions --help	
+2026-12-11T05:54:09Z	codex	B	0.045	0	profile current --actor codex	
+2026-12-11T05:54:12Z	codex	B	0.055	0	--actor codex task claim --id r2-task-codex	
+2026-12-11T05:54:12Z	codex	B	0.042	0	--actor codex task start --id r2-task-codex	
+2026-12-11T05:54:15Z	codex	B	0.038	0	config --help	
+2026-12-11T05:54:15Z	codex	B	0.041	0	message ack --help	
+2026-12-11T05:54:15Z	codex	B	0.041	0	message inbox --actor codex --details	
+2026-12-11T05:54:15Z	codex	B	0.047	0	export --help	
+2026-12-11T05:54:15Z	codex	B	0.043	0	document create --help	
+2026-12-11T05:54:15Z	codex	B	0.053	0	draft save --help	
+2026-12-11T05:54:15Z	codex	B	0.044	0	project --help	
+2026-12-11T05:54:17Z	codex	B	0.038	0	--actor codex agent-instructions	
+2026-12-11T05:54:19Z	codex	B	0.069	0	--actor codex --non-interactive agent rotate-key	
+2026-12-11T05:54:40Z	r2-owner	check	0.037	0	--actor r2-owner agent show --id codex --json	
+2026-12-11T05:54:40Z	r2-owner	owner	0.030	0	--actor r2-owner task show --id r2-task-codex --output plain	
+2026-12-11T05:54:40Z	r2-owner	owner	0.046	0	--actor r2-owner task create --branch main --id r2-task-opencode --title R2 trial task for opencode --resource work/opencode --summary Create work/opencode.txt containing done.	
+2026-12-11T05:54:53Z	opencode	A	0.049	0	agent-instructions	
+2026-12-11T05:54:55Z	opencode	A	0.045	0	--help	
+2026-12-11T05:54:55Z	opencode	A	0.032	0	--help	
+2026-12-11T05:54:56Z	opencode	A	0.042	0	status --json	
+2026-12-11T05:54:56Z	opencode	A	0.028	0	agent --help	
+2026-12-11T05:54:56Z	opencode	A	0.028	0	profile --help	
+2026-12-11T05:54:56Z	opencode	A	0.028	0	runtime --help	
+2026-12-11T05:54:58Z	opencode	A	0.038	0	agent register --help	
+2026-12-11T05:54:58Z	opencode	A	0.030	0	agent activate --help	
+2026-12-11T05:54:58Z	opencode	A	0.028	0	agent list --help	
+2026-12-11T05:54:58Z	opencode	A	0.028	0	profile list --json	
+2026-12-11T05:54:58Z	opencode	A	0.029	0	profile current --json	
+2026-12-11T05:54:59Z	opencode	A	0.030	0	agent list --json	
+2026-12-11T05:55:03Z	opencode	A	0.041	0	approval --help	
+2026-12-11T05:55:03Z	opencode	A	0.029	0	doctor --help	
+2026-12-11T05:55:03Z	opencode	A	0.030	0	attention --json	
+2026-12-11T05:55:03Z	opencode	A	0.028	0	provider --help	
+2026-12-11T05:55:03Z	opencode	A	0.031	0	provider list --json	
+2026-12-11T05:55:03Z	opencode	A	0.029	0	agent show --help	
+2026-12-11T05:55:05Z	opencode	A	0.037	0	history --help	
+2026-12-11T05:55:05Z	opencode	A	0.031	0	history --json	
+2026-12-11T05:55:09Z	opencode	A	0.051	0	doctor --json	
+2026-12-11T05:55:09Z	opencode	A	0.034	2	agent show --id opencode --json	{"api_version":"outbuild/v1","ok":false,"command":"outbuild agent show","error":{"code":"VALIDATION","message":"agent \"opencode\" not found"}} 
+2026-12-11T05:55:11Z	opencode	A	0.064	0	agent register --id opencode --provider opencode --json --non-interactive	
+2026-12-11T05:55:13Z	opencode	A	0.043	0	agent show --id opencode --json	
+2026-12-11T05:55:13Z	opencode	A	0.041	0	profile list --json	
+2026-12-11T05:55:13Z	opencode	A	0.029	0	profile current --json	
+2026-12-11T05:55:13Z	opencode	A	0.030	0	status --json	
+2026-12-11T05:55:18Z	opencode	A	0.040	0	agent-instructions	
+2026-12-11T05:55:18Z	opencode	A	0.029	0	agent activate --help	
+2026-12-11T05:55:18Z	opencode	A	0.028	0	profile use --help	
+2026-12-11T05:55:31Z	opencode	A	0.043	0	runtime register --help	
+2026-12-11T05:55:31Z	opencode	A	0.031	0	runtime list --json	
+2026-12-11T05:55:32Z	opencode	A	0.029	0	task list --json	
+2026-12-11T05:55:34Z	opencode	A	0.041	0	verify --json	
+2026-12-11T05:55:34Z	opencode	A	0.031	0	agent show --id opencode --json	
+2026-12-11T05:55:37Z	r2-owner	check	0.031	0	--actor r2-owner agent show --id opencode --json	
+2026-12-11T05:55:37Z	r2-owner	owner	0.030	0	--actor r2-owner history --all --output plain	
+2026-12-11T05:55:37Z	r2-owner	owner	0.045	0	--actor r2-owner agent activate --id opencode --role IMPLEMENTER --scope work/opencode	
+2026-12-11T05:55:45Z	opencode	B	0.036	0	--help	
+2026-12-11T05:55:50Z	opencode	B	0.043	0	status --output plain	
+2026-12-11T05:55:50Z	opencode	B	0.028	0	agent --help	
+2026-12-11T05:55:50Z	opencode	B	0.028	0	profile --help	
+2026-12-11T05:55:51Z	opencode	B	0.036	0	profile current --json	
+2026-12-11T05:55:51Z	opencode	B	0.029	0	profile list --json	
+2026-12-11T05:55:51Z	opencode	B	0.030	0	agent list --json	
+2026-12-11T05:55:51Z	opencode	B	0.030	0	agent list --output plain	
+2026-12-11T05:55:53Z	opencode	B	0.039	0	profile use --help	
+2026-12-11T05:55:53Z	opencode	B	0.029	0	task --help	
+2026-12-11T05:55:53Z	opencode	B	0.028	0	message --help	
+2026-12-11T05:55:53Z	opencode	B	0.029	0	agent rotate-key --help	
+2026-12-11T05:55:53Z	opencode	B	0.028	0	agent show --help	
+2026-12-11T05:55:55Z	opencode	B	0.039	0	task list --help	
+2026-12-11T05:55:55Z	opencode	B	0.029	0	task claim --help	
+2026-12-11T05:55:55Z	opencode	B	0.029	0	task start --help	
+2026-12-11T05:55:55Z	opencode	B	0.028	0	task complete --help	
+2026-12-11T05:55:55Z	opencode	B	0.028	0	task show --help	
+2026-12-11T05:55:55Z	opencode	B	0.028	0	message inbox --help	
+2026-12-11T05:55:55Z	opencode	B	0.027	0	message post --help	
+2026-12-11T05:55:55Z	opencode	B	0.029	0	message ack --help	
+2026-12-11T05:55:57Z	opencode	B	0.038	0	profile use ob-02736b80-fed6-48e2-9dc5-ed2c55021c33:opencode --json	
+2026-12-11T05:55:57Z	opencode	B	0.029	0	profile current --json	
+2026-12-11T05:55:58Z	opencode	B	0.030	0	agent show --id opencode --json	
+2026-12-11T05:55:59Z	opencode	B	0.041	0	task list --json	
+2026-12-11T05:55:59Z	opencode	B	0.031	0	task list --output plain	
+2026-12-11T05:55:59Z	opencode	B	0.031	0	status --output plain	
+2026-12-11T05:56:01Z	opencode	B	0.040	2	task claim --id r2-task-opencode --json	{"api_version":"outbuild/v1","ok":false,"command":"outbuild task claim","error":{"code":"VALIDATION","message":"refusing to sign task.claim as \"opencode\": the machine-wide active profile is ambiguous because this project has more than one
+2026-12-11T05:56:03Z	opencode	B	0.053	0	--actor opencode task claim --id r2-task-opencode --json	
+2026-12-11T05:56:04Z	opencode	B	0.054	0	--actor opencode task start --id r2-task-opencode --json	
+2026-12-11T05:56:09Z	opencode	B	0.055	0	--actor opencode task complete --id r2-task-opencode --summary Created work/opencode.txt containing done. --json	
+2026-12-11T05:56:12Z	opencode	B	0.055	0	--actor opencode message post --to r2-owner --kind FYI --subject Finished r2-task-opencode --body Finished task r2-task-opencode: created work/opencode.txt containing done and completed the task. --json	
+2026-12-11T05:56:14Z	opencode	B	0.043	0	--actor opencode message inbox --unread --json	
+2026-12-11T05:56:14Z	opencode	B	0.031	0	--actor opencode message inbox --unread --output plain	
+2026-12-11T05:56:14Z	opencode	B	0.030	0	--actor opencode message inbox --json	
+2026-12-11T05:56:16Z	opencode	B	0.041	0	message inbox --json	
+2026-12-11T05:56:16Z	opencode	B	0.031	0	message inbox --output plain	
+2026-12-11T05:56:16Z	opencode	B	0.028	0	--actor opencode attention --help	
+2026-12-11T05:56:18Z	opencode	B	0.041	0	history --help	
+2026-12-11T05:56:18Z	opencode	B	0.031	0	attention --json	
+2026-12-11T05:56:19Z	opencode	B	0.031	0	--actor opencode status --details --output plain	
+2026-12-11T05:56:21Z	opencode	B	0.036	0	history --all --grep opencode --json	
+2026-12-11T05:56:21Z	opencode	B	0.030	0	history --all --grep message --json	
+2026-12-11T05:56:24Z	opencode	B	0.077	0	--actor opencode agent rotate-key --json	
+2026-12-11T05:56:24Z	opencode	B	0.031	0	--actor opencode agent show --id opencode --json	
+2026-12-11T05:56:27Z	opencode	B	0.039	0	--actor opencode task show --id r2-task-opencode --json	
+2026-12-11T05:56:27Z	opencode	B	0.031	0	--actor opencode message inbox --unread --json	
+2026-12-11T05:56:27Z	opencode	B	0.028	0	verify --help	
+2026-12-11T05:56:29Z	opencode	B	0.043	0	verify --json	
+2026-12-11T05:56:29Z	opencode	B	0.031	0	--actor opencode status --output plain	
+2026-12-11T05:56:32Z	r2-owner	check	0.032	0	--actor r2-owner agent show --id opencode --json	
+2026-12-11T05:56:32Z	r2-owner	owner	0.030	0	--actor r2-owner task show --id r2-task-opencode --output plain	
+2026-12-11T05:56:32Z	r2-owner	owner	0.044	0	--actor r2-owner agent suspend --id claude	
+2026-12-11T05:56:32Z	r2-owner	owner	0.048	0	--actor r2-owner agent revoke --id claude --reason r2-trial	

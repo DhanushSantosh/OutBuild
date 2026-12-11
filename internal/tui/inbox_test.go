@@ -74,7 +74,7 @@ func TestAckThenCompleteActionMessage(t *testing.T) {
 	}
 }
 
-func TestAckThenResolveBlocker(t *testing.T) {
+func TestAckClosesBlocker(t *testing.T) {
 	s := newTestService(t)
 	registerAgent(t, s, "claude-builder", model.Role("MEMBER"), "src")
 	if _, e := s.Execute("owner", "message.post", "msg-2", model.MessagePosted{Kind: "BLOCKER", To: []string{"claude-builder"}, Subject: "CI is down"}); e != nil {
@@ -90,18 +90,14 @@ func TestAckThenResolveBlocker(t *testing.T) {
 	if m.err != nil {
 		t.Fatalf("ack failed: %v", m.err)
 	}
-	m = pressKey(t, m, keyText("v"))
-	if m.err != nil {
-		t.Fatalf("resolve failed: %v", m.err)
-	}
 
 	st, e := s.State()
 	if e != nil {
 		t.Fatal(e)
 	}
 	for _, r := range st.Messages["msg-2"].Recipients {
-		if r.Principal == "claude-builder" && r.Status != "RESOLVED" {
-			t.Fatalf("status = %q, want RESOLVED", r.Status)
+		if r.Principal == "claude-builder" && r.Status != "ACKNOWLEDGED" {
+			t.Fatalf("status = %q, want ACKNOWLEDGED", r.Status)
 		}
 	}
 }

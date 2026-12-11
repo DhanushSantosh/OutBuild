@@ -31,8 +31,7 @@ Verification can check actor intent, authority receipts, a sequence range, or th
 - A valid actor signature proves possession of the corresponding private key and the canonical intent bytes.
 - A valid authority receipt proves that the authority committed the event at the stated sequence and head.
 - Hash-chain verification detects missing, reordered, or altered events.
-- A claim proves runtime acknowledgement under current routing rules.
-- Delivery evidence proves only the recorded connector actions.
+- A task claim proves the actor held the lease under the project's rules at that sequence.
 
 ## Idempotent retries
 

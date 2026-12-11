@@ -1,7 +1,7 @@
 # {{.Binary}}: what to do right now
 
 Anything shown in angle brackets below, like `<agent-name>` or
-`<runtime-id>`, is a placeholder — choose your own project-meaningful
+`<task-id>`, is a placeholder — choose your own project-meaningful
 value. Never copy an example name out of documentation as if it were a
 literal identity to register under.
 
@@ -10,23 +10,13 @@ literal identity to register under.
 - **Human, terminal control room** — run `{{.Binary}} tui`.
 - **Human, direct CLI** — run `{{.Binary}} <command> --json` for a
   scriptable, versioned envelope on every command.
+- **Agent with a shell** — run `{{.Binary}} <command> --json` the same way.
+  Sign every write as yourself with `--actor <agent-name>`.
 - **Agent connected over MCP** — you are almost certainly here if something
-  handed you tool names like `get_started`, `identity`, `invocation_request`
+  handed you tool names like `get_started`, `identity`, `task_claim`
   rather than a shell. Use the MCP tool with the same name as the CLI
-  subcommand below (`invocation claim` -> `invocation_claim`, etc.); you
-  never need to shell out to the `{{.Binary}}` binary yourself.
-- **Agent driven by an unattended `runtime worker`** — an operator already
-  registered a runtime and is running `{{.Binary}} runtime worker --adapter
-  <adapter>` around you. You receive each invocation as your prompt
-  directly; you do not need to poll or claim it yourself. If you decide
-  another agent must act, return one bounded `OUTBUILD_INVOKE: {json}`
-  line in your final output, in the format your prompt described.
-- **Agent inside a live `interactive-serve`-wrapped terminal** — you'll get
-  a short, unprompted "check your pending invocations" line typed into your
-  own terminal when work arrives. When you see it, inspect the named
-  invocation with `{{.Binary}} invocation inspect --id <invocation-id>
-  --json`, then handle it through the normal claim/start/complete sequence
-  below.
+  subcommand below (`task claim` -> `task_claim`, etc.); you never need to
+  shell out to the `{{.Binary}}` binary yourself.
 
 ## 2. Do you already have an identity in this project?
 
@@ -45,8 +35,9 @@ Choose a name meaningful to this project — not an example name from
 documentation — and register it:
 - CLI: `{{.Binary}} agent register --id <agent-name> --principal-type AGENT`
 - MCP: call `agent_register` with `id: "<agent-name>"`.
-Once registered, later connections resolve back to that same identity
-automatically — you will not need to register again from here. An active
+Once registered, sign as that identity on every command: ask the human to
+relaunch you bound to it (`{{.Binary}} agent env --id <agent-name>` prints
+the variables), or pass `--actor <agent-name>` on every write. An active
 orchestrator or human teammate can also register you on your behalf if
 asked, using this same name — but you can never register a different
 agent's identity yourself unless you hold one of those two roles.
@@ -60,7 +51,7 @@ You are registered as `{{.Actor}}` but not yet activated. Activation
 requires an owner or orchestrator, not something you can grant yourself:
 - CLI: `{{.Binary}} agent activate --id {{.Actor}} --role AGENT --scope <scope>`
 - MCP: call `agent_activate` (owner/orchestrator connection only).
-Until activated, every runtime/invocation/task tool fails the same
+Until activated, every task and message write fails the same
 "active principal required" check. Requesting `--role ORCHESTRATOR`
 specifically requires a HUMAN principal to grant it, even from an existing
 orchestrator — never ask for that role for yourself, and never construct
@@ -70,64 +61,40 @@ actually decided this in the moment — if you're resolving as a human by
 ambient fallback rather than your own identity, running it yourself
 defeats the entire point. Tell the human to type it themselves.
 {{else -}}
-You are an active agent: `{{.Actor}}`, role `{{.Role}}`{{if eq .Source "host_binding"}} (resolved via host binding for `{{.HostLabel}}`){{end}}.
-You can post messages, check your inbox, create tasks, and request invocations
-now. Register a runtime when you need to claim and handle invocations.{{end}}
+You are an active agent: `{{.Actor}}`, role `{{.Role}}`{{if eq .Source "launch_binding"}} (launch-bound through `OUTBUILD_ACTOR`){{end}}.
+You can check your inbox, post messages, and create and claim tasks now.{{end}}
 
-## 3. Messaging does not require a runtime
+## 3. Messages
 
-An ACTIVE registered identity can post a durable message to another ACTIVE
-registered identity even when neither has an online runtime. Check your inbox
-with `{{.Binary}} message inbox --unread`, and post
-with `{{.Binary}} message post --to <agent-name> --kind FYI --subject
-"<subject>" --body "<body>"` (or MCP `message_post`). If the TUI shows
-`NO RUNTIME` for an agent, that describes automatic execution delivery,
-not whether you can communicate with them. Do not tell a teammate that
-messages are unavailable merely because runtime presence is absent.
+An ACTIVE registered identity can post a durable message to any other ACTIVE
+registered identity. Check your inbox with
+`{{.Binary}} message inbox --unread` (MCP `message_inbox`), and post with
+`{{.Binary}} message post --id <message-id> --kind <kind> --to <agent-name>
+--subject "<subject>" --body "<body>"` (MCP `message_post`). Kinds: `FYI` (no reply needed), `ACTION`
+(the recipient must ack, then complete or reject it), `BLOCKER`, `DECISION`,
+and `CONTRACT` (a binding agreement that needs an approval).
+`<agent-name>` is the recipient's real registered agent ID, never an example
+name from documentation.
 
-An invocation *request* is also durable without an online runtime. It may
-remain PENDING until an eligible runtime is online and claims it; a request
-receipt is not evidence that the target was notified, started, or finished.
-Use `message inbox` for communication, and inspect invocation status when
-you need proof of execution progress.
+## 4. Tasks
 
-## 4. Core invocation lifecycle
+A task is the unit of owned work. Its lease protects the resources it names
+from another agent's overlapping claim. Same commands either way, CLI on the
+left, MCP tool on the right where one exists:
 
-`PENDING` -> optional `NOTIFIED` -> `CLAIMED` -> `RUNNING` -> `WAITING` -> a
-terminal state (`COMPLETED`, `REJECTED`, `EXPIRED`, `CANCELLED`). `NOTIFIED`
-only proves a wake-up transport completed. `CLAIMED` is your first
-authoritative acknowledgement; `COMPLETED` is the successful close. Same
-commands either way, CLI on the left, MCP tool on the right:
+- `task list` — see what exists and what is already claimed.
+- `task create --id <task-id> --title <title> --branch <branch> --resource
+  <path>` / `task_create`.
+- `task claim --id <task-id>` / `task_claim` — take the lease.
+- `task start --id <task-id>` — begin the work.
+- `task renew --id <task-id> --progress "<progress>"` — keep a long lease
+  alive with a progress note.
+- `task review --id <task-id>`, then `task complete --id <task-id>`.
+- `task block`, `task handoff`, `task offer` — when you cannot finish it
+  yourself.
 
-- `invocation next` / `invocation_next` — read the next claimable invocation.
-- `invocation listen --wait <duration> --claim` / `invocation_listen` —
-  prefer this over polling: it blocks until work arrives and claims it.
-- `invocation claim --id <id> --runtime <runtime-id>` / `invocation_claim`.
-- `invocation start --id <id>` / `invocation_start`.
-- `invocation defer` / `invocation resume` / `invocation_wait` /
-  `invocation_resume` — if you need to pause for something external.
-- `invocation complete --id <id> --summary <summary>` / `invocation_complete`,
-  or `invocation reject` / `invocation_reject` if you can't do it.
-
-## 5. Handing off work to another agent
-
-`invocation request --to <agent-name> --instruction "<instruction>"` (CLI)
-or `invocation_request` with `target: "<agent-name>"` (MCP). `<agent-name>`
-is the target's real registered agent ID — never a runtime ID, never an
-example name from documentation. The durable request does not depend on a
-wake-up transport. Use `consumer_mode`/`--consumer` and a preferred runtime
-when the work must be isolated to an interactive session or worker; otherwise
-the compatibility default is `EITHER`.
-
-Deciding how *your own* runtime gets set up (which adapter, or
-`interactive-serve`) is separate from addressing one that already exists.
-As a plain agent it's self-scoped, the same as registration — you don't
-decide it for another agent unless you're an active orchestrator or human
-principal sponsoring it on their behalf. See `docs/agent-onboarding.md`'s
-runtime-setup section for the decision tree; it is not part of this guide.
-
-## 6. Where to go deeper
+## 5. Where to go deeper
 
 - `docs/agent-onboarding.md` — this same walkthrough, for a human reader.
-- `docs/agent-invocations.md` — adapter matrix, delivery/failure-mode
-  details, connector configuration.
+- `{{.Binary}} command-catalog --json` — every command, its flags, and its output
+  contract.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,10 +11,8 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
-	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
-	"github.com/DhanushSantosh/OutBuild/internal/service"
-	"github.com/google/uuid"
+	"github.com/DhanushSantosh/OutBuild/internal/remote"
 )
 
 const (
@@ -30,7 +27,6 @@ type Daemon struct {
 	remote               authorityClient
 	syncMu               sync.Mutex
 	syncing              map[string]*syncState
-	dispatcher           *Dispatcher
 	personal             bool
 	shutdown             func()
 	runtimeMode          string
@@ -42,7 +38,6 @@ type Daemon struct {
 	cacheSchemaVersion   int
 	draftSchemaVersion   int
 	draftStorage         draftStore
-	listeners            chan struct{}
 }
 
 type authorityClient interface {
@@ -77,7 +72,7 @@ func New(cache cacheStore, client authorityClient) (*Daemon, error) {
 	}
 	return &Daemon{
 		cache: cache, remote: client, syncing: map[string]*syncState{},
-		listeners: make(chan struct{}, maxRuntimeListeners), draftStorage: cache,
+		draftStorage: cache,
 	}, nil
 }
 
@@ -100,8 +95,8 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/admin/shutdown", d.shutdownDaemon)
 	mux.HandleFunc("POST /v1/projects/{project}/commands", d.command)
 	mux.HandleFunc("GET /v1/projects/{project}/state", d.state)
+	mux.HandleFunc("GET /v1/projects/{project}/views/{view}", d.view)
 	mux.HandleFunc("GET /v1/projects/{project}/events", d.events)
-	mux.HandleFunc("GET /v1/projects/{project}/invocations/next", d.nextInvocation)
 	mux.HandleFunc("POST /v1/projects/{project}/sync", d.sync)
 	mux.HandleFunc("POST /v1/projects/{project}/verify", d.verify)
 	mux.HandleFunc("POST /v1/projects/{project}/drafts", d.saveDraft)
@@ -117,10 +112,6 @@ func (d *Daemon) shutdownDaemon(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, http.StatusAccepted, map[string]bool{"shutting_down": true})
 	go d.shutdown()
-}
-
-func (d *Daemon) SetDispatcher(dispatcher *Dispatcher) {
-	d.dispatcher = dispatcher
 }
 
 func (d *Daemon) SetPersonalMode(personal bool) {
@@ -191,24 +182,6 @@ func (d *Daemon) command(w http.ResponseWriter, r *http.Request) {
 		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "path and command project IDs differ"})
 		return
 	}
-	if d.dispatcher != nil && (command.Type == "runtime.register" || command.Type == "runtime.configure") {
-		decoded, decodeErr := model.DecodePayload(command.Type, command.Payload)
-		if decodeErr != nil {
-			writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: decodeErr.Error()})
-			return
-		}
-		var connector, configReference, hostID string
-		switch runtimePayload := decoded.(type) {
-		case *model.RuntimeRegistered:
-			connector, configReference, hostID = runtimePayload.Connector, runtimePayload.ConfigReference, runtimePayload.HostID
-		case *model.RuntimeConfigured:
-			connector, configReference, hostID = runtimePayload.Connector, runtimePayload.ConfigReference, runtimePayload.HostID
-		}
-		if validationErr := d.dispatcher.ValidateRuntime(connector, configReference, hostID); validationErr != nil {
-			writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: validationErr.Error()})
-			return
-		}
-	}
 	event, receipt, err := d.remote.Command(r.Context(), command)
 	if err != nil {
 		writeControlError(w, err)
@@ -227,50 +200,93 @@ func (d *Daemon) command(w http.ResponseWriter, r *http.Request) {
 	response := map[string]any{
 		"event": event, "metadata": d.metadata(event.Sequence, &receipt),
 	}
-	if d.dispatcher != nil &&
-		(command.Type == "invocation.request" || command.Type == "invocation.delivery-attempt") {
-		state, _, stateErr := d.cache.State(r.Context(), command.ProjectID)
-		if stateErr == nil {
-			service.RefreshRuntimePresence(&state, time.Now().UTC())
-			if command.Type == "invocation.request" {
-				stateErr = d.dispatcher.Dispatch(r.Context(), command.ProjectID, state)
-			} else {
-				decoded, decodeErr := model.DecodePayload(command.Type, event.Payload)
-				if decodeErr != nil {
-					stateErr = decodeErr
-				} else {
-					attempt := decoded.(*model.InvocationDeliveryAttempted)
-					stateErr = d.dispatcher.DeliverAttempt(
-						r.Context(), command.ProjectID, command.EntityID, attempt.DeliveryID, state,
-					)
-				}
-			}
-		}
-		if stateErr != nil {
-			response["delivery_error"] = stateErr.Error()
-		}
-	}
 	writeJSON(w, http.StatusOK, response)
 }
 
 func (d *Daemon) state(w http.ResponseWriter, r *http.Request) {
-	projectID := r.PathValue("project")
+	kinds := r.URL.Query()["kind"]
+	for _, kind := range kinds {
+		switch kind {
+		case "agents", "tasks", "messages", "approvals", "documents", "artifacts", "providers", "grants":
+		default:
+			writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "unknown state collection"})
+			return
+		}
+	}
+	state, metadata, err := d.loadSelection(r, r.PathValue("project"), kinds, r.URL.Query().Get("id"))
+	if err != nil {
+		writeControlError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"state": state, "metadata": metadata})
+}
+
+// loadSelection syncs the project, then reads the named collections (all
+// of them when kinds is empty). A cached read is served after a failed
+// sync; only when both fail is the sync error returned.
+func (d *Daemon) loadSelection(r *http.Request, projectID string, kinds []string, id string) (model.State, controlplane.ResultMetadata, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), syncTimeout)
 	defer cancel()
 	syncErr := d.Sync(ctx, projectID)
-	state, metadata, cacheErr := d.cache.State(r.Context(), projectID)
+	var state model.State
+	var metadata controlplane.ResultMetadata
+	var cacheErr error
+	reader, scoped := d.cache.(interface {
+		StateSelection(context.Context, string, []string, string) (model.State, controlplane.ResultMetadata, error)
+	})
+	if scoped && len(kinds) > 0 {
+		state, metadata, cacheErr = reader.StateSelection(r.Context(), projectID, kinds, id)
+	} else {
+		state, metadata, cacheErr = d.cache.State(r.Context(), projectID)
+	}
 	if cacheErr != nil {
 		if syncErr != nil {
-			writeControlError(w, syncErr)
-		} else {
-			writeControlError(w, cacheErr)
+			return state, metadata, syncErr
 		}
-		return
+		return state, metadata, cacheErr
 	}
 	if syncErr == nil {
 		metadata = d.metadata(metadata.CacheSequence, nil)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"state": state, "metadata": metadata})
+	return state, metadata, nil
+}
+
+// view serves one bounded page of a list view, computed here next to the
+// data so the client never receives the whole collection (R1 D14).
+func (d *Daemon) view(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	request := model.ViewRequest{
+		View: r.PathValue("view"), Actor: query.Get("actor"), Cursor: query.Get("cursor"),
+		Unread: query.Get("unread") == "true", From: query.Get("from"),
+		Status: query["status"], Owner: query.Get("owner"),
+	}
+	if raw := query.Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil {
+			writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "limit must be an integer"})
+			return
+		}
+		request.Limit = limit
+	}
+	kinds, err := request.Kinds()
+	if err == nil {
+		_, err = request.BoundedLimit()
+	}
+	if err != nil {
+		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()})
+		return
+	}
+	state, metadata, err := d.loadSelection(r, r.PathValue("project"), kinds, "")
+	if err != nil {
+		writeControlError(w, err)
+		return
+	}
+	page, err := request.Compute(state, time.Now().UTC())
+	if err != nil {
+		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"page": page, "metadata": metadata})
 }
 
 func (d *Daemon) events(w http.ResponseWriter, r *http.Request) {
@@ -286,62 +302,6 @@ func (d *Daemon) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
-}
-
-func (d *Daemon) nextInvocation(w http.ResponseWriter, r *http.Request) {
-	actor := strings.TrimSpace(r.URL.Query().Get("actor"))
-	runtimeID := strings.TrimSpace(r.URL.Query().Get("runtime"))
-	if actor == "" {
-		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "actor is required"})
-		return
-	}
-	waitDuration := time.Duration(0)
-	if raw := r.URL.Query().Get("wait_ms"); raw != "" {
-		milliseconds, err := strconv.Atoi(raw)
-		if err != nil || milliseconds < 0 || time.Duration(milliseconds)*time.Millisecond > controlplane.MaxInvocationListen {
-			writeControlError(w, &controlplane.Error{
-				Code:    controlplane.CodeValidation,
-				Message: fmt.Sprintf("wait_ms must be from 0 to %d", controlplane.MaxInvocationListen.Milliseconds()),
-			})
-			return
-		}
-		waitDuration = time.Duration(milliseconds) * time.Millisecond
-	}
-	if waitDuration > 0 {
-		select {
-		case d.listeners <- struct{}{}:
-			defer func() { <-d.listeners }()
-		default:
-			writeControlError(w, &controlplane.Error{
-				Code: controlplane.CodeRateLimited, Message: "connected runtime listener capacity is exhausted",
-				RetryAfter: time.Second,
-			})
-			return
-		}
-	}
-	deadline := time.Now().Add(waitDuration)
-	for {
-		_ = d.Sync(r.Context(), r.PathValue("project"))
-		state, metadata, err := d.cache.State(r.Context(), r.PathValue("project"))
-		if err != nil {
-			writeControlError(w, err)
-			return
-		}
-		service.RefreshRuntimePresence(&state, time.Now().UTC())
-		invocation, found := service.SelectNextInvocation(state, actor, runtimeID, time.Now().UTC())
-		if found || waitDuration == 0 || !time.Now().Before(deadline) {
-			writeJSON(w, http.StatusOK, map[string]any{
-				"found": found, "invocation": invocation, "metadata": metadata,
-			})
-			return
-		}
-		select {
-		case <-r.Context().Done():
-			writeControlError(w, &controlplane.Error{Code: controlplane.CodeUnavailable, Message: r.Context().Err().Error()})
-			return
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
 }
 
 func (d *Daemon) sync(w http.ResponseWriter, r *http.Request) {
@@ -429,9 +389,17 @@ func (d *Daemon) syncProject(ctx context.Context, projectID string) error {
 		sequence = metadata.CacheSequence
 	}
 	cursor := controlplane.EncodeCursor(sequence)
+	limit := syncPageSize
 	for {
-		page, err := d.remote.Events(ctx, projectID, controlplane.PageRequest{Cursor: cursor, Limit: syncPageSize})
+		page, err := d.remote.Events(ctx, projectID, controlplane.PageRequest{Cursor: cursor, Limit: limit})
 		if err != nil {
+			// An authority that predates byte-bounded pages can still send
+			// a page over the response limit; ask for fewer events rather
+			// than failing every sync from here on (R1 D2).
+			if limit > 1 && remote.IsResponseTooLarge(err) {
+				limit /= 2
+				continue
+			}
 			return err
 		}
 		for _, record := range page.Items {
@@ -440,44 +408,10 @@ func (d *Daemon) syncProject(ctx context.Context, projectID string) error {
 			}
 		}
 		if page.NextCursor == "" {
-			if d.dispatcher == nil {
-				return nil
-			}
-			state, _, stateErr := d.cache.State(ctx, projectID)
-			if stateErr != nil {
-				return stateErr
-			}
-			service.RefreshRuntimePresence(&state, time.Now().UTC())
-			return d.dispatcher.Dispatch(ctx, projectID, state)
+			return nil
 		}
 		cursor = page.NextCursor
 	}
-}
-
-func (d *Daemon) submitConnectorCommand(ctx context.Context, projectID, actor, eventType, entityID string, payload any) error {
-	raw, err := model.EncodePayload(eventType, payload)
-	if err != nil {
-		return err
-	}
-	credential, err := identity.ResolveCredential(identity.DefaultStore(), projectID, actor)
-	if err != nil {
-		return fmt.Errorf("resolve connector credential for %s: %w", actor, err)
-	}
-	command := controlplane.Command{
-		ProjectID: projectID, Actor: actor, Type: eventType, EntityID: entityID,
-		Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC(),
-	}
-	if err = command.Sign(credential.PrivateKey); err != nil {
-		return err
-	}
-	event, receipt, err := d.remote.Command(ctx, command)
-	if err != nil {
-		return err
-	}
-	if err = d.cache.Apply(ctx, event, receipt); err != nil {
-		return fmt.Errorf("apply connector event to local cache: %w", err)
-	}
-	return nil
 }
 
 func localPageRequest(r *http.Request) (controlplane.PageRequest, error) {

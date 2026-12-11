@@ -5,13 +5,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/fsnotify/fsnotify"
 )
 
 type fsEventMsg struct{}
 
-// EnableFileWatch starts watching the runtime's events directory so the
+// EnableFileWatch starts watching the active runtime's state directory so the
 // TUI refreshes as soon as another CLI or MCP session commits a new signed
 // event, instead of requiring a manual 'r'. It is opt-in and separate from
 // New() so that tests constructing a Model directly never open a live OS
@@ -30,7 +31,7 @@ func (m *Model) EnableFileWatch() {
 				dir = configDir
 			}
 		case "personal":
-			dir = filepath.Join(m.svc.Store.Root, store.Runtime, "cache")
+			dir = filepath.Dir(runtimeinit.DatabasePath(m.svc.Store.Root))
 		}
 	}
 	if err := w.Add(dir); err != nil {

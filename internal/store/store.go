@@ -214,7 +214,7 @@ func ManagedFiles(config Config) map[string][]byte {
 	return map[string][]byte{
 		Bootstrap: bootstrap,
 		filepath.Join(Runtime, "AGENT_INSTRUCTIONS.md"): AgentInstructions(),
-		filepath.Join(Runtime, ".gitignore"):            []byte("cache/\ntmp/\n"),
+		filepath.Join(Runtime, ".gitignore"):            RuntimeGitignore(),
 	}
 }
 
@@ -246,4 +246,11 @@ func (s *Store) ManagedBootstrapValid() bool {
 func (s *Store) InstructionsPresent() bool {
 	info, err := os.Stat(filepath.Join(s.Root, Runtime, "AGENT_INSTRUCTIONS.md"))
 	return err == nil && info.Mode().IsRegular() && info.Size() > 0
+}
+
+// RuntimeGitignore keeps the runtime's local state out of version control:
+// the projection cache, temporary files, and data/, which holds the
+// Personal authority database and drafts.
+func RuntimeGitignore() []byte {
+	return []byte("cache/\ndata/\ntmp/\n")
 }

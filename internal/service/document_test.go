@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
@@ -66,5 +67,60 @@ func TestUpdateDocumentUsesExistingEventAndRejectsStaleVersion(t *testing.T) {
 	}
 	if err = s.Verify(0, 0); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDocumentSectionPatchUsesVersionAndKeepsOtherSections(t *testing.T) {
+	s := setup(t)
+	original := "# Guide\n\n## First\nold\n\n## Second\nleave this\n"
+	if _, err := s.Execute("owner", "document.create", "patch-guide",
+		model.DocumentPayload{Title: "Guide", Body: original, Tags: []string{"guide"}}); err != nil {
+		t.Fatal(err)
+	}
+	patch := model.DocumentPayload{SectionPatch: &model.DocumentSectionPatch{
+		Heading: "First", Body: "new\n\n", BaseVersion: 1,
+	}}
+	if _, err := s.Execute("owner", "document.patch", "patch-guide", patch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Execute("owner", "document.patch", "patch-guide", patch); err == nil {
+		t.Fatal("a stale patch was accepted")
+	}
+	state, err := s.StateSelection("patch-guide", "documents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := state.Documents["patch-guide"]
+	if d.Title != "Guide" || d.Version != 2 || len(d.Tags) != 1 ||
+		d.Body != "# Guide\n\n## First\nnew\n\n## Second\nleave this\n" {
+		t.Fatalf("unexpected patched document: %+v", d)
+	}
+}
+
+// TestLargeDocumentUpdatesAreSignedAsEdits is R1 D7: a small change to a
+// large document is logged as the change, and reads return the full body.
+func TestLargeDocumentUpdatesAreSignedAsEdits(t *testing.T) {
+	s := setup(t)
+	base := strings.Repeat("A line of the long-running plan that rarely changes.\n", 200)
+	must(t, s, "owner", "document.create", "plan", model.DocumentPayload{Title: "Plan", Body: base})
+	next := base + "## 2026-12-11\nOne new dated section.\n"
+	event, err := s.UpdateDocument("owner", "plan", 1, model.DocumentPayload{Title: "Plan", Body: next, Tags: []string{"live"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Type != "document.edit" || len(event.Data) > 512 {
+		t.Fatalf("expected a small document.edit, got %s of %d bytes", event.Type, len(event.Data))
+	}
+	st, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc := st.Documents["plan"]; doc.Body != next || doc.Version != 2 || len(doc.Tags) != 1 {
+		t.Fatalf("document after the edit: version %d, tags %v, body matches=%v", doc.Version, doc.Tags, doc.Body == next)
+	}
+	// A rewrite of the body stays an ordinary full update.
+	event, err = s.UpdateDocument("owner", "plan", 2, model.DocumentPayload{Title: "Plan", Body: strings.Repeat("Rewritten.\n", 300)})
+	if err != nil || event.Type != "document.update" {
+		t.Fatalf("a rewrite must stay document.update: %s %v", event.Type, err)
 	}
 }

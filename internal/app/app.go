@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"io"
 	"os"
 	"os/exec"
@@ -20,9 +21,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/service"
-	"github.com/DhanushSantosh/OutBuild/internal/sessionbind"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
-	runtimeworker "github.com/DhanushSantosh/OutBuild/internal/worker"
 	"github.com/spf13/cobra"
 )
 
@@ -31,7 +30,6 @@ var Version = buildinfo.Version
 const APIVersion = "outbuild/v1"
 
 const (
-	interactiveHeartbeatInterval = 15 * time.Second
 	// daemonReadyTimeout bounds how long ensureDaemon waits for a newly
 	// spawned daemon to answer a health check before giving up. Widened
 	// from the original 10s: under `-race` (which adds real per-goroutine
@@ -92,6 +90,7 @@ type Envelope struct {
 	Command    string     `json:"command"`
 	Result     any        `json:"result,omitempty"`
 	Order      []string   `json:"order,omitzero"`
+	NextCursor string     `json:"next_cursor,omitempty"`
 	Delivery   any        `json:"delivery,omitempty"`
 	Error      *ErrorBody `json:"error,omitempty"`
 	Warnings   []string   `json:"warnings,omitempty"`
@@ -149,11 +148,17 @@ type cli struct {
 	cmd                                         string
 	actorResolution                             identity.ActorResolution
 	pendingWarnings                             []string
-	processExitCode                             int
-	handoffRunner                               commandRunner
-	in                                          io.Reader
-	fetchReleaseFn                              func(ctx context.Context, channel, version string) (githubRelease, error)
-	installReleaseFn                            func(ctx context.Context, r githubRelease) (map[string]any, error)
+	// nextCursor is a paged list's cursor for its next page (R1 D14).
+	nextCursor string
+	// restoreTeamAccess undoes the Team access prepareTeamJoin stored. Run
+	// calls it when the command fails, and RunE clears it once the join has
+	// succeeded (R1 L8).
+	restoreTeamAccess func() error
+	processExitCode   int
+	handoffRunner     commandRunner
+	in                io.Reader
+	fetchReleaseFn    func(ctx context.Context, channel, version string) (githubRelease, error)
+	installReleaseFn  func(ctx context.Context, r githubRelease) (map[string]any, error)
 }
 
 type commandRunner func(
@@ -202,6 +207,14 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	root.SilenceUsage = true
 	root.SilenceErrors = true
 	e := root.Execute()
+	// A Team join stores its access before the project opens, so any later
+	// failure in the command, not only the join itself, must undo it.
+	// RunE clears restoreTeamAccess once the join has succeeded.
+	if e != nil && c.restoreTeamAccess != nil {
+		if restoreErr := c.restoreTeamAccess(); restoreErr != nil {
+			e = errors.Join(e, fmt.Errorf("restore this checkout's earlier Team access: %w", restoreErr))
+		}
+	}
 	if e != nil {
 		// c.json is bound by cobra's normal flag parsing, which a
 		// pre-execution parse failure (an unknown flag, in particular)
@@ -304,14 +317,14 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 	case name == "version", name == "init", name == "completion", name == "command-catalog",
 		strings.HasPrefix(path, "outbuild project upgrade"),
 		path == "outbuild daemon serve",
-		path == "outbuild live serve", path == "outbuild live attach",
-		path == "outbuild runtime verify-adapter":
+		cmd.HasParent() && cmd.Parent() == cmd.Root() && removedCommandGroups[name] != "",
+		path == "outbuild message resolve":
 		return projectExempt
 	case path == "outbuild update",
 		path == "outbuild profile list", path == "outbuild profile use",
 		path == "outbuild profile relocate", path == "outbuild profile remove-project":
 		return projectUserOnly
-	case name == "config", name == "doctor", name == "agent-instructions",
+	case name == "config", name == "doctor", name == "agent-instructions", name == "whoami",
 		path == "outbuild profile current":
 		return projectOptional
 	default:
@@ -321,15 +334,16 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 
 func (c *cli) root() *cobra.Command {
 	r := &cobra.Command{
-		Use:   "outbuild",
-		Short: "Governed coordination for concurrent agents",
+		SuggestionsMinimumDistance: 2,
+		Use:                        "outbuild",
+		Short:                      "Governed coordination for concurrent agents",
 		Long: "OutBuild coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\n" +
 			"Output contracts: --output human|plain|json|jsonl. Human is TTY-aware; plain is stable text; JSON preserves the versioned envelope; JSONL is available only for natural streams.\n\n" +
 			"Run `outbuild` or its short alias `ob`.",
 		Example: "  outbuild status\n" +
 			"  outbuild task list --output plain\n" +
 			"  outbuild watch --output jsonl\n" +
-			"  outbuild invocation request --to builder --instruction \"Run tests\" --json",
+			"  outbuild message post --id m1 --kind ACTION --to builder --subject \"Run tests\" --body \"...\" --json",
 		Version: Version, PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			c.cmd = cmd.CommandPath()
 			if c.json && cmd.Flags().Changed("output") && c.output != string(cliui.ModeJSON) {
@@ -340,7 +354,7 @@ func (c *cli) root() *cobra.Command {
 			case string(cliui.ModeJSON):
 				c.json = true
 			case string(cliui.ModeJSONL):
-				if cmd.CommandPath() != "outbuild watch" && cmd.CommandPath() != "outbuild invocation listen" {
+				if cmd.CommandPath() != "outbuild watch" {
 					return errors.New("--output jsonl is not supported by this command")
 				}
 				c.jsonl = true
@@ -387,6 +401,11 @@ func (c *cli) root() *cobra.Command {
 				if absoluteRoot, absErr := filepath.Abs(root); absErr == nil {
 					root = absoluteRoot
 				}
+				if cmd.CommandPath() == "outbuild agent join" {
+					if e := c.prepareTeamJoin(cmd, root); e != nil {
+						return e
+					}
+				}
 				if !initializedProject(root) {
 					return &projectlifecycle.Error{
 						Code:    projectlifecycle.CodeNotAProject,
@@ -424,9 +443,6 @@ func (c *cli) root() *cobra.Command {
 			} else {
 				c.svc = service.New(root)
 			}
-			if _, err := runtimeworker.LoadProjectAdapters(root); err != nil {
-				c.pendingWarnings = append(c.pendingWarnings, fmt.Sprintf("project adapters: %v", err))
-			}
 			switch cmd.Name() {
 			case "mcp":
 				c.svc.PassphrasePrompt = nonInteractivePassphrasePrompt("an MCP connection")
@@ -442,7 +458,15 @@ func (c *cli) root() *cobra.Command {
 			if e = c.svc.Store.EnsureRuntimeHidden(); e != nil {
 				return e
 			}
-			autoRelocateStaleProfiles(cfg.ProjectID, root)
+			binding, e := identity.LaunchBindingFromEnvironment()
+			if e != nil {
+				return e
+			}
+			// Repairing stale profile paths rewrites the user's profile index,
+			// which only a human terminal may change (RFC 0051).
+			if !binding.Bound() && identity.AgentMarker() == "" {
+				autoRelocateStaleProfiles(cfg.ProjectID, root)
+			}
 			c.svc.Store.LockTimeout = c.timeout
 			c.svc.SetRemoteRecovery(func() error { return ensureDaemon(root, cfg) })
 			if scope == projectRequired && cmd.Name() != "doctor" && (cfg.RuntimeMode == "service" || cfg.RuntimeMode == "personal") {
@@ -450,76 +474,60 @@ func (c *cli) root() *cobra.Command {
 					return e
 				}
 			}
-			providerSessionID, _ := sessionbind.Capture()
-			managedActor := strings.TrimSpace(os.Getenv("OUTBUILD_AGENT_ID"))
-			managedProject := strings.TrimSpace(os.Getenv("OUTBUILD_PROJECT_ID"))
-			hostLabel := strings.TrimSpace(os.Getenv("OUTBUILD_HOST_LABEL"))
-			environmentActor := os.Getenv("OUTBUILD_ACTOR")
-			if managedActor != "" {
-				environmentActor = managedActor
+			if binding.Deprecated {
+				fmt.Fprintln(c.err, "warning: OUTBUILD_AGENT_ID is deprecated; set OUTBUILD_ACTOR instead (see `outbuild agent env`)")
 			}
+			if c.profile != "" && !binding.Bound() {
+				fmt.Fprintln(c.err, "warning: --profile is deprecated; use --actor")
+			}
+			explicitActor := strings.TrimSpace(c.actor)
 			userConfig := identity.UserConfig{Profiles: map[string]identity.Profile{}}
-			needsUserConfig := providerSessionID != "" || hostLabel != "" ||
-				(c.actor == "" && (c.profile != "" || environmentActor == ""))
-			if needsUserConfig {
-				userConfig, e = identity.LoadUserConfig()
-				if e != nil {
+			if !binding.Bound() && explicitActor == "" {
+				if userConfig, e = identity.LoadUserConfig(); e != nil {
 					return fmt.Errorf("load identity profiles: %w", e)
+				}
+				for _, warning := range userConfig.Warnings {
+					fmt.Fprintln(c.err, "warning: "+warning)
 				}
 			}
 			c.actorResolution, e = identity.ResolveActor(identity.ActorResolutionRequest{
 				ProjectID: cfg.ProjectID, ProjectOwner: cfg.Owner,
-				ExplicitActor: c.actor, ExplicitProfile: c.profile,
-				EnvironmentActor: environmentActor, HostLabel: hostLabel,
-				ProviderSessionID: providerSessionID,
-				UserConfig:        userConfig,
-				// Only the TUI: a real, attached, interactive terminal session
-				// nothing session-less could plausibly be driving -- see RFC
-				// 0019. CLI/MCP/worker are unaffected, matching cmd.Name() !=
-				// "doctor" above as the established per-command check pattern.
-				PreferOwnerOnAmbiguousLegacy: cmd.Name() == "tui",
+				Binding: binding, ExplicitActor: explicitActor, ExplicitProfile: c.profile,
+				UserConfig: userConfig,
 			})
 			if e != nil {
 				return e
 			}
 			c.actor = c.actorResolution.Actor
 			// RFC 0039 section 4: --actor may name a principal by display
-			// name. Resolved here rather than in identity.ResolveActor,
-			// which has no access to project state and must stay usable
-			// before a service exists. Only an explicit flag is resolved:
-			// every other source already yields a canonical ID, and
-			// re-resolving them would let a display name collide with the
-			// profile machinery. A reference that resolves to nothing is
-			// left alone so the existing "unknown actor" paths report it,
-			// rather than turning an unregistered actor into a resolution
-			// error -- but an AMBIGUOUS one stops the command here and
-			// names the candidates, which is RFC 0039 section 4's actual
-			// promise. Swallowing it (as this did) turned "you named two
-			// principals, say which" into the generic unknown-actor
-			// message, under the one source where the user typed the
-			// reference themselves and can act on the list. Reported by
-			// codex-main reviewing 1b7aa4c.
-			if c.actorResolution.Source == identity.ActorSourceFlag && c.svc != nil {
-				if state, stateErr := c.svc.State(); stateErr == nil {
-					resolved, resolveErr := model.ResolvePrincipal(state.Agents, c.actor)
+			// name. Resolved here, against project state, rather than in
+			// identity.ResolveActor. A reference that resolves to nothing is
+			// left alone so the "unknown actor" paths report it; an
+			// ambiguous one stops the command and names the candidates.
+			if explicitActor != "" {
+				named := explicitActor
+				if state, stateErr := c.svc.StateSelection("", "agents"); stateErr == nil {
+					resolved, resolveErr := model.ResolvePrincipal(state.Agents, explicitActor)
 					var ambiguous *model.AmbiguousPrincipalError
 					switch {
 					case resolveErr == nil:
-						c.actor = resolved
-						c.actorResolution.Actor = resolved
+						named = resolved
 					case errors.As(resolveErr, &ambiguous):
 						return resolveErr
 					}
 				}
+				if binding.Bound() && named != binding.Actor {
+					return &controlplane.Error{Code: controlplane.CodeAuthorization, Message: fmt.Sprintf(
+						"this process is launch-bound to %q (OUTBUILD_ACTOR); it cannot act as %q", binding.Actor, named)}
+				}
+				c.actor, c.actorResolution.Actor = named, named
 			}
-			// Refuse to sign anything under an actor this ambiguously resolved
-			// -- see RFC 0017. Only ActorSourceActiveProfile (the legacy,
-			// machine-wide fallback used when no recognized provider session
-			// is present at all) is ever ambiguous; every other resolution
-			// source is either explicit or already provably unambiguous.
-			c.svc.AmbiguousActor = c.actorResolution.Source == identity.ActorSourceActiveProfile &&
-				userConfig.ProfileCountForProject(cfg.ProjectID) > 1
-			c.configureSigner(cfg, userConfig, providerSessionID, hostLabel, managedActor, managedProject, cmd.Name() == "mcp")
+			if !binding.Bound() && explicitActor == "" {
+				if e = c.reconcileProfiles(cfg, &userConfig); e != nil {
+					return e
+				}
+			}
+			c.configureSigner(cfg, binding, cmd.Name() == "mcp")
 			return nil
 		}}
 	r.AddGroup(
@@ -531,7 +539,7 @@ func (c *cli) root() *cobra.Command {
 	)
 	f := r.PersistentFlags()
 	f.StringVar(&c.project, "project", "", "target project root")
-	f.StringVar(&c.profile, "profile", "", "user profile name")
+	f.StringVar(&c.profile, "profile", "", "deprecated: use --actor")
 	f.StringVar(&c.actor, "actor", "", "actor override (credential must match)")
 	f.BoolVar(&c.json, "json", false, "emit a versioned JSON envelope")
 	f.StringVar(&c.output, "output", "human", "output format: human, plain, json, or jsonl")
@@ -541,8 +549,17 @@ func (c *cli) root() *cobra.Command {
 	f.BoolVarP(&c.quiet, "quiet", "q", false, "suppress non-essential output")
 	f.BoolVarP(&c.verbose, "verbose", "v", false, "show operational metadata in human output")
 	f.BoolVar(&c.details, "details", false, "show secondary and nested fields in human output")
-	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.runtimeCmd(), c.invocationCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.envCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), c.profileCmd(), c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd(), c.liveCmd())
+	profile := c.profileCmd()
+	current, _, _ := profile.Find([]string{"current"})
+	r.AddCommand(&cobra.Command{
+		Use: "whoami", Short: "Show which identity this process signs as", Args: cobra.NoArgs,
+		RunE: current.RunE,
+	})
+	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), profile, c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd())
 	r.AddCommand(c.commandCatalogCmd())
+	for name := range removedCommandGroups {
+		r.AddCommand(removedCommand(name, removedCommandGroups[name]))
+	}
 	configureRootHelp(r)
 	return r
 }
@@ -550,10 +567,10 @@ func (c *cli) root() *cobra.Command {
 func configureRootHelp(root *cobra.Command) {
 	groups := map[string]string{
 		"version": "start", "init": "start", "status": "start", "doctor": "start", "verify": "start", "tui": "start",
-		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "invocation": "coordinate", "attention": "coordinate", "workspace": "coordinate",
-		"agent": "identity", "runtime": "identity", "profile": "identity",
-		"artifact": "knowledge", "document": "knowledge", "env": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
-		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations", "live": "operations",
+		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "attention": "coordinate", "workspace": "coordinate",
+		"agent": "identity", "profile": "identity", "whoami": "identity",
+		"artifact": "knowledge", "document": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
+		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations",
 	}
 	descriptions := map[string]string{
 		"agent": "Manage governed identities, roles, scopes, and keys", "approval": "Request and resolve governed approvals",
@@ -561,9 +578,8 @@ func configureRootHelp(root *cobra.Command) {
 		"attention":  "List everything currently needing operator intervention",
 		"completion": "Generate shell completion source", "config": "Inspect and set user and project configuration",
 		"doctor":   "Diagnose project health and actionable findings",
-		"document": "Create and manage governed project documents", "env": "Manage governed project environment values",
-		"export": "Export project history as JSONL or Markdown", "history": "Inspect and search the signed event timeline",
-		"live":    "Serve, attach to, or tail a provider's live agent sessions",
+		"document": "Create and manage governed project documents",
+		"export":   "Export project history as JSONL or Markdown", "history": "Inspect and search the signed event timeline",
 		"message": "Post messages and manage recipient obligations", "mcp": "Serve the protocol-only MCP stdio interface",
 		"profile": "Inspect and select local signing profiles",
 		"status":  "Show a concise project operational summary",
@@ -576,46 +592,6 @@ func configureRootHelp(root *cobra.Command) {
 		if command.Short == "" {
 			command.Short = descriptions[command.Name()]
 		}
-	}
-}
-
-type invocationDeliveryResult = service.InvocationDeliveryResult
-
-func (c *cli) invocationDeliveryOutcome(invocationID, deliveryID string) (invocationDeliveryResult, error) {
-	// Retry a few times with short delays to handle the eventual-consistency
-	// window between the event commit and the daemon processing it.
-	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
-		state, err := c.svc.State()
-		if err != nil {
-			return invocationDeliveryResult{}, err
-		}
-		localHostID, _ := identity.LoadHostID()
-		result, exists := service.SummarizeInvocationDelivery(state, invocationID, deliveryID, localHostID)
-		if exists {
-			return result, nil
-		}
-		lastErr = errors.New("invocation not found after commit")
-		if attempt < 2 {
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
-	return invocationDeliveryResult{}, lastErr
-}
-
-// captureRuntimeSession opportunistically binds a freshly registered runtime
-// to the current Claude conversation, if any. It is best-effort: a missing
-// or unsaveable binding never fails registration itself.
-func (c *cli) captureRuntimeSession(runtimeID string) {
-	sessionID, adapter := sessionbind.Capture()
-	if sessionID == "" {
-		return
-	}
-	if err := sessionbind.Save(c.svc.Store.Root, runtimeID, sessionID, adapter); err != nil {
-		return
-	}
-	if !c.quiet {
-		_, _ = fmt.Fprintf(c.err, "captured %s session %s for runtime %s\n", cliui.SanitizeInline(adapter), cliui.SanitizeInline(sessionID), cliui.SanitizeInline(runtimeID))
 	}
 }
 
@@ -669,9 +645,29 @@ func autoRelocateStaleProfiles(projectID, root string) {
 	if !hasStale {
 		return
 	}
-	updated, moved := userConfig.RelocateProject(projectID, canonicalRoot)
-	if len(moved) == 0 {
-		return
+	_ = identity.UpdateUserConfig(func(u *identity.UserConfig) error {
+		*u, _ = u.RelocateProject(projectID, canonicalRoot)
+		return nil
+	})
+}
+
+// removedCommandGroups are the command groups restructure R4 (2026-12-11)
+// deleted, each with what to do instead. They stay as hidden stubs so an
+// agent or script with an old habit gets a pointed answer rather than a
+// generic "unknown command".
+var removedCommandGroups = map[string]string{
+	"invocation": "ask for work with `message post --kind ACTION` and own it as a task",
+	"runtime":    "an active agent identity is all an agent needs; there are no runtimes",
+	"live":       "OutBuild no longer serves or attaches to provider sessions",
+	"env":        "keep configuration in the repository or in a project document",
+}
+
+func removedCommand(name, instead string) *cobra.Command {
+	return &cobra.Command{
+		Use: name, Hidden: true, DisableFlagParsing: true, Args: cobra.ArbitraryArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return &controlplane.Error{Code: controlplane.CodeValidation,
+				Message: fmt.Sprintf("`outbuild %s` was removed: %s", name, instead)}
+		},
 	}
-	_ = identity.SaveUserConfig(updated)
 }

@@ -28,49 +28,35 @@ import (
 // that told two agents apart. Seed a distinct DisplayName if a future demo
 // needs these rendered in full.
 //
-//   - reviewer (Release-Coordinator): online, an active runtime,
-//     mid-invocation from owner, and requesting its own HUMAN-tier
+//   - reviewer (Release-Coordinator): requesting its own HUMAN-tier
 //     ORCHESTRATOR approval -- left PENDING for a live visitor to approve or
 //     reject.
-//   - developer (Frontend-Architect): online, an active runtime,
-//     self-switched into its role, and holding a claimed task (test/auth).
-//   - tester (Tester): registered and activated, but never given a
-//     runtime -- shows up OFFLINE, exactly as the landing page's static
-//     story has it.
+//   - developer (Frontend-Architect): self-switched into its role and
+//     holding a claimed task (test/auth).
+//   - tester (Tester): registered and activated, with no work yet.
 const (
 	agentReviewer  = "claude-reviewer"
 	agentDeveloper = "claude-developer"
 	agentTester    = "claude-tester"
 
-	reviewerRuntimeID  = "reviewer-runtime-1"
-	developerRuntimeID = "developer-runtime-1"
-
-	authTaskID          = "task-auth-session"
-	pendingInvocationID = "inv-release-coordination"
-	pendingApprovalID   = "approval-orchestrator-reviewer"
-	reviewMessageID     = "msg-reviewer-tester"
+	authTaskID        = "task-auth-session"
+	pendingApprovalID = "approval-orchestrator-reviewer"
+	reviewMessageID   = "msg-reviewer-tester"
 )
 
 // seedDemoProject drives the reviewer/developer/tester story into s through
 // real Execute/Register calls, in narrative order, and returns the first
 // error encountered -- a broken seed should never silently produce a
-// half-empty demo. Leaves one HUMAN-tier approval and one invocation
-// genuinely pending so a live visitor has something real to act on.
+// half-empty demo. Leaves one HUMAN-tier approval genuinely pending so a live visitor has something real to act on.
 func seedDemoProject(s *service.Service) error {
 	if err := seedAgents(s); err != nil {
 		return fmt.Errorf("seed agents: %w", err)
-	}
-	if err := seedRuntimes(s); err != nil {
-		return fmt.Errorf("seed runtimes: %w", err)
 	}
 	if err := seedTaskHandoff(s); err != nil {
 		return fmt.Errorf("seed task handoff: %w", err)
 	}
 	if err := seedActivityPrelude(s); err != nil {
 		return fmt.Errorf("seed activity prelude: %w", err)
-	}
-	if err := seedPendingInvocation(s); err != nil {
-		return fmt.Errorf("seed pending invocation: %w", err)
 	}
 	if err := seedPendingApproval(s); err != nil {
 		return fmt.Errorf("seed pending approval: %w", err)
@@ -115,26 +101,6 @@ func seedAgents(s *service.Service) error {
 	return nil
 }
 
-// seedRuntimes registers an ONLINE, healthy runtime for reviewer and
-// developer only -- tester stays offline/unregistered as a runtime, per the
-// story.
-func seedRuntimes(s *service.Service) error {
-	if err := seedOnlineRuntime(s, agentReviewer, reviewerRuntimeID, 2); err != nil {
-		return err
-	}
-	return seedOnlineRuntime(s, agentDeveloper, developerRuntimeID, 1)
-}
-
-func seedOnlineRuntime(s *service.Service, agentID, runtimeID string, maxConcurrent int) error {
-	if _, err := s.Execute(agentID, "runtime.register", runtimeID, model.RuntimeRegistered{
-		AgentID: agentID, Connector: "MANUAL", MaxConcurrent: maxConcurrent,
-	}); err != nil {
-		return err
-	}
-	_, err := s.Execute(agentID, "runtime.heartbeat", runtimeID, model.RuntimeHeartbeat{Health: "HEALTHY"})
-	return err
-}
-
 // seedTaskHandoff creates the test/auth task and has developer claim it,
 // matching the workforce table's "test/auth" current-work entry.
 func seedTaskHandoff(s *service.Service) error {
@@ -154,28 +120,6 @@ func seedTaskHandoff(s *service.Service) error {
 func seedActivityPrelude(s *service.Service) error {
 	_, err := s.Execute(agentDeveloper, "agent.switch-role", agentDeveloper, model.AgentRoleSwitched{
 		Role: model.Role("Frontend-Architect"),
-	})
-	return err
-}
-
-// seedPendingInvocation drives owner -> reviewer through
-// invocation.request/claim/start, mirroring ControlRoomFrame.tsx's activity
-// seq 0144-0147, and deliberately stops there: invocation.complete is never
-// called, leaving a real RUNNING invocation a live visitor can still act on.
-func seedPendingInvocation(s *service.Service) error {
-	if _, err := s.Execute(demoOwner, "invocation.request", pendingInvocationID, model.InvocationRequested{
-		Target: agentReviewer, Instruction: "Coordinate the auth-session release",
-		ExpectedResult: "Confirm auth/session is ready to ship", Priority: "HIGH",
-	}); err != nil {
-		return err
-	}
-	if _, err := s.Execute(agentReviewer, "invocation.claim", pendingInvocationID, model.InvocationClaimed{
-		RuntimeID: reviewerRuntimeID,
-	}); err != nil {
-		return err
-	}
-	_, err := s.Execute(agentReviewer, "invocation.start", pendingInvocationID, model.InvocationProgress{
-		Summary: "Coordinating the auth/session release",
 	})
 	return err
 }

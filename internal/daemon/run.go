@@ -13,10 +13,10 @@ package daemon
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
@@ -32,11 +32,18 @@ import (
 const (
 	daemonShutdownTimeout       = 10 * time.Second
 	deliveryCoordinatorInterval = 500 * time.Millisecond
+	// DefaultIdleTimeout is how long a daemon serves no request before it
+	// exits; the next command starts a fresh one (R1 D4).
+	DefaultIdleTimeout = 30 * time.Minute
 )
 
 type RunConfig struct {
-	AuthorityURL         string
-	AuthorityToken       string
+	AuthorityURL   string
+	AuthorityToken string
+	// GrantStore holds the join grant access this checkout uses instead of
+	// AuthorityToken when that is unset (R1 L8). It is read when needed, so
+	// an agent joining later is picked up without a restart.
+	GrantStore           identity.Store
 	ServicePublicKey     string
 	CachePath            string
 	Endpoint             string
@@ -52,7 +59,14 @@ type RunConfig struct {
 	DraftSchemaVersion   int
 	DraftPath            string
 	ProjectRoot          string
+	// IdleTimeout ends the daemon after this long with no request in
+	// flight. Zero means DefaultIdleTimeout; negative disables it.
+	IdleTimeout time.Duration
 }
+
+// lifecycleCheckInterval is how often the daemon checks for idleness and
+// for its project being removed or re-initialized.
+var lifecycleCheckInterval = 30 * time.Second
 
 func Run(ctx context.Context, cfg RunConfig) error {
 	if cfg.ProductVersion == "" {
@@ -92,7 +106,7 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		defer personalEngine.Close()
 		client = personalEngine
 	} else {
-		remoteClient, remoteErr := remote.NewWithToken(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, cfg.AuthorityToken)
+		remoteClient, remoteErr := remote.ForProject(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, cfg.ProjectID, cfg.AuthorityToken, cfg.GrantStore)
 		if remoteErr != nil {
 			return remoteErr
 		}
@@ -116,33 +130,19 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	instance.SetShutdown(func() {
 		shutdownOnce.Do(func() { close(shutdownRequested) })
 	})
-	configs, err := LoadConnectorConfigs(cfg.ConnectorConfigPath)
-	if err != nil {
-		return err
-	}
-	dispatcher, err := NewDispatcher(configs, instance.submitConnectorCommand)
-	if err != nil {
-		return err
-	}
-	dispatcher.SetConfigSource(cfg.ConnectorConfigPath)
-	hostID, err := identity.LoadOrCreateHostID()
-	if err != nil {
-		return fmt.Errorf("load local host identity: %w", err)
-	}
 	projectRoot := cfg.ProjectRoot
 	if projectRoot == "" {
 		projectRoot = filepath.Dir(filepath.Dir(cfg.CachePath))
 	}
 	instance.SetProjectRoot(projectRoot)
-	dispatcher.SetLocalInteractive(projectRoot, hostID)
-	instance.SetDispatcher(dispatcher)
 	listener, err := ListenLocal(cfg.Endpoint)
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
+	activity := newActivityTracker()
 	server := &http.Server{
-		Handler: instance.Handler(), ReadHeaderTimeout: 5 * time.Second,
+		Handler: activity.wrap(instance.Handler()), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	coordinatorContext, stopCoordinator := context.WithCancel(ctx)
@@ -155,6 +155,13 @@ func Run(ctx context.Context, cfg RunConfig) error {
 			instance.Sync,
 		)
 	}
+	idleTimeout := cfg.IdleTimeout
+	if idleTimeout == 0 {
+		idleTimeout = DefaultIdleTimeout
+	}
+	go watchLifecycle(coordinatorContext, activity, idleTimeout, projectRoot, cfg.ProjectID, func() {
+		shutdownOnce.Do(func() { close(shutdownRequested) })
+	})
 	failures := make(chan error, 1)
 	go func() { failures <- server.Serve(listener) }()
 	select {
@@ -172,6 +179,65 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), daemonShutdownTimeout)
 		defer cancel()
 		return server.Shutdown(shutdownCtx)
+	}
+}
+
+// activityTracker records when the daemon last served a request and how
+// many are still in flight, so a long-lived stream keeps it alive.
+type activityTracker struct {
+	inFlight atomic.Int64
+	last     atomic.Int64
+}
+
+func newActivityTracker() *activityTracker {
+	tracker := &activityTracker{}
+	tracker.last.Store(time.Now().UnixNano())
+	return tracker
+}
+
+func (a *activityTracker) wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.inFlight.Add(1)
+		a.last.Store(time.Now().UnixNano())
+		defer func() {
+			a.last.Store(time.Now().UnixNano())
+			a.inFlight.Add(-1)
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *activityTracker) idleFor(now time.Time) time.Duration {
+	if a.inFlight.Load() > 0 {
+		return 0
+	}
+	return now.Sub(time.Unix(0, a.last.Load()))
+}
+
+// watchLifecycle ends the daemon when it has been idle for idleTimeout, or
+// when its project folder was removed or re-initialized under a different
+// project ID, so a stale daemon never keeps serving (R1 D4).
+func watchLifecycle(ctx context.Context, activity *activityTracker, idleTimeout time.Duration, projectRoot, projectID string, stop func()) {
+	ticker := time.NewTicker(lifecycleCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			if idleTimeout > 0 && activity.idleFor(now) >= idleTimeout {
+				stop()
+				return
+			}
+			// The standalone multi-project daemon ("*") has no project
+			// folder to watch.
+			if projectID != "" && projectID != "*" {
+				if cfg, err := store.Open(projectRoot).Config(); err != nil || cfg.ProjectID != projectID {
+					stop()
+					return
+				}
+			}
+		}
 	}
 }
 

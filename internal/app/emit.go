@@ -3,12 +3,12 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"strings"
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
-	"github.com/DhanushSantosh/OutBuild/internal/service"
 )
 
 // CLI output rendering: the emit* helpers turn a command's result into a
@@ -136,6 +136,11 @@ func (c *cli) emitTableFullOrdered(command string, v any, order []string, header
 	}).RenderTable(cliui.Table{Headers: headers, Priorities: priorities, Rows: rows, Empty: empty}); err != nil {
 		return err
 	}
+	if c.nextCursor != "" {
+		if _, err := fmt.Fprintf(c.out, "More results: rerun with --cursor %s\n", c.nextCursor); err != nil {
+			return err
+		}
+	}
 	presenter := cliui.Presenter{Out: c.out, Mode: mode, Capabilities: cliui.DetectCapabilities(c.out, c.noColor)}
 	if c.verbose {
 		if err := presenter.RenderSection("Operational context", map[string]any{"command": c.cmd, "project": c.project, "actor": c.actor}); err != nil {
@@ -199,7 +204,7 @@ func (c *cli) emitWithDeliveryAndOrder(command string, v, delivery any, order []
 		}
 		return json.NewEncoder(c.out).Encode(Envelope{
 			APIVersion: APIVersion, OK: true, Command: command,
-			Result: v, Order: order, Delivery: delivery, Warnings: warnings,
+			Result: v, Order: order, NextCursor: c.nextCursor, Delivery: delivery, Warnings: warnings,
 		})
 	}
 	if c.quiet {
@@ -213,7 +218,11 @@ func (c *cli) emitWithDeliveryAndOrder(command string, v, delivery any, order []
 		return c.renderWarnings(mode, warnings)
 	}
 	if event, ok := v.(model.Event); ok {
-		return c.emitDocument(command, v, mutationReceipt(command, event, delivery), warnings...)
+		source := ""
+		if event.Actor == c.actorResolution.Actor {
+			source = identity.SourceLabel(c.actorResolution.Source)
+		}
+		return c.emitDocument(command, v, mutationReceipt(command, event, source), warnings...)
 	}
 	if len(c.pendingWarnings) > 0 {
 		warnings = append(append([]string{}, c.pendingWarnings...), warnings...)
@@ -238,7 +247,10 @@ func (c *cli) emitWithDeliveryAndOrder(command string, v, delivery any, order []
 	return c.renderWarnings(mode, warnings)
 }
 
-func mutationReceipt(command string, event model.Event, delivery any) cliui.Document {
+// mutationReceipt renders a signed write for people. source says how the
+// signer was chosen (RFC 0051); it is empty when the event was signed by an
+// identity other than the resolved one, such as a self-registration.
+func mutationReceipt(command string, event model.Event, source string) cliui.Document {
 	parts := strings.Split(command, ".")
 	domain, operation := "Operation", "completed"
 	if len(parts) > 0 {
@@ -253,17 +265,14 @@ func mutationReceipt(command string, event model.Event, delivery any) cliui.Docu
 		{Label: "Event", Value: event.Type},
 		{Label: "Sequence", Value: fmt.Sprint(event.Sequence)},
 	}
+	if source != "" {
+		fields = append(fields[:2], append([]cliui.Field{{Label: "Identity", Value: source}}, fields[2:]...)...)
+	}
 	if event.Consistency != "" {
 		fields = append(fields, cliui.Field{Label: "Consistency", Value: event.Consistency})
 	}
 	if event.KeyFingerprint != "" {
 		fields = append(fields, cliui.Field{Label: "Signing key", Value: event.KeyFingerprint})
-	}
-	if outcome, ok := delivery.(service.InvocationDeliveryResult); ok {
-		fields = append(fields,
-			cliui.Field{Label: "Delivery", Value: outcome.Outcome},
-			cliui.Field{Label: "Runtime", Value: outcome.RuntimeID},
-		)
 	}
 	return cliui.Document{
 		Title: domain + " " + operation, Status: cliui.StatusSuccess, Fields: fields,

@@ -55,6 +55,9 @@ func run() error {
 		CachePath:      cachePath, Endpoint: endpoint,
 		ConnectorConfigPath: strings.TrimSpace(os.Getenv("OUTBUILD_CONNECTOR_CONFIG")),
 		RuntimeMode:         "service", ProjectID: "*",
+		// A standalone service is managed by its supervisor; it does not
+		// exit when idle like a per-project daemon.
+		IdleTimeout: -1,
 	})
 }
 

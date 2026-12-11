@@ -21,7 +21,6 @@ exactly one JSON document. Natural streams opt into JSONL explicitly:
 
 ```sh
 outbuild watch --output jsonl
-outbuild invocation listen --runtime runtime-builder --output jsonl
 ```
 
 Each JSONL record includes `api_version`, `command`, `event`, `timestamp`, and
@@ -31,13 +30,13 @@ retain their native protocol or pass-through output.
 
 ## Read list order from `order`
 
-List commands (`message inbox`, `task list`, `agent list`, `approval list`, `document list`, `invocation list`, `runtime list`, `env list`) keep `result` as a map keyed by ID, which carries no order. The envelope adds a top-level `order` array with exactly the displayed IDs, after filtering and `--limit`, in display order. It is empty (`[]`) when nothing matches and absent on commands that are not lists.
+List commands (`message inbox`, `task list`, `agent list`, `approval list`, `document list`) keep `result` as a map keyed by ID, which carries no order. The envelope adds a top-level `order` array with exactly the displayed IDs, after filtering and `--limit`, in display order. It is empty (`[]`) when nothing matches and absent on commands that are not lists.
 
 `message inbox` lists the newest posted message first; the other lists put the most recently changed entity first. Order comes from the signed event sequence, never from IDs, which callers can choose freely. Entities carry `created_at` and `updated_at` (RFC 3339, from the signed event that created or last changed them) plus `created_sequence` and `updated_sequence`. A timestamp is omitted, never shown as year 1, when it is unknown.
 
 ## Treat warnings as data
 
-An invocation request exits successfully when the governed obligation commits, even if wake-up delivery is unavailable. Inspect `delivery.outcome` and warnings separately from the command result.
+A command can succeed and still return warnings, for example when a document notification could not be posted. Inspect `warnings` separately from the command result.
 
 ## Preserve idempotency
 

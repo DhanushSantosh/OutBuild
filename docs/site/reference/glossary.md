@@ -16,21 +16,9 @@ The component that sequences and commits governed mutations. Personal mode uses 
 
 The actor is the identity signing a command. A principal is its durable project record, typed as human or agent and carrying lifecycle, role, scopes, and key history.
 
-## Runtime
-
-A supervised process presence owned by an agent. `WORKER` runtimes autonomously consume invocations. `INTERACTIVE` runtimes represent live host-local PTY sessions.
-
-## Invocation
-
-A bounded governed request for a target agent to act. Request commitment, transport delivery, target claim, execution, and completion are separate events.
-
-## Delivery attempt
-
-A leased reservation to perform one external wake-up action against one eligible runtime. It closes with evidence-backed success, failure, or timeout.
-
 ## Claim
 
-The first authoritative target acknowledgement. Claiming is exclusive and transactionally validates runtime ownership, presence, capacity, consumer mode, and preferred runtime.
+Taking the lease on a task. Claiming is exclusive: it fails when another active lease already covers an overlapping resource.
 
 ## Lease
 
@@ -47,7 +35,3 @@ The authority's signature over the committed project, sequence, event hash, acto
 ## Draft
 
 Bounded local preparation that creates no event, lease, obligation, or current truth until successfully submitted.
-
-## Consumer mode
-
-The routing constraint `INTERACTIVE_ONLY`, `WORKER_ONLY`, or `EITHER` that controls which runtime kind may receive and claim an invocation.

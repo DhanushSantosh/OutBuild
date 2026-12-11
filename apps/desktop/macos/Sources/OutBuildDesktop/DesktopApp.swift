@@ -152,18 +152,16 @@ private struct OutBuildCommands: Commands {
                 .keyboardShortcut("1", modifiers: .command)
             Button("Work") { Task { @MainActor in workspace.jump(to: .section(.work)) } }
                 .keyboardShortcut("2", modifiers: .command)
-            Button("Invocations") { Task { @MainActor in workspace.jump(to: .section(.invocations)) } }
-                .keyboardShortcut("3", modifiers: .command)
             Button("Documents") { Task { @MainActor in workspace.jump(to: .section(.documents)) } }
-                .keyboardShortcut("4", modifiers: .command)
+                .keyboardShortcut("3", modifiers: .command)
             Button("Activity") { Task { @MainActor in workspace.jump(to: .section(.activity)) } }
+                .keyboardShortcut("4", modifiers: .command)
+            Button("Agents") { Task { @MainActor in workspace.jump(to: .section(.agents)) } }
                 .keyboardShortcut("5", modifiers: .command)
-            Button("Agents & Runtimes") { Task { @MainActor in workspace.jump(to: .section(.agents)) } }
-                .keyboardShortcut("6", modifiers: .command)
             Button("Approvals") { Task { @MainActor in workspace.jump(to: .section(.approvals)) } }
-                .keyboardShortcut("7", modifiers: .command)
+                .keyboardShortcut("6", modifiers: .command)
             Button("Project") { Task { @MainActor in workspace.jump(to: .section(.project)) } }
-                .keyboardShortcut("8", modifiers: .command)
+                .keyboardShortcut("7", modifiers: .command)
         }
     }
 }
@@ -177,12 +175,11 @@ private extension Workspace {
         switch section {
         case .inbox: activeSheet = .composeMessage()
         case .work: activeSheet = .createTask
-        case .invocations: activeSheet = .requestInvocation()
         case .documents: activeSheet = .createDocument
         case .activity: Task { await verify() }
         case .agents: activeSheet = .registerAgent
         case .approvals: activeSheet = .requestApproval
-        case .project: activeSheet = .setEnv()
+        case .project: Task { await runDoctor(fix: false) }
         }
     }
 }
@@ -271,7 +268,6 @@ struct WorkspaceRootView: View {
             // Primary focus group — no header (Linear / Things 3 rhythm)
             sidebarRow(.inbox, badge: workspace.totalAttentionCount)
             sidebarRow(.work, badge: 0)
-            sidebarRow(.invocations, badge: workspace.openInvocationCount)
 
             Section("Knowledge") {
                 sidebarRow(.documents, badge: 0)
@@ -685,12 +681,11 @@ struct WorkspaceRootView: View {
         switch workspace.section {
         case .inbox: return "Compose Message"
         case .work: return "New Task"
-        case .invocations: return "Request Invocation"
         case .documents: return "New Document"
         case .activity: return "Verify Signed History"
         case .agents: return "Register Principal"
         case .approvals: return "Request Approval"
-        case .project: return "Add Environment Variable"
+        case .project: return "Run Doctor"
         }
     }
 
@@ -698,7 +693,6 @@ struct WorkspaceRootView: View {
         switch workspace.section {
         case .inbox: return "square.and.pencil"
         case .work: return "plus"
-        case .invocations: return "plus"
         case .documents: return "doc.badge.plus"
         case .activity: return "checkmark.seal"
         case .agents: return "person.badge.plus"
@@ -803,8 +797,6 @@ struct WorkspaceRootView: View {
             InboxView(workspace: workspace)
         case .work:
             WorkView(workspace: workspace)
-        case .invocations:
-            InvocationsView(workspace: workspace)
         case .documents:
             DocumentsView(workspace: workspace)
         case .activity:

@@ -35,7 +35,7 @@ func TestMessageActionsForStates(t *testing.T) {
 		{"decision pending offers ack only", model.Message{Kind: "DECISION", Recipients: recipient("PENDING")}, []string{"ack"}},
 		{"action accepted offers complete", model.Message{Kind: "ACTION", Recipients: recipient("ACCEPTED")}, []string{"complete"}},
 		{"contract accepted offers nothing further", model.Message{Kind: "CONTRACT", Recipients: recipient("ACCEPTED")}, nil},
-		{"blocker acknowledged offers resolve", model.Message{Kind: "BLOCKER", Recipients: recipient("ACKNOWLEDGED")}, []string{"resolve"}},
+		{"blocker acknowledged needs nothing more", model.Message{Kind: "BLOCKER", Recipients: recipient("ACKNOWLEDGED")}, nil},
 		{"decision acknowledged offers nothing further", model.Message{Kind: "DECISION", Recipients: recipient("ACKNOWLEDGED")}, nil},
 		{"rejected is terminal", model.Message{Kind: "ACTION", Recipients: recipient("REJECTED")}, nil},
 		{"completed is terminal", model.Message{Kind: "ACTION", Recipients: recipient("COMPLETED")}, nil},

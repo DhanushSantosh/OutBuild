@@ -14,29 +14,22 @@ import (
 )
 
 const (
-	LocalDaemonProtocolVersion  = 4
-	MaxCommandBytes             = 256 * 1024
-	MaxRecipients               = 100
-	DefaultPageSize             = 100
-	MaxPageSize                 = 500
-	MaxDraftBytes               = 5 * 1024 * 1024
-	MaxDraftsPerProject         = 1_000
-	MaxDraftStorageBytes        = 50 * 1024 * 1024
-	MaxInvocationBytes          = 16 * 1024
-	MaxInvocationListen         = 10 * time.Second
-	MaxDeliveryAttempts         = 10
-	MaxDeliveryEvidence         = 8
-	DefaultDeliveryAttemptLease = 30 * time.Second
-	MaxDeliveryAttemptLease     = 2 * time.Minute
-	MaxInvocationTTL            = 7 * 24 * time.Hour
-	DefaultClaimLease           = 15 * time.Minute
-	MaxClaimLease               = time.Hour
-	MaxRuntimesPerProject       = 500
-	MaxRuntimeConcurrency       = 100
-	MinHeartbeatInterval        = 10 * time.Second
-	RuntimeOfflineAfter         = 45 * time.Second
-	CommandClockSkew            = 5 * time.Minute
-	DefaultRequestTimeout       = 15 * time.Second
+	LocalDaemonProtocolVersion = 4
+	MaxCommandBytes            = 256 * 1024
+	MaxRecipients              = 100
+	DefaultPageSize            = 100
+	MaxPageSize                = 500
+	// MaxPageBytes bounds the stored bytes an event page carries, so one
+	// page always fits the 8 MiB response limit however large its events
+	// are (R1 D2). A page always holds at least one event.
+	MaxPageBytes          = 2 * 1024 * 1024
+	MaxDraftBytes         = 5 * 1024 * 1024
+	MaxDraftsPerProject   = 1_000
+	MaxDraftStorageBytes  = 50 * 1024 * 1024
+	DefaultClaimLease     = 15 * time.Minute
+	MaxClaimLease         = time.Hour
+	CommandClockSkew      = 5 * time.Minute
+	DefaultRequestTimeout = 15 * time.Second
 )
 
 type ErrorCode string
@@ -71,6 +64,10 @@ func (e *Error) Error() string { return e.Message }
 // here so the two backends can never again classify the same error
 // differently.
 func ClassifyValidationError(err error) *Error {
+	var controlErr *Error
+	if errors.As(err, &controlErr) {
+		return controlErr
+	}
 	message := err.Error()
 	lower := strings.ToLower(message)
 	if strings.Contains(lower, "required") &&

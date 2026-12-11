@@ -1,6 +1,6 @@
 ---
 title: Documents and artifacts
-description: Keep durable project knowledge, content-addressed outputs, environment entries, and private local drafts distinct.
+description: Keep durable project knowledge, content-addressed outputs, and private local drafts distinct.
 section: User guide
 order: 6
 audience: Everyone
@@ -51,17 +51,6 @@ outbuild artifact verify --sha256 <digest>
 ```
 
 Artifacts are copied into content-addressed storage under their SHA-256 digest. Project policy bounds artifact size. Verification recomputes the stored digest.
-
-## Environment entries
-
-```sh
-outbuild env set API_BASE_URL https://staging.example.test
-outbuild env get API_BASE_URL
-outbuild env list
-outbuild env delete API_BASE_URL
-```
-
-Environment entries are governed coordination data. Do not store secrets unless the project's threat model and storage controls explicitly permit it.
 
 ## Local drafts
 

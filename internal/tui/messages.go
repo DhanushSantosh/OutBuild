@@ -90,14 +90,13 @@ var (
 	msgAck      = RowAction{Key: "a", Label: "ack", EventType: "message.ack", Payload: func() any { return model.MessageResponse{} }}
 	msgReject   = RowAction{Key: "x", Label: "reject", EventType: "message.reject", Payload: func() any { return model.MessageResponse{} }}
 	msgComplete = RowAction{Key: "p", Label: "complete", EventType: "message.complete", Payload: func() any { return model.MessageResponse{} }}
-	msgResolve  = RowAction{Key: "v", Label: "resolve", EventType: "message.resolve", Payload: func() any { return model.MessageResponse{} }}
 )
 
-// messageActionsFor mirrors service.go's message.ack/reject/complete/resolve
+// messageActionsFor mirrors protocol's message.ack/reject/complete
 // rules: only a listed recipient gets any action; FYI never needs a response
 // (it is delivered, not obligated); reject has no documented recipient
 // workflow for DECISION (governance.md: "DECISION requires read
-// acknowledgement" only); complete/resolve are curated to appear once the
+// acknowledgement" only); complete is curated to appear once the
 // recipient has first acknowledged, even though the service itself does not
 // require that ordering.
 func messageActionsFor(m model.Message, actor string) []RowAction {
@@ -124,10 +123,6 @@ func messageActionsFor(m model.Message, actor string) []RowAction {
 	case "ACCEPTED":
 		if m.Kind == "ACTION" {
 			return []RowAction{msgComplete}
-		}
-	case "ACKNOWLEDGED":
-		if m.Kind == "BLOCKER" {
-			return []RowAction{msgResolve}
 		}
 	}
 	return nil

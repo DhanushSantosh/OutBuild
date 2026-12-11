@@ -6,13 +6,10 @@ package doctor
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
-	"github.com/DhanushSantosh/OutBuild/internal/daemon"
-	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
@@ -123,92 +120,10 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 			break
 		}
 	}
-	connectorConfigPath := strings.TrimSpace(os.Getenv("OUTBUILD_CONNECTOR_CONFIG"))
-	connectorConfigs := map[string]daemon.ConnectorConfig{}
-	if connectorConfigPath != "" {
-		var connectorConfigErr error
-		connectorConfigs, connectorConfigErr = daemon.LoadConnectorConfigs(connectorConfigPath)
-		if connectorConfigErr != nil {
-			add("ERROR", "CONNECTOR_CONFIG_INVALID", connectorConfigErr.Error(),
-				"Repair the private connector configuration before registering or delivering through local connectors.")
-		}
-	}
-	localHostID, _ := identity.LoadHostID()
-	interactiveByAgent := map[string]int{}
-	for id, runtimeState := range st.AgentRuntimes {
-		kind := runtimeState.Kind
-		if kind == "" {
-			kind = model.RuntimeKindWorker
-		}
-		if runtimeState.Connector == "LOCAL_PROCESS" || runtimeState.Connector == "WEBHOOK" {
-			config, configured := connectorConfigs[runtimeState.ConfigReference]
-			if runtimeState.ConfigReference == "" || connectorConfigPath == "" ||
-				!configured || config.Type != runtimeState.Connector {
-				add("ERROR", "RUNTIME_CONFIG_INVALID",
-					fmt.Sprintf("runtime %s has no usable %s connector configuration", id, runtimeState.Connector),
-					fmt.Sprintf("Drain it and run `outbuild runtime configure --id %s` with a valid config reference.", id))
-			}
-		}
-		if kind != model.RuntimeKindInteractive {
-			continue
-		}
-		// Windows support landed via RFC 0014 (ConPTY, serve_windows.go) --
-		// no platform-specific finding here. The one real remaining floor
-		// (ConPTY requires Windows 10 1809+) is rare enough in practice
-		// that Serve itself reports it with a clear, actionable error at
-		// the point of failure, the same way this codebase handles other
-		// uncommon environment gaps, rather than doctor pre-emptively
-		// probing the OS build number for a case almost nobody hits.
-		if runtimeState.Connector != "INTERACTIVE" || runtimeState.HostID == "" {
-			add("ERROR", "INTERACTIVE_RUNTIME_MISMATCH",
-				fmt.Sprintf("runtime %s is interactive but its connector or host binding is invalid", id),
-				fmt.Sprintf("Drain it and run `outbuild runtime configure --id %s --kind INTERACTIVE --connector INTERACTIVE --max-concurrent 1`.", id))
-			continue
-		}
-		if localHostID != "" && runtimeState.HostID != localHostID {
-			add("WARNING", "INTERACTIVE_RUNTIME_FOREIGN_HOST",
-				fmt.Sprintf("runtime %s belongs to another host and cannot receive local PTY delivery", id),
-				"Use the target host or choose a local compatible runtime explicitly.")
-			continue
-		}
-		if runtimeState.Status == "ONLINE" {
-			interactiveByAgent[runtimeState.AgentID]++
-			if alive, probed := interactiveSocketProbe(ctx, svc.Store.Root, id); probed && !alive {
-				add("WARNING", "INTERACTIVE_SOCKET_UNAVAILABLE",
-					fmt.Sprintf("runtime %s is governed online but its local PTY socket is not dialable", id),
-					"Restart runtime interactive-serve; it will clear stale presence and establish a new endpoint.")
-			}
-		}
-	}
-	for agentID, count := range interactiveByAgent {
-		if count > 1 && st.InvocationPolicies[agentID].PreferredInteractiveRuntimeID == "" {
-			add("WARNING", "INTERACTIVE_RUNTIME_AMBIGUOUS",
-				fmt.Sprintf("agent %s has %d online local interactive runtimes and no preferred runtime", agentID, count),
-				"Set `invocation policy set --interactive-runtime` or specify `invocation request --runtime`.")
-		}
-	}
-	for id, delivery := range st.InvocationDeliveries {
-		if delivery.Status == "ATTEMPTED" && delivery.AttemptUntil != nil &&
-			!delivery.AttemptUntil.After(now) {
-			add("WARNING", "STALE_DELIVERY_ATTEMPT",
-				fmt.Sprintf("delivery %s for invocation %s expired without a result", id, delivery.InvocationID),
-				"Run a sync or targeted invocation redeliver; the daemon will record the timeout before retrying.")
-		}
-	}
-	invocationTerminal := map[string]bool{
-		"COMPLETED": true, "REJECTED": true, "EXPIRED": true,
-		"CANCELLED": true, "DEAD_LETTER": true,
-	}
 	taskTerminal := map[string]bool{"COMPLETED": true, "CANCELLED": true}
 	for id, agent := range st.Agents {
 		if agent.Status != "REVOKED" {
 			continue
-		}
-		openInvocations := 0
-		for _, invocation := range st.Invocations {
-			if (invocation.RequestedBy == id || invocation.Target == id) && !invocationTerminal[invocation.Status] {
-				openInvocations++
-			}
 		}
 		openTasks := 0
 		for _, task := range st.Tasks {
@@ -216,10 +131,10 @@ func Findings(ctx context.Context, svc *service.Service) ([]Finding, error) {
 				openTasks++
 			}
 		}
-		if openInvocations > 0 || openTasks > 0 {
+		if openTasks > 0 {
 			add("WARNING", "REVOKED_AGENT_HAS_OPEN_WORK",
-				fmt.Sprintf("revoked agent %s still has %d open invocation(s) and %d owned task(s)", id, openInvocations, openTasks),
-				"Use `invocation cancel`/`task takeover`/`task handoff` to resolve this separately; revocation does not auto-cancel or auto-reassign work.")
+				fmt.Sprintf("revoked agent %s still owns %d open task(s)", id, openTasks),
+				"Use `task takeover` or `task handoff` to resolve this; revocation does not auto-reassign work.")
 		}
 	}
 	// Persistent, not one-time: `init` offers to set this up interactively,

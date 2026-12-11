@@ -114,10 +114,10 @@ func TestPostgresOrchestratorGrantRejectsPrimaryKeySignatureOnceElevatedKeyRegis
 	// personalauthority's TestRevokeOfOrchestratorRejectsPrimaryKeySignatureOnceElevatedKeyRegistered,
 	// exercising scopedElevationState's own "agent.revoke" SQL query, not
 	// just the personal-mode in-memory state path.
-	if _, _, err = mutate("owner", owner, "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err == nil {
+	if _, _, err = mutate("owner", owner, "agent.revoke", "claude-candidate", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected a primary-key signature to be rejected revoking an orchestrator once an elevated key is registered")
 	}
-	if _, _, err = mutate("owner", elevated, "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err != nil {
+	if _, _, err = mutate("owner", elevated, "agent.revoke", "claude-candidate", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected the elevated-key signature to be accepted: %v", err)
 	}
 

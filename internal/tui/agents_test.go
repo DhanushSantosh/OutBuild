@@ -49,7 +49,7 @@ func TestAgentActionsForStates(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := agentLabels(agentActionsFor(c.a, c.id, c.actor, c.role))
+			got := agentLabels(agentActionsFor(c.a, c.id, c.actor, c.role, false))
 			if !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("got %v, want %v", got, c.want)
 			}

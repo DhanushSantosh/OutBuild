@@ -2,6 +2,7 @@ package personalauthority
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,10 +199,10 @@ func TestRevokeOfOrchestratorRejectsPrimaryKeySignatureOnceElevatedKeyRegistered
 	f.mustMutate("owner", elevated, "agent.activate", "claude-candidate",
 		model.AgentActivated{Role: model.RoleOrchestrator, Scopes: []string{"src"}})
 
-	if _, _, err = f.mutate("owner", f.owner, "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err == nil {
+	if _, _, err = f.mutate("owner", f.owner, "agent.revoke", "claude-candidate", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected a primary-key signature to be rejected revoking an orchestrator once an elevated key is registered")
 	}
-	if _, _, err = f.mutate("owner", elevated, "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err != nil {
+	if _, _, err = f.mutate("owner", elevated, "agent.revoke", "claude-candidate", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected the elevated-key signature to be accepted: %v", err)
 	}
 	state, _, err := f.engine.State(context.Background(), f.projectID)
@@ -213,10 +214,11 @@ func TestRevokeOfOrchestratorRejectsPrimaryKeySignatureOnceElevatedKeyRegistered
 	}
 }
 
-// TestRevokeOfPlainAgentStillUsesPrimaryKeyEvenWithElevatedKeyRegistered
-// confirms the new protection doesn't overreach: revoking a plain
-// AGENT-principal, non-orchestrator target is unaffected.
-func TestRevokeOfPlainAgentStillUsesPrimaryKeyEvenWithElevatedKeyRegistered(t *testing.T) {
+// TestGovernanceNeedsTheElevatedKeyOnceRegistered pins RFC 0052 option B
+// on the authority: once the owner has an elevated key, revoking even a
+// plain agent, suspending or renaming another principal, changing project
+// settings and inviting an agent all reject the everyday key.
+func TestGovernanceNeedsTheElevatedKeyOnceRegistered(t *testing.T) {
 	f := newElevatedKeyFixture(t)
 	elevated, err := controlplane.GenerateSigner()
 	if err != nil {
@@ -224,8 +226,24 @@ func TestRevokeOfPlainAgentStillUsesPrimaryKeyEvenWithElevatedKeyRegistered(t *t
 	}
 	f.mustMutate("owner", f.owner, "agent.elevate-key", "owner",
 		model.AgentElevatedKeyRegistered{PublicKey: elevated.PublicKey()})
-	if _, _, err = f.mutate("owner", f.owner, "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err != nil {
-		t.Fatalf("expected revoking a plain agent to still verify against the primary key: %v", err)
+	for _, step := range []struct {
+		typ     string
+		id      string
+		payload any
+	}{
+		{"agent.grant", "codex-invited", model.AgentGranted{Role: "IMPLEMENTER", Scopes: []string{"src"},
+			SecretHash: strings.Repeat("ab", 32), ExpiresAt: time.Now().Add(time.Hour)}},
+		{"agent.grant-revoke", "codex-invited", model.AgentGrantRevoked{}},
+		{"agent.rename", "claude-candidate", model.AgentRenamed{DisplayName: "Candidate"}},
+		{"agent.suspend", "claude-candidate", model.TaskStatus{}},
+		{"agent.revoke", "claude-candidate", model.AgentRevoked{}},
+	} {
+		if _, _, err = f.mutate("owner", f.owner, step.typ, step.id, step.payload); err == nil {
+			t.Fatalf("%s: the everyday key must be rejected once an elevated key is registered", step.typ)
+		}
+		if _, _, err = f.mutate("owner", elevated, step.typ, step.id, step.payload); err != nil {
+			t.Fatalf("%s with the elevated key: %v", step.typ, err)
+		}
 	}
 }
 
@@ -245,7 +263,7 @@ func TestSelfRevokeOfOrchestratorBypassesElevatedKeyRequirement(t *testing.T) {
 	f.mustMutate("owner", elevated, "agent.activate", "claude-candidate",
 		model.AgentActivated{Role: model.RoleOrchestrator, Scopes: []string{"src"}})
 
-	if _, _, err = f.mutate("claude-candidate", f.candidate, "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err != nil {
+	if _, _, err = f.mutate("claude-candidate", f.candidate, "agent.revoke", "claude-candidate", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected self-revocation to bypass the elevated-key requirement: %v", err)
 	}
 }
@@ -258,8 +276,8 @@ func TestDeleteRequiresElevatedKeyAndAllowsIdentityReuse(t *testing.T) {
 	}
 	f.mustMutate("owner", f.owner, "agent.elevate-key", "owner",
 		model.AgentElevatedKeyRegistered{PublicKey: elevated.PublicKey()})
-	f.mustMutate("owner", f.owner, "agent.revoke", "claude-candidate",
-		model.RuntimeStatusChanged{Reason: "retired"})
+	f.mustMutate("owner", elevated, "agent.revoke", "claude-candidate",
+		model.AgentRevoked{Reason: "retired"})
 
 	if _, _, err = f.mutate("owner", f.owner, "agent.delete", "claude-candidate",
 		model.AgentDeleted{Reason: "remove retired identity"}); err == nil {

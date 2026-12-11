@@ -35,7 +35,6 @@ enum OutBuildSnapshotHarness {
             ("01-inbox", false, .inbox, false, false),
             ("02-work", false, .work, false, false),
             ("03-work-inspector", false, .work, true, false),
-            ("04-invocations", false, .invocations, false, false),
             ("05-documents", false, .documents, false, false),
             ("06-activity", false, .activity, true, false),
             ("07-agents", false, .agents, false, false),

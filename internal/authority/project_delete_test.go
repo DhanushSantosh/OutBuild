@@ -119,7 +119,8 @@ func TestDeleteProjectCascadesAndTombstones(t *testing.T) {
 	expectCode(t, engine.DeleteProject(ctx, deleteCommand("owner", owner)), controlplane.CodeIntegrity)
 
 	// The real thing: owner, signed with their own registered elevated key.
-	if err = engine.DeleteProject(ctx, deleteCommand("owner", ownerElevated)); err != nil {
+	request := deleteCommand("owner", ownerElevated)
+	if err = engine.DeleteProject(ctx, request); err != nil {
 		t.Fatalf("expected deletion to succeed, got %v", err)
 	}
 
@@ -144,8 +145,13 @@ func TestDeleteProjectCascadesAndTombstones(t *testing.T) {
 			tombstoneOwner, tombstoneDeletedBy, tombstoneFingerprint)
 	}
 
-	// Idempotent: re-deleting an already-deleted project fails cleanly
-	// instead of erroring ambiguously -- safe for a client to retry after a
-	// dropped response.
+	// Simulate losing the first response: the exact request succeeds on
+	// retry, but unrelated requests still see a missing project.
+	if err = engine.DeleteProject(ctx, request); err != nil {
+		t.Fatalf("expected exact request retry to succeed: %v", err)
+	}
+	tampered := request
+	tampered.IdempotencyKey = uuid.NewString()
+	expectCode(t, engine.DeleteProject(ctx, tampered), controlplane.CodeValidation)
 	expectCode(t, engine.DeleteProject(ctx, deleteCommand("owner", ownerElevated)), controlplane.CodeValidation)
 }

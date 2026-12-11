@@ -18,9 +18,9 @@ import (
 )
 
 var views = []string{
-	"Overview", "My work", "Tasks", "Inbox", "Agents", "Approvals", "Invocations",
-	"Runtimes", "Project settings", "Documents", "Contracts & decisions", "Artifacts", "Drafts",
-	"Blockers", "Audit & health", "Activity", "Archive search", "Environment", "Providers",
+	"Overview", "My work", "Tasks", "Inbox", "Agents", "Approvals",
+	"Project settings", "Documents", "Contracts & decisions", "Artifacts", "Drafts",
+	"Blockers", "Audit & health", "Activity", "Archive search", "Providers",
 }
 
 type navigationHub struct {
@@ -31,9 +31,9 @@ type navigationHub struct {
 var navigationHubs = []navigationHub{
 	{Name: "Command", Views: []string{"Overview", "My work", "Blockers", "Approvals"}},
 	{Name: "Work", Views: []string{"Tasks", "Documents", "Contracts & decisions", "Artifacts", "Drafts", "Archive search"}},
-	{Name: "Team", Views: []string{"Agents", "Runtimes", "Providers"}},
-	{Name: "Relay", Views: []string{"Inbox", "Invocations", "Activity"}},
-	{Name: "Project", Views: []string{"Project settings", "Environment", "Audit & health"}},
+	{Name: "Team", Views: []string{"Agents", "Providers"}},
+	{Name: "Relay", Views: []string{"Inbox", "Activity"}},
+	{Name: "Project", Views: []string{"Project settings", "Audit & health"}},
 }
 
 type Model struct {
@@ -80,12 +80,9 @@ type Model struct {
 	messageList      RowList
 	approvalList     RowList
 	agentList        RowList
-	invocationList   RowList
-	runtimeList      RowList
 	documentList     RowList
 	decisionList     RowList
 	artifactList     RowList
-	envList          RowList
 	providerList     RowList
 	drafts           []controlplane.Draft
 	draftCursor      int
@@ -118,7 +115,6 @@ type Model struct {
 	// reports raw clicks with no click-count of its own.
 	lastClickX, lastClickY int
 	lastClickAt            time.Time
-	ptySnapshots           map[string]string
 	// exitNotice, when non-empty, is printed to Run's out writer once the
 	// bubbletea program actually exits -- for a final message that needs to
 	// survive past the alt-screen/raw-mode teardown, unlike m.notice (drawn
@@ -166,9 +162,8 @@ func New(s *service.Service, actor string) (Model, error) {
 		svc: s, state: st, actor: actor, projectID: projectID, width: 100, height: 30,
 		taskList: newRowList(taskRowSource{}), messageList: newRowList(messageRowSource{owner: owner}),
 		approvalList: newRowList(approvalRowSource{}), agentList: newRowList(agentRowSource{}),
-		invocationList: newRowList(invocationRowSource{}), runtimeList: newRowList(runtimeRowSource{root: s.Store.Root}),
 		documentList: newRowList(documentRowSource{}), decisionList: newRowList(decisionRowSource{}),
-		artifactList: newRowList(artifactRowSource{}), envList: newRowList(envRowSource{}), providerList: newRowList(providerRowSource{}),
+		artifactList: newRowList(artifactRowSource{}), providerList: newRowList(providerRowSource{}),
 		lifecycle: lifecycle, drafts: drafts, lastSeq: st.Integrity.ServerSequence,
 	}, e
 }
@@ -198,22 +193,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncActiveRowListDimensions()
 		return m, nil
 	}
-	if snapMsg, ok := msg.(ptySnapshotMsg); ok {
-		if snapMsg.err == nil {
-			if m.ptySnapshots == nil {
-				m.ptySnapshots = make(map[string]string)
-			}
-			m.ptySnapshots[snapMsg.runtimeID] = snapMsg.snapshot
-		}
-		return m, nil
-	}
 	if _, ok := msg.(fsEventMsg); ok {
 		m.refreshSilent()
-		cmd := m.fetchSelectedRuntimePTYSnapshotCmd()
 		if m.watcher != nil {
-			return m, tea.Batch(watchEventsCmd(m.watcher), cmd)
+			return m, watchEventsCmd(m.watcher)
 		}
-		return m, cmd
+		return m, nil
 	}
 	// Also handled before any mode dispatch, for the same reason as the
 	// resize above: a sidebar click has to work regardless of what's
@@ -334,8 +319,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "m":
 			m.openView("Inbox")
 			m.focusCurrentView()
-		case "i":
-			m.openView("Invocations")
 		case "r":
 			m.refresh()
 		case "?":
@@ -412,18 +395,12 @@ func (m *Model) refreshView(name string) {
 		m.approvalList.Refresh(m.state, m.actor)
 	case "Agents":
 		m.agentList.Refresh(m.state, m.actor)
-	case "Invocations":
-		m.invocationList.Refresh(m.state, m.actor)
-	case "Runtimes":
-		m.runtimeList.Refresh(m.state, m.actor)
 	case "Documents":
 		m.documentList.Refresh(m.state, m.actor)
 	case "Contracts & decisions":
 		m.decisionList.Refresh(m.state, m.actor)
 	case "Artifacts":
 		m.artifactList.Refresh(m.state, m.actor)
-	case "Environment":
-		m.envList.Refresh(m.state, m.actor)
 	case "Providers":
 		m.providerList.Refresh(m.state, m.actor)
 	case "Drafts":
@@ -441,8 +418,8 @@ func (m *Model) focusCurrentView() {
 	name := views[m.view]
 	m.refreshView(name)
 	switch name {
-	case "Tasks", "My work", "Inbox", "Approvals", "Agents", "Invocations",
-		"Runtimes", "Documents", "Contracts & decisions", "Artifacts", "Environment", "Providers", "Drafts":
+	case "Tasks", "My work", "Inbox", "Approvals", "Agents",
+		"Documents", "Contracts & decisions", "Artifacts", "Providers", "Drafts":
 		m.rowFocus = true
 	case "Project settings":
 		m.settingsFocus = true
@@ -530,12 +507,9 @@ func (m *Model) refreshLists() {
 	m.messageList.Refresh(m.state, m.actor)
 	m.approvalList.Refresh(m.state, m.actor)
 	m.agentList.Refresh(m.state, m.actor)
-	m.invocationList.Refresh(m.state, m.actor)
-	m.runtimeList.Refresh(m.state, m.actor)
 	m.documentList.Refresh(m.state, m.actor)
 	m.decisionList.Refresh(m.state, m.actor)
 	m.artifactList.Refresh(m.state, m.actor)
-	m.envList.Refresh(m.state, m.actor)
 	m.providerList.Refresh(m.state, m.actor)
 }
 
@@ -567,27 +541,4 @@ func RenderForTest(s *service.Service, actor string, w, h int) (string, error) {
 	m.width = w
 	m.height = h
 	return m.View().Content, nil
-}
-
-type ptySnapshotMsg struct {
-	runtimeID string
-	snapshot  string
-	err       error
-}
-
-func (m Model) fetchSelectedRuntimePTYSnapshotCmd() tea.Cmd {
-	if views[m.view] != "Runtimes" || m.svc == nil || m.svc.Store.Root == "" {
-		return nil
-	}
-	id := m.runtimeList.SelectedID(m.state, m.actor)
-	if id == "" {
-		return nil
-	}
-	root := m.svc.Store.Root
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-		defer cancel()
-		snapshot, err := ptySnapshot(ctx, root, id)
-		return ptySnapshotMsg{runtimeID: id, snapshot: snapshot, err: err}
-	}
 }

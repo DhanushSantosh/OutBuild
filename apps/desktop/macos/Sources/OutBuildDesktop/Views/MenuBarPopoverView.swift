@@ -105,7 +105,7 @@ struct MenuBarPopoverView: View {
                         }
                         Divider().overlay(OutBuildTheme.hairline).padding(.vertical, 2)
                     } else {
-                        Text("Open a project to monitor actions, invocations, and approvals.")
+                        Text("Open a project to monitor actions, tasks, and approvals.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }

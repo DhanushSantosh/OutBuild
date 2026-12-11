@@ -7,7 +7,7 @@ const { commands } = Astro.props as { commands: Command[] };
 <section class="reference-catalog" data-command-catalog>
   <label class="reference-filter">
     <span>Filter commands</span>
-    <input type="search" placeholder="Try invocation, runtime, or --json" data-reference-filter />
+    <input type="search" placeholder="Try task, message, or --json" data-reference-filter />
   </label>
   <p class="reference-count"><span data-reference-count>{commands.length}</span> visible commands</p>
   <div class="reference-list">

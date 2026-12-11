@@ -6,6 +6,8 @@ extension OutBuildClient {
     struct FullHydrationBundle: Sendable {
         var fullState: FullProjectState?
         var inboxMessages: [String: InboxMessage] = [:]
+        /// Whether inboxMessages holds every page of the inbox.
+        var inboxComplete = false
         var providerListings: [String: ProviderListing] = [:]
         var drafts: [LocalDraft] = []
         var history: [HistoryEntry] = []
@@ -13,7 +15,7 @@ extension OutBuildClient {
 
     func fetchFullHydrationBundle() async -> FullHydrationBundle {
         async let stateTask = tryOptional(FullProjectState.self, ["status"])
-        async let inboxTask = tryFallback([String: InboxMessage].self, ["message", "inbox"], fallback: [:])
+        async let inboxTask = fetchInbox()
         async let providersTask = tryFallback([String: ProviderListing].self, ["provider", "list"], fallback: [:])
         async let draftsTask = tryFallback(DraftListResult.self, ["draft", "list"], fallback: DraftListResult(drafts: [], authoritative: false))
         async let historyTask = tryFallback(SignedHistoryPage.self, ["history", "--all"], fallback: SignedHistoryPage(items: [], next_cursor: nil))
@@ -22,11 +24,39 @@ extension OutBuildClient {
         let newestHistory = Array((hist.items ?? []).sorted { $0.event.sequence > $1.event.sequence }.prefix(200))
         return FullHydrationBundle(
             fullState: st,
-            inboxMessages: inbox,
+            inboxMessages: inbox.messages,
+            inboxComplete: inbox.complete,
             providerListings: prov,
             drafts: dr.drafts ?? [],
             history: newestHistory
         )
+    }
+
+    /// Reads every page of the caller's inbox by following next_cursor.
+    /// complete is false when a page failed, so callers know older messages
+    /// may be missing.
+    func fetchInbox(pageSize: Int = 500, maxPages: Int = 1_000) async -> (messages: [String: InboxMessage], complete: Bool) {
+        var messages: [String: InboxMessage] = [:]
+        var cursor: String?
+        var seen = Set<String>()
+        for _ in 0..<maxPages {
+            var command = ["message", "inbox", "--limit", String(pageSize)]
+            if let cursor { command += ["--cursor", cursor] }
+            guard let page: (value: [String: InboxMessage], nextCursor: String?) = try? await requestPage(command) else {
+                return (messages, false)
+            }
+            messages.merge(page.value) { _, newer in newer }
+            guard let next = page.nextCursor else { return (messages, true) }
+            if !seen.insert(next).inserted { return (messages, false) }
+            cursor = next
+        }
+        return (messages, false)
+    }
+
+    func reviewTask(id: String, reviewer: String, summary: String) async throws -> AnyJSON {
+        var args = ["task", "review", "--id", id, "--reviewer", reviewer]
+        if !summary.isEmpty { args += ["--summary", summary] }
+        return try await request(args)
     }
 
     private func tryFallback<T: Decodable & Sendable>(_ type: T.Type, _ command: [String], fallback: T) async -> T {
@@ -128,71 +158,7 @@ extension OutBuildClient {
         return try await request(args)
     }
 
-    // MARK: Invocations & Policies
 
-    func requestInvocation(
-        to target: String,
-        instruction: String,
-        expectedResult: String,
-        priority: String,
-        consumerMode: String,
-        taskID: String,
-        runtimeID: String,
-        scopes: [String],
-        expiresIn: String
-    ) async throws -> AnyJSON {
-        var args = ["invocation", "request", "--to", target, "--instruction", instruction, "--priority", priority]
-        if !expectedResult.isEmpty { args += ["--expected-result", expectedResult] }
-        if !consumerMode.isEmpty { args += ["--consumer", consumerMode] }
-        if !taskID.isEmpty { args += ["--task", taskID] }
-        if !runtimeID.isEmpty { args += ["--runtime", runtimeID] }
-        for s in scopes where !s.isEmpty { args += ["--scope", s] }
-        if !expiresIn.isEmpty { args += ["--expires-in", expiresIn] }
-        return try await request(args)
-    }
-
-    func inspectInvocation(id: String) async throws -> AnyJSON {
-        try await request(["invocation", "inspect", "--id", id])
-    }
-
-    func nextInvocation(runtimeID: String? = nil, claim: Bool = false) async throws -> AnyJSON {
-        var args = ["invocation", "next"]
-        if let runtimeID, !runtimeID.isEmpty { args += ["--runtime", runtimeID] }
-        let next: AnyJSON = try await request(args)
-        guard claim else { return next }
-        guard let runtimeID, !runtimeID.isEmpty else {
-            throw Failure(message: "Select a runtime before claiming an invocation.")
-        }
-        guard let id = next["invocation"]?["id"]?.stringValue, !id.isEmpty else {
-            throw Failure(message: "No invocation is available for this runtime.")
-        }
-        return try await request(["invocation", "claim", "--id", id, "--runtime", runtimeID])
-    }
-
-    func transitionInvocation(id: String, verb: String, summary: String = "", reason: String = "", runtimeID: String = "", retryIn: String = "") async throws -> AnyJSON {
-        var args = ["invocation", verb, "--id", id]
-        if !summary.isEmpty { args += ["--summary", summary] }
-        if !reason.isEmpty { args += ["--reason", reason] }
-        if !runtimeID.isEmpty { args += ["--runtime", runtimeID] }
-        if !retryIn.isEmpty { args += ["--retry-in", retryIn] }
-        return try await request(args)
-    }
-
-    func setInvocationPolicy(
-        agentID: String,
-        mode: String,
-        defaultConsumer: String,
-        trustedActors: [String],
-        allowedScopes: [String],
-        requireHumanForSensitive: Bool
-    ) async throws -> AnyJSON {
-        var args = ["invocation", "policy", "set", "--agent", agentID, "--mode", mode]
-        if !defaultConsumer.isEmpty { args += ["--default-consumer", defaultConsumer] }
-        for actor in trustedActors where !actor.isEmpty { args += ["--trusted-actor", actor] }
-        for scope in allowedScopes where !scope.isEmpty { args += ["--scope", scope] }
-        args += ["--require-human-for-sensitive=\(requireHumanForSensitive)"]
-        return try await request(args)
-    }
 
     // MARK: Documents, Drafts, Artifacts
 
@@ -236,7 +202,7 @@ extension OutBuildClient {
         try await request(["artifact", "verify", "--sha256", sha256])
     }
 
-    // MARK: Agents, Runtimes, Providers
+    // MARK: Agents, Providers
 
     func registerAgent(id: String, displayName: String, provider: String, principalType: String) async throws -> AnyJSON {
         var args = ["agent", "register", "--id", id, "--display-name", displayName, "--principal-type", principalType]
@@ -250,30 +216,6 @@ extension OutBuildClient {
 
     func suspendAgent(id: String) async throws -> AnyJSON {
         try await request(["agent", "suspend", "--id", id])
-    }
-
-    func saveRuntime(id: String, agentID: String?, kind: String, connector: String, reference: String,
-                     maxConcurrent: Int, scopes: [String], capabilities: [String]) async throws -> AnyJSON {
-        var args = ["runtime", agentID == nil ? "configure" : "register", "--id", id,
-                    "--kind", kind, "--connector", connector, "--max-concurrent", "\(maxConcurrent)"]
-        if let agentID { args += ["--agent", agentID] }
-        if !reference.isEmpty { args += ["--config-reference", reference] }
-        for scope in scopes { args += ["--scope", scope] }
-        for capability in capabilities { args += ["--capability", capability] }
-        return try await request(args)
-    }
-
-    func runtimeOperation(id: String, verb: String, reason: String = "", health: String = "") async throws -> AnyJSON {
-        var args = ["runtime", verb, "--id", id]
-        if !reason.isEmpty { args += ["--reason", reason] }
-        if !health.isEmpty { args += ["--health", health] }
-        return try await request(args)
-    }
-
-    func verifyRuntimeAdapter(adapter: String, executable: String) async throws -> AnyJSON {
-        var args = ["runtime", "verify-adapter", "--adapter", adapter]
-        if !executable.isEmpty { args += ["--executable", executable] }
-        return try await request(args)
     }
 
     func addProvider(name: String, displayName: String, description: String) async throws -> AnyJSON {
@@ -301,15 +243,7 @@ extension OutBuildClient {
         try await request(["approval", "reject", "--id", id])
     }
 
-    // MARK: Project Ops, Env, Doctor, Config, History, Archive, Upgrade
-
-    func setEnv(key: String, value: String) async throws -> AnyJSON {
-        try await request(["env", "set", "--key", key, "--value", value])
-    }
-
-    func deleteEnv(key: String) async throws -> AnyJSON {
-        try await request(["env", "delete", "--key", key])
-    }
+    // MARK: Project Ops, Doctor, Config, History, Archive, Upgrade
 
     func runDoctor(fix: Bool = false) async throws -> DoctorReport {
         var args = ["doctor", "--explain-config"]
@@ -433,7 +367,7 @@ enum OutBuildSystemClient {
 
     static func exportProject(project: URL, profile: LocalProfile?, format: String, destination: URL) async throws {
         var args = ["--project", project.path]
-        if let profile { args += ["--profile", profile.name] }
+        if let profile { args += profile.identityArguments(for: ["export"]) }
         args += ["export", format, "--output", destination.path]
         let result = try await runRaw(arguments: args, workingDirectory: project)
         guard result.status == 0 else {

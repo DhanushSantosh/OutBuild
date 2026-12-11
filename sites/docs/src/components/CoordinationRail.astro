@@ -1,16 +1,16 @@
 ---
 const stages = [
-  { state: "REQUESTED", detail: "Signed obligation", tone: "active" },
-  { state: "DELIVERED", detail: "Transport evidence", tone: "receipt" },
-  { state: "CLAIMED", detail: "Target acknowledged", tone: "active" },
-  { state: "RUNNING", detail: "Runtime owns work", tone: "active" },
-  { state: "COMPLETED", detail: "Result committed", tone: "complete" }
+  { state: "OPEN", detail: "Work recorded", tone: "active" },
+  { state: "CLAIMED", detail: "Lease held", tone: "receipt" },
+  { state: "IN_PROGRESS", detail: "Owner reports progress", tone: "active" },
+  { state: "REVIEW", detail: "Ready for review", tone: "active" },
+  { state: "COMPLETED", detail: "Work closed", tone: "complete" }
 ];
 ---
 
-<div class="coordination-rail" aria-label="Invocation lifecycle">
+<div class="coordination-rail" aria-label="Task lifecycle">
   <div class="rail-head">
-    <span>INV-7F2A</span>
+    <span>TASK-7F2A</span>
     <span>project / agent</span>
   </div>
   <ol>

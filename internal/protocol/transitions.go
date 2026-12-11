@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -40,7 +41,9 @@ func elevated(typ string) bool {
 		// RFC 0050: widening which agent identities a project accepts is a
 		// log-wide governance write, open to the owner or an active
 		// orchestrator, human or agent.
-		typ == "provider.register" || typ == "provider.retire"
+		typ == "provider.register" || typ == "provider.retire" ||
+		// RFC 0052: inviting or uninviting an agent.
+		typ == "agent.grant" || typ == "agent.grant-revoke"
 }
 func eligibleActionApprovalID(st model.State, action string, now time.Time) (string, bool) {
 	chosen := ""
@@ -93,30 +96,6 @@ func hasBoundApproval(st model.State, action, digest, requiredTier string, now t
 		}
 	}
 	return false
-}
-
-// NormalizeInvocationApprovalSubject applies every state-derived default that
-// changes the accepted invocation. Approval creation and redemption share it.
-func NormalizeInvocationApprovalSubject(st model.State, p model.InvocationRequested) model.InvocationRequested {
-	if p.TaskID != "" && len(p.Scopes) == 0 {
-		if task, exists := st.Tasks[p.TaskID]; exists {
-			p.Scopes = append([]string(nil), task.Resources...)
-		}
-	}
-	p.Priority = strings.ToUpper(strings.TrimSpace(p.Priority))
-	if p.Priority == "" {
-		p.Priority = "NORMAL"
-	}
-	policy := st.InvocationPolicies[p.Target]
-	defaultConsumer, _ := effectiveConsumerPolicy(policy)
-	if p.ConsumerMode == "" {
-		p.ConsumerMode = defaultConsumer
-	}
-	p.ConsumerMode = model.ConsumerMode(strings.ToUpper(strings.TrimSpace(string(p.ConsumerMode))))
-	if p.PreferredRuntimeID == "" && p.ConsumerMode != model.ConsumerModeWorkerOnly {
-		p.PreferredRuntimeID = policy.PreferredInteractiveRuntimeID
-	}
-	return p
 }
 
 // OrchestratorGrantApprovalAction is the approval.request Action string that
@@ -192,35 +171,20 @@ func canReplaceOrchestratorGrantApproval(id string, existing model.Approval, req
 func RequiresElevatedKey(st model.State, actor, typ, id string, payload any) bool {
 	switch typ {
 	case "agent.elevate-key":
-		// The caller falls back to the primary key only for the first enrollment.
 		return true
-	case "agent.activate":
-		activation, ok := payload.(model.AgentActivated)
-		return ok && activation.Role == model.RoleOrchestrator
+	// RFC 0052 option B: every change to who is in the project, or to how
+	// it is governed, is signed with the elevated key once the signer has
+	// one. Acting on yourself (rotating your own key, revoking yourself) is
+	// not an escalation and stays on the everyday key.
+	case "agent.grant", "agent.grant-revoke", "agent.activate", "project.settings.update", "provider.register", "provider.retire":
+		return true
+	case "agent.suspend", "agent.rename", "agent.rotate-key", "agent.revoke":
+		return id != actor
 	case "agent.switch-role":
-		// Reads only the payload, like agent.activate above -- see RFC 0018.
-		// A self-service switch to any other role needs no elevated key at
-		// all (ValidateTransition bounds its blast radius by construction:
-		// self-only, never OWNER); only a switch to ORCHESTRATOR does,
-		// exactly matching agent.activate's own classification for the same
-		// target role.
 		switched, ok := payload.(model.AgentRoleSwitched)
 		return ok && switched.Role == model.RoleOrchestrator
 	case "approval.approve":
 		return st.Approvals[id].Tier == "HUMAN"
-	case "agent.revoke":
-		// Mirrors the human-only check ValidateTransition already applies to
-		// agent.revoke: self-revocation is never an escalation and always
-		// bypasses it, but revoking a different orchestrator or human
-		// principal is exactly as sensitive as granting the role in the
-		// first place -- it was defeatable by the same ambient-fallback /
-		// local-credential-access gap agent.activate(ORCHESTRATOR) had
-		// before the elevated key existed, and nothing had closed it there.
-		if id == actor {
-			return false
-		}
-		target := st.Agents[id]
-		return target.Role == model.RoleOrchestrator || target.PrincipalType == model.PrincipalHuman
 	case "agent.delete":
 		target, found := st.Agents[id]
 		return found && target.Status == "REVOKED"
@@ -233,6 +197,96 @@ func RequiresElevatedKey(st model.State, actor, typ, id string, payload any) boo
 // real descriptive name ("Frontend-Architect", "Backend-Designer",
 // "Tester"), short enough to keep it out of a signed event log and every
 // table/list that renders it as an unbounded value. See RFC 0018.
+// validateAgentID applies the provider rules (RFC 0039, RFC 0050) to a new
+// AGENT principal ID.
+func validateAgentID(st model.State, id string) error {
+	providers := model.RegistrableProviders(st)
+	if err := providers.ValidateAgentActorID(id); err != nil {
+		// "gemini-main" names a provider the project lacks; a bare
+		// name like "reviewer" keeps RFC 0039's suggestion instead.
+		if name, _, hyphenated := strings.Cut(id, "-"); hyphenated && !providers.Has(name) && model.ValidateProviderName(name) == nil {
+			if existing, ok := st.Providers[name]; ok && existing.Status == model.ProviderStatusRetired {
+				return fmt.Errorf("%w: provider %q is retired; reactivate it with `outbuild provider add %s` before registering %q",
+					model.ErrProviderNotRegistered, name, name, id)
+			}
+			return fmt.Errorf("%w: provider %q; register it with `outbuild provider add %s` (known providers: %s)",
+				model.ErrProviderNotRegistered, name, name, strings.Join(providers.Names(), ", "))
+		}
+		return err
+	}
+	return nil
+}
+
+// maxGrantLifetime bounds how long an unused join grant stays redeemable.
+const maxGrantLifetime = 24 * time.Hour
+
+// validateGrantTransition checks RFC 0052's grant, revoke and join events.
+// The owner-or-orchestrator rule for agent.grant and agent.grant-revoke is
+// the shared elevated() check.
+func validateGrantTransition(st model.State, actor, typ, id string, payload any, now time.Time) error {
+	switch typ {
+	case "agent.grant":
+		grant, ok := payload.(model.AgentGranted)
+		if !ok {
+			return errors.New("invalid agent grant payload")
+		}
+		if _, exists := st.Agents[id]; exists {
+			return fmt.Errorf("principal %q already exists; a grant is only for a new agent", id)
+		}
+		if err := validateAgentID(st, id); err != nil {
+			return err
+		}
+		if existing, ok := st.Grants[id]; ok && existing.Usable(now) {
+			return fmt.Errorf("%q already has an unused grant until %s; revoke it first with `outbuild agent grant --revoke --id %s`",
+				id, existing.ExpiresAt.UTC().Format(time.RFC3339), id)
+		}
+		role := normalizeRole(grant.Role)
+		if err := validateRoleValue(role); err != nil {
+			return err
+		}
+		if role == model.RoleOwner || role == model.RoleOrchestrator {
+			return fmt.Errorf("a grant can't confer the %s role; activate orchestrators with `outbuild agent activate`", role)
+		}
+		if len(grant.SecretHash) != 64 || strings.Trim(grant.SecretHash, "0123456789abcdef") != "" {
+			return errors.New("grant secret hash must be a hex SHA-256")
+		}
+		if !grant.ExpiresAt.After(now) || grant.ExpiresAt.Sub(now) > maxGrantLifetime {
+			return fmt.Errorf("a grant must expire within %s", maxGrantLifetime)
+		}
+	case "agent.grant-revoke":
+		grant, ok := st.Grants[id]
+		if !ok || grant.Status != model.GrantStatusIssued {
+			return fmt.Errorf("no unused grant for %q", id)
+		}
+	case "agent.join":
+		joined, ok := payload.(model.AgentJoined)
+		if !ok || joined.PublicKey == "" {
+			return errors.New("a join needs the agent's new public key")
+		}
+		if actor != id {
+			return errors.New("an agent joins only as itself")
+		}
+		if _, exists := st.Agents[id]; exists {
+			return errors.New("principal already exists")
+		}
+		grant, ok := st.Grants[id]
+		if !ok || grant.Status != model.GrantStatusIssued {
+			return fmt.Errorf("no unused grant for %q; ask the owner to run `outbuild agent grant --id %s`", id, id)
+		}
+		if !grant.Usable(now) {
+			return fmt.Errorf("the grant for %q expired at %s; ask the owner for a new one", id, grant.ExpiresAt.UTC().Format(time.RFC3339))
+		}
+		sum := sha256.Sum256([]byte(joined.Secret))
+		if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(grant.SecretHash)) != 1 {
+			return errors.New("the join token does not match this grant")
+		}
+		if err := validateAgentID(st, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 const maxRoleLength = 64
 
 // normalizeRole trims a role value and canonicalizes it to model.RoleOwner
@@ -285,181 +339,15 @@ func scopeAllows(scopes, resources []string) bool {
 	return true
 }
 
-func runtimeKind(kind model.RuntimeKind, connector string) model.RuntimeKind {
-	if kind != "" {
-		return kind
-	}
-	if strings.EqualFold(connector, "INTERACTIVE") {
-		return model.RuntimeKindInteractive
-	}
-	return model.RuntimeKindWorker
-}
-
-func validConsumerMode(mode model.ConsumerMode) bool {
-	return mode == model.ConsumerModeInteractiveOnly ||
-		mode == model.ConsumerModeWorkerOnly ||
-		mode == model.ConsumerModeEither
-}
-
-func effectiveInvocationConsumer(mode model.ConsumerMode) model.ConsumerMode {
-	if validConsumerMode(mode) {
-		return mode
-	}
-	return model.ConsumerModeEither
-}
-
-func consumerAllowsKind(mode model.ConsumerMode, kind model.RuntimeKind) bool {
-	mode = effectiveInvocationConsumer(mode)
-	switch mode {
-	case model.ConsumerModeInteractiveOnly:
-		return kind == model.RuntimeKindInteractive
-	case model.ConsumerModeWorkerOnly:
-		return kind == model.RuntimeKindWorker
-	case model.ConsumerModeEither:
-		return kind == model.RuntimeKindWorker || kind == model.RuntimeKindInteractive
-	default:
-		return false
-	}
-}
-
-func effectiveConsumerPolicy(policy model.InvocationPolicy) (model.ConsumerMode, []model.ConsumerMode) {
-	defaultMode := policy.DefaultConsumerMode
-	if !validConsumerMode(defaultMode) {
-		defaultMode = model.ConsumerModeEither
-	}
-	allowed := append([]model.ConsumerMode(nil), policy.AllowedConsumerModes...)
-	if len(allowed) == 0 {
-		allowed = []model.ConsumerMode{
-			model.ConsumerModeInteractiveOnly,
-			model.ConsumerModeWorkerOnly,
-			model.ConsumerModeEither,
-		}
-	}
-	return defaultMode, allowed
-}
-
-func containsConsumerMode(values []model.ConsumerMode, target model.ConsumerMode) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
-func nextDeliveryAttempt(state model.State, invocationID string) int {
-	next := 1
-	for _, delivery := range state.InvocationDeliveries {
-		if delivery.InvocationID == invocationID && delivery.Attempt >= next {
-			next = delivery.Attempt + 1
-		}
-	}
-	return next
-}
-
-func automaticDeliveryAttempts(state model.State, invocationID string) int {
-	count := 0
-	for _, delivery := range state.InvocationDeliveries {
-		if delivery.InvocationID == invocationID && !delivery.Manual {
-			count++
-		}
-	}
-	return count
-}
-
-func runtimeInvocationLoad(state model.State, runtimeID string) int {
-	load := 0
-	for _, invocation := range state.Invocations {
-		if invocation.RuntimeID != runtimeID {
-			continue
-		}
-		if invocation.Status == "CLAIMED" || invocation.Status == "RUNNING" ||
-			invocation.Status == "WAITING" {
-			load++
-		}
-	}
-	return load
-}
-
-func validateDeliveryEvidence(transport, endpointID string, evidence []model.DeliveryEvidence, attemptedAt, completedAt time.Time) error {
-	if len(evidence) == 0 || len(evidence) > controlplane.MaxDeliveryEvidence {
-		return fmt.Errorf("delivery evidence must contain from 1 to %d stages", controlplane.MaxDeliveryEvidence)
-	}
-	allowed := map[string]bool{"CONNECTOR_ACCEPTED": true}
-	if transport == "INTERACTIVE" {
-		allowed = map[string]bool{"PTY_TEXT_ECHOED": true, "PTY_ENTER_SENT": true}
-		if strings.TrimSpace(endpointID) == "" {
-			return errors.New("interactive delivery endpoint ID is required")
-		}
-	}
-	seen := map[string]bool{}
-	previous := attemptedAt
-	for _, item := range evidence {
-		stage := strings.ToUpper(strings.TrimSpace(item.Stage))
-		if !allowed[stage] || seen[stage] {
-			return fmt.Errorf("delivery evidence stage %q is invalid or duplicated for %s", item.Stage, transport)
-		}
-		if item.At.Before(attemptedAt) || item.At.After(completedAt.Add(controlplane.CommandClockSkew)) ||
-			item.At.Before(previous) {
-			return errors.New("delivery evidence timestamps must be monotonic and within the attempt window")
-		}
-		seen[stage] = true
-		previous = item.At
-	}
-	if transport == "INTERACTIVE" && (!seen["PTY_TEXT_ECHOED"] || !seen["PTY_ENTER_SENT"]) {
-		return errors.New("interactive delivery requires PTY_TEXT_ECHOED and PTY_ENTER_SENT evidence")
-	}
-	if transport != "INTERACTIVE" && !seen["CONNECTOR_ACCEPTED"] {
-		return errors.New("connector delivery requires CONNECTOR_ACCEPTED evidence")
-	}
-	return nil
-}
-
-func normalizeRuntimeDefinition(kind model.RuntimeKind, connector, configReference, hostID string, maxConcurrent int) (model.RuntimeKind, string, error) {
-	connector = strings.ToUpper(strings.TrimSpace(connector))
-	kind = runtimeKind(kind, connector)
-	if kind != model.RuntimeKindWorker && kind != model.RuntimeKindInteractive {
-		return "", "", errors.New("runtime kind must be WORKER or INTERACTIVE")
-	}
-	validConnector := connector == "MANUAL" || connector == "MCP" ||
-		connector == "LOCAL_PROCESS" || connector == "WEBHOOK" ||
-		connector == "QUEUE" || connector == "INTERACTIVE"
-	if !validConnector {
-		return "", "", errors.New("runtime connector must be MANUAL, MCP, LOCAL_PROCESS, WEBHOOK, QUEUE, or INTERACTIVE")
-	}
-	if maxConcurrent < 1 || maxConcurrent > controlplane.MaxRuntimeConcurrency {
-		return "", "", fmt.Errorf("runtime concurrency must be from 1 to %d", controlplane.MaxRuntimeConcurrency)
-	}
-	if (connector == "LOCAL_PROCESS" || connector == "WEBHOOK") && strings.TrimSpace(configReference) == "" {
-		return "", "", fmt.Errorf("%s runtime requires a connector configuration reference", connector)
-	}
-	if strings.Contains(strings.ToLower(configReference), "secret") ||
-		strings.Contains(strings.ToLower(configReference), "token") ||
-		strings.Contains(strings.ToLower(configReference), "password") {
-		return "", "", errors.New("runtime config reference must not contain secret material")
-	}
-	if kind == model.RuntimeKindInteractive {
-		if connector != "INTERACTIVE" {
-			return "", "", errors.New("INTERACTIVE runtime kind requires the INTERACTIVE connector")
-		}
-		if strings.TrimSpace(hostID) == "" {
-			return "", "", errors.New("interactive runtime host ID is required")
-		}
-		if strings.TrimSpace(configReference) != "" {
-			return "", "", errors.New("interactive runtime must not use a connector configuration reference")
-		}
-		if maxConcurrent != 1 {
-			return "", "", errors.New("interactive runtime concurrency must be 1")
-		}
-	} else if connector == "INTERACTIVE" {
-		return "", "", errors.New("INTERACTIVE connector requires the INTERACTIVE runtime kind")
-	}
-	return kind, connector, nil
-}
-
 func ValidateTransition(st model.State, actor, typ, id string, payload any, now time.Time) (any, error) {
 	if actor == "" {
 		return nil, errors.New("actor is required")
+	}
+	if !model.Writable(typ) {
+		// Retired (decision.*, message.resolve) and removed (invocation.*,
+		// runtime.*, env.*) types: their historical events still verify, and
+		// retired ones still project, but no new command may write them.
+		return nil, fmt.Errorf("event type %q is no longer supported", typ)
 	}
 	if typ == "agent.register" {
 		registered, ok := payload.(model.AgentRegistered)
@@ -472,6 +360,12 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		}
 		if _, exists := st.Agents[id]; exists {
 			return nil, errors.New("principal already exists")
+		}
+		// RFC 0052: an unused grant reserves its ID for whoever holds the
+		// token, so plain registration can't take it first.
+		if grant, ok := st.Grants[id]; ok && grant.Usable(now) {
+			return nil, fmt.Errorf("%q is reserved by an unused grant until %s; join with its token (`outbuild agent join`), or the owner withdraws it with `outbuild agent grant --revoke --id %s`",
+				id, grant.ExpiresAt.UTC().Format(time.RFC3339), id)
 		}
 		// RFC 0039: an AGENT's actor ID names the runtime behind it, so
 		// "which provider produced this event" is answerable from the
@@ -487,23 +381,15 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		// project's ACTIVE registered providers, derived from the same
 		// signed state every authority holds.
 		if registered.PrincipalType == model.PrincipalAgent {
-			providers := model.RegistrableProviders(st)
-			if err := providers.ValidateAgentActorID(id); err != nil {
-				// "gemini-main" names a provider the project lacks; a bare
-				// name like "reviewer" keeps RFC 0039's suggestion instead.
-				if name, _, hyphenated := strings.Cut(id, "-"); hyphenated && !providers.Has(name) && model.ValidateProviderName(name) == nil {
-					if existing, ok := st.Providers[name]; ok && existing.Status == model.ProviderStatusRetired {
-						return nil, fmt.Errorf("%w: provider %q is retired; reactivate it with `outbuild provider add %s` before registering %q",
-							model.ErrProviderNotRegistered, name, name, id)
-					}
-					return nil, fmt.Errorf("%w: provider %q; register it with `outbuild provider add %s` (known providers: %s)",
-						model.ErrProviderNotRegistered, name, name, strings.Join(providers.Names(), ", "))
-				}
+			if err := validateAgentID(st, id); err != nil {
 				return nil, err
 			}
 		}
 	}
-	if typ != "agent.register" {
+	if err := validateGrantTransition(st, actor, typ, id, payload, now); err != nil {
+		return nil, err
+	}
+	if !model.SelfRegistration(typ) {
 		a, x := active(st, actor)
 		if x != nil {
 			return nil, x
@@ -849,14 +735,14 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			settings := model.EffectiveProjectSettings(st.ProjectSettings)
 			defaultLease, _ := time.ParseDuration(settings.DefaultLease)
 			a, _ := active(st, actor)
-			if t.Owner != "" || (t.Status != "OPEN" && t.Status != "OFFERED") {
+			if !t.HasLapsedLease(now) && (t.Owner != "" || (t.Status != "OPEN" && t.Status != "OFFERED")) {
 				return nil, errors.New("task is no longer available to claim")
 			}
 			if !scopeAllows(a.Scopes, t.Resources) {
 				return nil, errors.New("task resources exceed principal scopes")
 			}
 			for _, v := range st.Tasks {
-				if v.ID != id && v.Owner != "" && !v.Archived && v.Status != "COMPLETED" && v.Status != "CANCELLED" && overlap(t.Resources, v.Resources) {
+				if v.ID != id && v.Owner != "" && !v.Archived && v.Status != "COMPLETED" && v.Status != "CANCELLED" && !v.HasLapsedLease(now) && overlap(t.Resources, v.Resources) {
 					forward, forwardExpired := eligibleActionApprovalID(st, "shared-write:"+id+":"+v.ID, now)
 					reverse, reverseExpired := eligibleActionApprovalID(st, "shared-write:"+v.ID+":"+id, now)
 					if forward == "" && reverse == "" {
@@ -908,6 +794,7 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				"task.start":    {"CLAIMED": true, "BLOCKED": true},
 				"task.block":    {"IN_PROGRESS": true},
 				"task.review":   {"IN_PROGRESS": true},
+				"task.release":  {"CLAIMED": true, "IN_PROGRESS": true, "BLOCKED": true, "REVIEW": true},
 				"task.complete": {"IN_PROGRESS": true, "REVIEW": true},
 				"task.cancel":   {"OPEN": true, "OFFERED": true, "CLAIMED": true, "IN_PROGRESS": true, "BLOCKED": true, "REVIEW": true},
 			}
@@ -926,6 +813,32 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				payload = p
 			} else if p.ApprovalID != "" {
 				return nil, errors.New("approval_id is reserved for server-normalized task.takeover events")
+			}
+			principal := st.Agents[actor]
+			// An elevated task (non-ROUTINE risk, or review required by the
+			// project) may only be completed by an owner or orchestrator, so
+			// naming a reviewer must not hand that decision to anyone else.
+			elevated := t.Risk != "ROUTINE" || model.EffectiveProjectSettings(st.ProjectSettings).RequireReview
+			if typ == "task.review" {
+				reviewer, exists := st.Agents[p.Reviewer]
+				if !exists || reviewer.Status != "ACTIVE" || p.Reviewer == actor || p.Reviewer == t.Owner {
+					return nil, errors.New("an active reviewer other than the task holder is required")
+				}
+				if elevated && reviewer.Role != model.RoleOwner && reviewer.Role != model.RoleOrchestrator {
+					return nil, errors.New("an elevated task needs an owner or orchestrator as its reviewer")
+				}
+			}
+			if typ == "task.release" && actor != t.Owner && principal.Role != model.RoleOwner {
+				return nil, errors.New("task owner or project owner required to release the lease")
+			}
+			if typ == "task.complete" && t.Status == "REVIEW" && t.Reviewer != "" {
+				if actor != t.Reviewer && principal.Role != model.RoleOwner {
+					return nil, errors.New("the named reviewer or project owner is required to complete this review")
+				}
+				if elevated && principal.Role != model.RoleOwner && principal.Role != model.RoleOrchestrator {
+					return nil, errors.New("eligible reviewer required")
+				}
+				return payload, nil
 			}
 			settings := model.EffectiveProjectSettings(st.ProjectSettings)
 			if typ == "task.complete" && (t.Risk != "ROUTINE" || settings.RequireReview) {
@@ -985,8 +898,20 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				return nil, errors.New("approved contract publication is required")
 			}
 		}
+		if p.LeaseRenewedUntil != nil {
+			return nil, errors.New("lease_renewed_until is reserved for the authority")
+		}
+		if task, exists := st.Tasks[p.TaskID]; exists && task.Owner == actor &&
+			!task.Archived && task.Status != "COMPLETED" && task.Status != "CANCELLED" &&
+			!task.LeaseUntil.IsZero() && !task.HasLapsedLease(now) {
+			duration, _ := time.ParseDuration(model.EffectiveProjectSettings(st.ProjectSettings).DefaultLease)
+			if until := now.Add(duration); until.After(task.LeaseUntil) {
+				p.LeaseRenewedUntil = &until
+			}
+		}
+		payload = p
 	}
-	if typ == "message.ack" || typ == "message.reject" || typ == "message.complete" || typ == "message.resolve" {
+	if typ == "message.ack" || typ == "message.reject" || typ == "message.complete" {
 		m, ok := st.Messages[id]
 		if !ok {
 			return nil, errors.New("message not found")
@@ -1026,565 +951,49 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				return nil, errors.New("accepted ACTION message is required")
 			}
 			p.Response = "COMPLETED"
-		case "message.resolve":
-			if m.Kind != "BLOCKER" {
-				return nil, errors.New("only BLOCKER messages can resolve")
-			}
-			if recipientStatus != "ACKNOWLEDGED" {
-				return nil, errors.New("acknowledged BLOCKER message is required")
-			}
-			p.Response = "RESOLVED"
 		}
 		payload = p
 	}
-	if strings.HasPrefix(typ, "invocation.") && typ != "invocation.policy.update" {
-		invocation, exists := st.Invocations[id]
-		switch p := payload.(type) {
-		case model.InvocationRequested:
-			if typ != "invocation.request" {
-				return nil, errors.New("invalid invocation request transition")
-			}
-			if id == "" || strings.TrimSpace(p.Target) == "" || strings.TrimSpace(p.Instruction) == "" {
-				return nil, errors.New("invocation ID, target, and instruction are required")
-			}
-			if exists {
-				return nil, errors.New("invocation already exists")
-			}
-			target, targetExists := st.Agents[p.Target]
-			if !targetExists || target.Status != "ACTIVE" || target.PrincipalType != model.PrincipalAgent {
-				return nil, errors.New("active agent invocation target is required")
-			}
-			p = NormalizeInvocationApprovalSubject(st, p)
-			submittedDigest := ApprovalSubjectDigest(actor, typ, id, p)
-			requester, _ := active(st, actor)
-			if !actorElevated(st, actor) {
-				policy, configured := st.InvocationPolicies[p.Target]
-				if !configured || policy.Mode == "MANUAL" {
-					// Enforced after normalization so it binds the accepted operation.
-				} else if policy.Mode == "DISABLED" {
-					return nil, errors.New("target invocation policy is disabled")
-				} else if policy.Mode == "TRUSTED" && !containsString(policy.TrustedActors, actor) {
-					return nil, errors.New("requester is not trusted by target invocation policy")
-				}
-			}
-			if len(p.Instruction)+len(p.ExpectedResult) > controlplane.MaxInvocationBytes {
-				return nil, fmt.Errorf("invocation content exceeds %d bytes", controlplane.MaxInvocationBytes)
-			}
-			if p.TaskID != "" {
-				_, taskExists := st.Tasks[p.TaskID]
-				if !taskExists {
-					return nil, errors.New("related task not found")
-				}
-			}
-			if len(p.Scopes) > 0 {
-				if !scopeAllows(requester.Scopes, p.Scopes) && !actorElevated(st, actor) {
-					return nil, errors.New("invocation scopes exceed requester scopes")
-				}
-				if !scopeAllows(target.Scopes, p.Scopes) {
-					return nil, errors.New("invocation scopes exceed target scopes")
-				}
-			}
-			priority := p.Priority
-			if priority != "LOW" && priority != "NORMAL" && priority != "HIGH" && priority != "URGENT" {
-				return nil, errors.New("invocation priority must be LOW, NORMAL, HIGH, or URGENT")
-			}
-			if p.Deadline != nil {
-				if !p.Deadline.After(now) {
-					return nil, errors.New("invocation deadline must be in the future")
-				}
-				if p.Deadline.After(now.Add(controlplane.MaxInvocationTTL)) {
-					return nil, fmt.Errorf("invocation deadline exceeds %s", controlplane.MaxInvocationTTL)
-				}
-			}
-			if p.MessageID != "" {
-				message, messageExists := st.Messages[p.MessageID]
-				if !messageExists {
-					return nil, errors.New("related message not found")
-				}
-				addressed := false
-				for _, recipient := range message.To {
-					if recipient == p.Target {
-						addressed = true
-						break
-					}
-				}
-				if !addressed {
-					return nil, errors.New("related message is not addressed to the invocation target")
-				}
-			}
-			policy := st.InvocationPolicies[p.Target]
-			if len(policy.AllowedScopes) > 0 && !scopeAllows(policy.AllowedScopes, p.Scopes) {
-				return nil, errors.New("invocation scopes exceed target policy")
-			}
-			_, allowedConsumers := effectiveConsumerPolicy(policy)
-			if !validConsumerMode(p.ConsumerMode) {
-				return nil, errors.New("invocation consumer mode must be INTERACTIVE_ONLY, WORKER_ONLY, or EITHER")
-			}
-			if !containsConsumerMode(allowedConsumers, p.ConsumerMode) {
-				return nil, errors.New("invocation consumer mode is not allowed by target policy")
-			}
-			if p.PreferredRuntimeID != "" {
-				preferred, preferredExists := st.AgentRuntimes[p.PreferredRuntimeID]
-				if !preferredExists || preferred.AgentID != p.Target ||
-					!consumerAllowsKind(p.ConsumerMode, runtimeKind(preferred.Kind, preferred.Connector)) {
-					return nil, errors.New("preferred runtime must belong to the target and match the invocation consumer mode")
-				}
-				if preferred.Status == "REVOKED" {
-					return nil, errors.New("preferred runtime is revoked")
-				}
-			}
-			if !actorElevated(st, actor) {
-				policy, configured := st.InvocationPolicies[p.Target]
-				if (!configured || policy.Mode == "MANUAL") && !hasBoundApproval(st, "invocation:"+id, submittedDigest, "", now) && !hasBoundApproval(st, "invocation-sensitive:"+id, submittedDigest, "HUMAN", now) {
-					return nil, errors.New("approved invocation is required by target policy")
-				}
-				if policy.RequireHumanForSensitive && invocationIsSensitive(st, p) && requester.PrincipalType != model.PrincipalHuman && !hasBoundApproval(st, "invocation-sensitive:"+id, submittedDigest, "HUMAN", now) {
-					return nil, errors.New("human approval is required for sensitive invocation")
-				}
-			}
-			payload = p
-		case model.InvocationDeliveryAttempted:
-			if !exists {
-				return nil, errors.New("invocation not found")
-			}
-			if invocation.Status != "PENDING" && invocation.Status != "NOTIFIED" {
-				return nil, fmt.Errorf("cannot attempt delivery while invocation is %s", invocation.Status)
-			}
-			if actor != invocation.RequestedBy && actor != invocation.Target && !actorElevated(st, actor) {
-				return nil, errors.New("invocation requester, target, owner, or orchestrator required")
-			}
-			if strings.TrimSpace(p.DeliveryID) == "" || strings.TrimSpace(p.RuntimeID) == "" {
-				return nil, errors.New("delivery ID and runtime ID are required")
-			}
-			if _, duplicate := st.InvocationDeliveries[p.DeliveryID]; duplicate {
-				return nil, errors.New("invocation delivery already exists")
-			}
-			runtime, runtimeExists := st.AgentRuntimes[p.RuntimeID]
-			if !runtimeExists || runtime.AgentID != invocation.Target {
-				return nil, errors.New("delivery runtime must belong to the invocation target")
-			}
-			kind := runtimeKind(runtime.Kind, runtime.Connector)
-			if !consumerAllowsKind(effectiveInvocationConsumer(invocation.ConsumerMode), kind) {
-				return nil, errors.New("delivery runtime does not match the invocation consumer mode")
-			}
-			if invocation.PreferredRuntimeID != "" && invocation.PreferredRuntimeID != p.RuntimeID {
-				return nil, errors.New("delivery runtime does not match the preferred runtime")
-			}
-			if runtime.Status == "DRAINING" || runtime.Status == "REVOKED" {
-				return nil, fmt.Errorf("delivery runtime is %s", strings.ToLower(runtime.Status))
-			}
-			if kind == model.RuntimeKindInteractive && runtime.Status != "ONLINE" {
-				return nil, errors.New("interactive delivery runtime must be online")
-			}
-			p.Transport = strings.ToUpper(strings.TrimSpace(p.Transport))
-			if p.Transport == "" {
-				p.Transport = runtime.Connector
-			}
-			if p.Transport != runtime.Connector {
-				return nil, errors.New("delivery transport must match the registered runtime connector")
-			}
-			if p.Transport == "MANUAL" || p.Transport == "MCP" || p.Transport == "QUEUE" {
-				return nil, fmt.Errorf("%s runtime does not support notification delivery attempts", p.Transport)
-			}
-			if p.HostID == "" {
-				p.HostID = runtime.HostID
-			}
-			if p.HostID != runtime.HostID {
-				return nil, errors.New("delivery host ID must match the registered runtime")
-			}
-			if kind == model.RuntimeKindInteractive {
-				if strings.TrimSpace(runtime.EndpointID) == "" {
-					return nil, errors.New("interactive delivery runtime has no active endpoint")
-				}
-				if p.EndpointID == "" {
-					p.EndpointID = runtime.EndpointID
-				}
-				if p.EndpointID != runtime.EndpointID {
-					return nil, errors.New("delivery endpoint ID must match the active interactive runtime endpoint")
-				}
-			} else if strings.TrimSpace(p.EndpointID) != "" {
-				return nil, errors.New("worker delivery attempt must not contain an interactive endpoint ID")
-			}
-			for _, delivery := range st.InvocationDeliveries {
-				if delivery.InvocationID == id && delivery.RuntimeID == p.RuntimeID &&
-					delivery.Status == "ATTEMPTED" && delivery.AttemptUntil != nil &&
-					delivery.AttemptUntil.After(now) {
-					return nil, errors.New("an unexpired delivery attempt already exists for this runtime")
-				}
-			}
-			if !p.Manual && automaticDeliveryAttempts(st, id) >= controlplane.MaxDeliveryAttempts {
-				return nil, fmt.Errorf("automatic delivery attempts exhausted at %d", controlplane.MaxDeliveryAttempts)
-			}
-			p.Attempt = nextDeliveryAttempt(st, id)
-			if p.AttemptUntil.IsZero() {
-				p.AttemptUntil = now.Add(controlplane.DefaultDeliveryAttemptLease)
-			}
-			if !p.AttemptUntil.After(now) ||
-				p.AttemptUntil.After(now.Add(controlplane.MaxDeliveryAttemptLease)) {
-				return nil, fmt.Errorf("delivery attempt lease must be within %s", controlplane.MaxDeliveryAttemptLease)
-			}
-			payload = p
-		case model.InvocationNotified:
-			if !exists {
-				return nil, errors.New("invocation not found")
-			}
-			if actor != invocation.RequestedBy && actor != invocation.Target && !actorElevated(st, actor) {
-				return nil, errors.New("invocation requester, target, owner, or orchestrator required")
-			}
-			if strings.TrimSpace(p.DeliveryID) == "" {
-				return nil, errors.New("delivery ID is required")
-			}
-			delivery, deliveryExists := st.InvocationDeliveries[p.DeliveryID]
-			if !deliveryExists || delivery.InvocationID != id || delivery.Status != "ATTEMPTED" {
-				return nil, errors.New("matching attempted delivery is required")
-			}
-			if delivery.AttemptUntil == nil || !delivery.AttemptUntil.After(now) {
-				return nil, errors.New("delivery attempt lease has expired")
-			}
-			if delivery.AttemptedAt == nil {
-				return nil, errors.New("delivery attempt is missing its reservation timestamp")
-			}
-			p.RuntimeID = delivery.RuntimeID
-			p.Attempt = delivery.Attempt
-			p.Transport = delivery.Transport
-			if p.Transport == "INTERACTIVE" && p.EndpointID != delivery.EndpointID {
-				return nil, errors.New("interactive delivery evidence does not match the reserved endpoint")
-			}
-			if err := validateDeliveryEvidence(
-				p.Transport, p.EndpointID, p.Evidence, *delivery.AttemptedAt, now,
-			); err != nil {
-				return nil, err
-			}
-			payload = p
-		case model.InvocationClaimed:
-			if !exists {
-				return nil, errors.New("invocation not found")
-			}
-			if actor != invocation.Target {
-				return nil, errors.New("invocation target required")
-			}
-			if invocation.Status != "PENDING" && invocation.Status != "NOTIFIED" {
-				return nil, fmt.Errorf("invocation is no longer claimable while %s", invocation.Status)
-			}
-			if invocation.Deadline != nil && !invocation.Deadline.After(now) {
-				return nil, errors.New("invocation deadline has passed")
-			}
-			if strings.TrimSpace(p.RuntimeID) == "" {
-				return nil, errors.New("runtime ID is required")
-			}
-			runtime, runtimeExists := st.AgentRuntimes[p.RuntimeID]
-			if !runtimeExists || runtime.AgentID != invocation.Target {
-				return nil, errors.New("claiming runtime must be registered to the invocation target")
-			}
-			if runtime.Status != "ONLINE" || runtime.Health == "UNKNOWN" {
-				return nil, errors.New("claiming runtime must be online")
-			}
-			if runtimeInvocationLoad(st, p.RuntimeID) >= runtime.MaxConcurrent {
-				return nil, errors.New("claiming runtime has no available capacity")
-			}
-			if !consumerAllowsKind(effectiveInvocationConsumer(invocation.ConsumerMode), runtimeKind(runtime.Kind, runtime.Connector)) {
-				return nil, errors.New("claiming runtime does not match the invocation consumer mode")
-			}
-			if invocation.PreferredRuntimeID != "" && invocation.PreferredRuntimeID != p.RuntimeID {
-				return nil, errors.New("claiming runtime does not match the preferred runtime")
-			}
-			if p.ClaimUntil.IsZero() {
-				p.ClaimUntil = now.Add(controlplane.DefaultClaimLease)
-			}
-			if !p.ClaimUntil.After(now) || p.ClaimUntil.After(now.Add(controlplane.MaxClaimLease)) {
-				return nil, fmt.Errorf("claim lease must be within %s", controlplane.MaxClaimLease)
-			}
-			payload = p
-		case model.InvocationProgress:
-			if !exists {
-				return nil, errors.New("invocation not found")
-			}
-			if actor != invocation.Target {
-				return nil, errors.New("invocation target required")
-			}
-			if typ == "invocation.start" && invocation.Status != "CLAIMED" {
-				return nil, fmt.Errorf("claimed invocation required, currently %s", invocation.Status)
-			}
-			if typ == "invocation.resume" && invocation.Status != "WAITING" {
-				return nil, fmt.Errorf("waiting invocation required, currently %s", invocation.Status)
-			}
-		case model.InvocationWaiting:
-			if !exists || actor != invocation.Target {
-				return nil, errors.New("active invocation target required")
-			}
-			if invocation.Status != "RUNNING" {
-				return nil, fmt.Errorf("running invocation required, currently %s", invocation.Status)
-			}
-			if strings.TrimSpace(p.Reason) == "" {
-				return nil, errors.New("waiting reason is required")
-			}
-			if p.NextAttemptAt != nil && !p.NextAttemptAt.After(now) {
-				return nil, errors.New("next attempt must be in the future")
-			}
-		case model.InvocationCompleted:
-			if !exists || actor != invocation.Target {
-				return nil, errors.New("active invocation target required")
-			}
-			if invocation.Status != "RUNNING" && invocation.Status != "WAITING" {
-				return nil, fmt.Errorf("running or waiting invocation required, currently %s", invocation.Status)
-			}
-			if strings.TrimSpace(p.Summary) == "" {
-				return nil, errors.New("completion summary is required")
-			}
-			if p.ResultMessageID != "" {
-				result, resultExists := st.Messages[p.ResultMessageID]
-				if !resultExists || result.From != actor {
-					return nil, errors.New("result message authored by the invocation target is required")
-				}
-			}
-		case model.InvocationRejected:
-			if !exists {
-				return nil, errors.New("invocation not found")
-			}
-			if strings.TrimSpace(p.Reason) == "" {
-				return nil, errors.New("rejection or expiry reason is required")
-			}
-			if typ == "invocation.reject" {
-				if actor != invocation.Target || (invocation.Status != "PENDING" && invocation.Status != "NOTIFIED" && invocation.Status != "CLAIMED") {
-					return nil, errors.New("open invocation target required")
-				}
-			} else if typ == "invocation.expire" {
-				if actor != invocation.RequestedBy && !actorElevated(st, actor) {
-					return nil, errors.New("invocation requester, owner, or orchestrator required")
-				}
-				if invocation.Deadline == nil || invocation.Deadline.After(now) {
-					return nil, errors.New("expired invocation deadline is required")
-				}
-			} else if typ == "invocation.cancel" {
-				if actor != invocation.RequestedBy && !actorElevated(st, actor) {
-					return nil, errors.New("invocation requester, owner, or orchestrator required")
-				}
-				if invocation.Status == "COMPLETED" || invocation.Status == "REJECTED" ||
-					invocation.Status == "EXPIRED" || invocation.Status == "CANCELLED" ||
-					invocation.Status == "DEAD_LETTER" {
-					return nil, fmt.Errorf("cannot cancel invocation while %s", invocation.Status)
-				}
-			}
-		case model.InvocationDeliveryFailed:
-			if !exists {
-				return nil, errors.New("invocation not found")
-			}
-			if actor != invocation.RequestedBy && actor != invocation.Target && !actorElevated(st, actor) {
-				return nil, errors.New("invocation requester, target, owner, or orchestrator required")
-			}
-			if strings.TrimSpace(p.DeliveryID) == "" || strings.TrimSpace(p.Error) == "" {
-				return nil, errors.New("valid delivery ID, attempt, and error are required")
-			}
-			delivery, deliveryExists := st.InvocationDeliveries[p.DeliveryID]
-			if !deliveryExists || delivery.InvocationID != id || delivery.Status != "ATTEMPTED" {
-				return nil, errors.New("matching attempted delivery is required")
-			}
-			p.RuntimeID = delivery.RuntimeID
-			p.Attempt = delivery.Attempt
-			if !p.Final && (p.NextRetry == nil || !p.NextRetry.After(now)) {
-				return nil, errors.New("future retry time is required for a retryable delivery failure")
-			}
-			payload = p
-		default:
-			return nil, errors.New("invalid invocation payload")
-		}
-	}
-	if strings.HasPrefix(typ, "runtime.") {
-		runtime, exists := st.AgentRuntimes[id]
-		switch p := payload.(type) {
-		case model.RuntimeRegistered:
-			if typ != "runtime.register" {
-				return nil, errors.New("invalid runtime registration transition")
-			}
-			if id == "" || p.AgentID == "" {
-				return nil, errors.New("runtime ID and agent ID are required")
-			}
-			if exists {
-				return nil, errors.New("runtime already exists")
-			}
-			if len(st.AgentRuntimes) >= controlplane.MaxRuntimesPerProject {
-				return nil, fmt.Errorf("runtime count exceeds %d", controlplane.MaxRuntimesPerProject)
-			}
-			target, targetExists := st.Agents[p.AgentID]
-			if !targetExists || target.Status != "ACTIVE" || target.PrincipalType != model.PrincipalAgent {
-				return nil, errors.New("active agent runtime owner is required")
-			}
-			if actor != p.AgentID && !actorElevated(st, actor) {
-				return nil, errors.New("runtime owner, project owner, or orchestrator required")
-			}
-			var definitionErr error
-			p.Kind, p.Connector, definitionErr = normalizeRuntimeDefinition(
-				p.Kind, p.Connector, p.ConfigReference, p.HostID, p.MaxConcurrent,
-			)
-			if definitionErr != nil {
-				return nil, definitionErr
-			}
-			payload = p
-		case model.RuntimeConfigured:
-			if typ != "runtime.configure" {
-				return nil, errors.New("invalid runtime configuration transition")
-			}
-			if !exists {
-				return nil, errors.New("runtime not found")
-			}
-			if actor != runtime.AgentID && !actorElevated(st, actor) {
-				return nil, errors.New("runtime owner, project owner, or orchestrator required")
-			}
-			if runtime.Status != "OFFLINE" && runtime.Status != "DRAINING" {
-				return nil, errors.New("runtime must be offline or draining before configuration")
-			}
-			if len(runtime.ActiveInvocations) != 0 || runtimeInvocationLoad(st, id) != 0 {
-				return nil, errors.New("runtime with active invocations cannot be configured")
-			}
-			var definitionErr error
-			p.Kind, p.Connector, definitionErr = normalizeRuntimeDefinition(
-				p.Kind, p.Connector, p.ConfigReference, p.HostID, p.MaxConcurrent,
-			)
-			if definitionErr != nil {
-				return nil, definitionErr
-			}
-			payload = p
-		case model.RuntimeHeartbeat:
-			if !exists || actor != runtime.AgentID {
-				return nil, errors.New("registered runtime owner required")
-			}
-			if runtime.Status == "REVOKED" || runtime.Status == "DRAINING" {
-				return nil, fmt.Errorf("runtime cannot heartbeat while %s", runtime.Status)
-			}
-			if runtime.Status == "ONLINE" && !runtime.LastSeenAt.IsZero() &&
-				now.Sub(runtime.LastSeenAt) < controlplane.MinHeartbeatInterval {
-				return nil, fmt.Errorf("runtime heartbeat interval must be at least %s", controlplane.MinHeartbeatInterval)
-			}
-			p.Health = strings.ToUpper(strings.TrimSpace(p.Health))
-			if p.Health != "HEALTHY" && p.Health != "DEGRADED" {
-				return nil, errors.New("runtime health must be HEALTHY or DEGRADED")
-			}
-			if len(p.ActiveInvocations) > runtime.MaxConcurrent {
-				return nil, errors.New("active invocations exceed runtime concurrency")
-			}
-			if runtimeKind(runtime.Kind, runtime.Connector) == model.RuntimeKindInteractive {
-				if strings.TrimSpace(p.EndpointID) == "" {
-					return nil, errors.New("interactive runtime endpoint ID is required")
-				}
-			} else if strings.TrimSpace(p.EndpointID) != "" {
-				return nil, errors.New("worker runtime heartbeat must not contain an interactive endpoint ID")
-			}
-			seen := map[string]bool{}
-			for _, invocationID := range p.ActiveInvocations {
-				invocation, invocationExists := st.Invocations[invocationID]
-				if !invocationExists || invocation.Target != runtime.AgentID || invocation.RuntimeID != id {
-					return nil, fmt.Errorf("active invocation %s is not assigned to this runtime", invocationID)
-				}
-				if seen[invocationID] {
-					return nil, errors.New("active invocation IDs must be unique")
-				}
-				seen[invocationID] = true
-			}
-			payload = p
-		case model.RuntimeStatusChanged:
-			if !exists {
-				return nil, errors.New("runtime not found")
-			}
-			if typ == "runtime.revoke" {
-				if !actorElevated(st, actor) {
-					return nil, errors.New("owner or orchestrator required to revoke a runtime")
-				}
-				if runtime.Status == "REVOKED" {
-					return nil, errors.New("runtime is already revoked")
-				}
-			} else if typ == "runtime.delete" {
-				if !actorElevated(st, actor) && actor != runtime.AgentID {
-					return nil, errors.New("runtime owner, project owner, or orchestrator required to delete a runtime")
-				}
-				if runtime.Status != "REVOKED" {
-					return nil, errors.New("runtime must be revoked before deletion")
-				}
-			} else {
-				if actor != runtime.AgentID && !actorElevated(st, actor) {
-					return nil, errors.New("runtime owner, project owner, or orchestrator required")
-				}
-				if typ == "runtime.offline" {
-					if runtime.Status == "REVOKED" {
-						return nil, errors.New("revoked runtime cannot transition offline")
-					}
-					if runtimeKind(runtime.Kind, runtime.Connector) == model.RuntimeKindInteractive &&
-						runtime.Status == "ONLINE" &&
-						(strings.TrimSpace(p.EndpointID) == "" || p.EndpointID != runtime.EndpointID) {
-						return nil, errors.New("interactive runtime offline transition must match the active endpoint")
-					}
-					break
-				}
-				if typ == "runtime.drain" && (runtime.Status == "DRAINING" || runtime.Status == "REVOKED") {
-					return nil, fmt.Errorf("runtime cannot drain while %s", runtime.Status)
-				}
-				if typ == "runtime.resume" && runtime.Status != "DRAINING" {
-					return nil, errors.New("draining runtime required")
-				}
-			}
-		default:
-			return nil, errors.New("invalid runtime payload")
-		}
-	}
-	if typ == "invocation.policy.update" {
-		policy, ok := payload.(model.InvocationPolicyUpdated)
-		target, exists := st.Agents[id]
-		if !ok || !exists || target.Status != "ACTIVE" || target.PrincipalType != model.PrincipalAgent {
-			return nil, errors.New("active agent invocation policy target is required")
-		}
-		if !actorElevated(st, actor) {
-			return nil, errors.New("owner or orchestrator required to update invocation policy")
-		}
-		policy.Mode = strings.ToUpper(strings.TrimSpace(policy.Mode))
-		if policy.Mode != "MANUAL" && policy.Mode != "TRUSTED" &&
-			policy.Mode != "AUTOMATIC" && policy.Mode != "DISABLED" {
-			return nil, errors.New("invocation policy must be MANUAL, TRUSTED, AUTOMATIC, or DISABLED")
-		}
-		for _, trustedActor := range policy.TrustedActors {
-			trusted, trustedExists := st.Agents[trustedActor]
-			if !trustedExists || trusted.Status != "ACTIVE" {
-				return nil, fmt.Errorf("trusted actor %s is not active", trustedActor)
-			}
-		}
-		if policy.DefaultConsumerMode == "" {
-			policy.DefaultConsumerMode = model.ConsumerModeEither
-		}
-		policy.DefaultConsumerMode = model.ConsumerMode(strings.ToUpper(
-			strings.TrimSpace(string(policy.DefaultConsumerMode)),
-		))
-		if !validConsumerMode(policy.DefaultConsumerMode) {
-			return nil, errors.New("default consumer mode must be INTERACTIVE_ONLY, WORKER_ONLY, or EITHER")
-		}
-		if len(policy.AllowedConsumerModes) == 0 {
-			policy.AllowedConsumerModes = []model.ConsumerMode{
-				model.ConsumerModeInteractiveOnly,
-				model.ConsumerModeWorkerOnly,
-				model.ConsumerModeEither,
-			}
-		}
-		seenConsumerModes := map[model.ConsumerMode]bool{}
-		for index, consumerMode := range policy.AllowedConsumerModes {
-			consumerMode = model.ConsumerMode(strings.ToUpper(strings.TrimSpace(string(consumerMode))))
-			if !validConsumerMode(consumerMode) || seenConsumerModes[consumerMode] {
-				return nil, errors.New("allowed consumer modes must be unique INTERACTIVE_ONLY, WORKER_ONLY, or EITHER values")
-			}
-			seenConsumerModes[consumerMode] = true
-			policy.AllowedConsumerModes[index] = consumerMode
-		}
-		if !seenConsumerModes[policy.DefaultConsumerMode] {
-			return nil, errors.New("default consumer mode must be included in allowed consumer modes")
-		}
-		if policy.PreferredInteractiveRuntimeID != "" {
-			preferred, preferredExists := st.AgentRuntimes[policy.PreferredInteractiveRuntimeID]
-			if !preferredExists || preferred.AgentID != id ||
-				runtimeKind(preferred.Kind, preferred.Connector) != model.RuntimeKindInteractive ||
-				preferred.Status == "REVOKED" {
-				return nil, errors.New("preferred interactive runtime must be a non-revoked interactive runtime owned by the target")
-			}
-		}
-		payload = policy
-	}
 	if strings.HasPrefix(typ, "document.") {
 		p := payload.(model.DocumentPayload)
+		if typ == "document.edit" {
+			doc, exists := st.Documents[id]
+			if p.BodyEdit == nil || !exists || doc.Status == "SUPERSEDED" {
+				return nil, errors.New("only an existing, active document can receive a body edit")
+			}
+			if strings.TrimSpace(p.Title) == "" || p.Body != "" || p.SectionPatch != nil || p.ReplacementID != "" {
+				return nil, errors.New("a body edit carries the title and tags, and only the change to the body")
+			}
+			if p.BodyEdit.BaseVersion != doc.Version {
+				return nil, &controlplane.Error{Code: controlplane.CodeStalePrecondition,
+					Message: fmt.Sprintf("document %q changed from version %d to %d; reload before updating", id, p.BodyEdit.BaseVersion, doc.Version)}
+			}
+			body, err := model.ApplyDocumentBodyEdit(doc, *p.BodyEdit)
+			if err != nil {
+				return nil, err
+			}
+			if strings.TrimSpace(body) == "" {
+				return nil, errors.New("title and body are required")
+			}
+			return payload, nil
+		}
+		if typ == "document.patch" {
+			doc, exists := st.Documents[id]
+			if p.SectionPatch == nil || !exists || doc.Status == "SUPERSEDED" {
+				return nil, errors.New("only an existing, active document can receive a section patch")
+			}
+			if p.Title != "" || p.Body != "" || len(p.Tags) > 0 || p.ReplacementID != "" {
+				return nil, errors.New("a section patch cannot replace document metadata or the whole body")
+			}
+			if p.SectionPatch.BaseVersion < 1 || p.SectionPatch.BaseVersion != doc.Version {
+				return nil, &controlplane.Error{Code: controlplane.CodeStalePrecondition,
+					Message: fmt.Sprintf("document %q changed from version %d to %d; reload before updating", id, p.SectionPatch.BaseVersion, doc.Version)}
+			}
+			if _, err := model.PatchDocumentSection(doc, *p.SectionPatch); err != nil {
+				return nil, err
+			}
+			return payload, nil
+		}
 		switch typ {
 		case "document.create":
 			if strings.TrimSpace(p.Title) == "" || strings.TrimSpace(p.Body) == "" {
@@ -1616,12 +1025,12 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			strings.TrimSpace(request.Action) == "" {
 			return nil, errors.New("approval tier and action are required")
 		}
-		boundAction := strings.HasPrefix(request.Action, "contract:") || strings.HasPrefix(request.Action, "invocation:") || strings.HasPrefix(request.Action, "invocation-sensitive:")
+		boundAction := strings.HasPrefix(request.Action, "contract:")
 		if request.ExpiresAt != nil && !request.ExpiresAt.After(now) {
 			return nil, errors.New("approval expiry must be in the future")
 		}
 		if boundAction && (request.Subject == "" || request.SubjectDigest == "" || request.SubjectDigest != ApprovalSubjectDigestFromJSON(request.Subject) || request.ExpiresAt == nil || !request.ExpiresAt.After(now)) {
-			return nil, errors.New("contract and invocation approvals require a subject digest and future expiry")
+			return nil, errors.New("contract approvals require a subject digest and future expiry")
 		}
 		if existing, exists := st.Approvals[id]; exists &&
 			!canReplaceOrchestratorGrantApproval(id, existing, request, now) {
@@ -1686,27 +1095,7 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			return nil, err
 		}
 	}
-	if strings.HasPrefix(typ, "env.") {
-		switch typ {
-		case "env.set":
-			p := payload.(model.EnvSetPayload)
-			if strings.TrimSpace(p.Key) == "" {
-				return nil, errors.New("key is required")
-			}
-		case "env.delete":
-			p := payload.(model.EnvDeletePayload)
-			if p.Key == "" {
-				return nil, errors.New("key is required")
-			}
-		}
-	}
 	return payload, nil
-}
-
-func actorElevated(state model.State, actor string) bool {
-	principal, ok := state.Agents[actor]
-	return ok && principal.Status == "ACTIVE" &&
-		(principal.Role == model.RoleOwner || principal.Role == model.RoleOrchestrator)
 }
 
 func containsString(values []string, expected string) bool {
@@ -1716,29 +1105,4 @@ func containsString(values []string, expected string) bool {
 		}
 	}
 	return false
-}
-
-func invocationIsSensitive(state model.State, request model.InvocationRequested) bool {
-	if request.Priority == "URGENT" {
-		return true
-	}
-	if request.TaskID == "" {
-		return false
-	}
-	task, exists := state.Tasks[request.TaskID]
-	return exists && task.Risk != "" && task.Risk != "ROUTINE"
-}
-
-func RefreshRuntimePresence(state *model.State, now time.Time) {
-	for id, runtime := range state.AgentRuntimes {
-		if runtime.Status == "ONLINE" && !runtime.LastSeenAt.IsZero() &&
-			now.Sub(runtime.LastSeenAt) > controlplane.RuntimeOfflineAfter {
-			runtime.Status = "OFFLINE"
-			runtime.Health = "UNKNOWN"
-			runtime.EndpointID = ""
-			runtime.ActiveInvocations = nil
-			runtime.Reason = "heartbeat expired"
-			state.AgentRuntimes[id] = runtime
-		}
-	}
 }

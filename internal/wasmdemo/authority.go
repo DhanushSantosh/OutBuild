@@ -155,9 +155,9 @@ func (a *MemoryAuthority) Command(_ context.Context, command controlplane.Comman
 			fmt.Sprintf("expected project sequence %d, current sequence is %d", command.ExpectedSequence, project.sequence),
 		)
 	}
-	if command.Type == "agent.register" {
-		registration, valid := payload.(model.AgentRegistered)
-		if !valid || registration.PublicKey != command.PublicKey {
+	if model.SelfRegistration(command.Type) {
+		registrationKey, valid := model.RegistrationPublicKey(payload)
+		if !valid || registrationKey != command.PublicKey {
 			return controlplane.Event{}, controlplane.Receipt{}, controlError(controlplane.CodeIntegrity, "registration payload and command public keys differ")
 		}
 	}
@@ -271,7 +271,7 @@ func (a *MemoryAuthority) Events(_ context.Context, projectID string, page contr
 // same name does (ownerID replaces that function's implicit reliance on a
 // projects-table row -- here it is threaded in explicitly).
 func commandPublicKey(state model.State, command controlplane.Command, payload any, ownerID string) (string, error) {
-	if command.Type == "agent.register" {
+	if model.SelfRegistration(command.Type) {
 		if command.Actor != command.EntityID || command.PublicKey == "" {
 			return "", controlError(controlplane.CodeAuthorization, "registration must be self-signed with a public key")
 		}

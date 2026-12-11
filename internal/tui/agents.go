@@ -238,39 +238,6 @@ var switchRoleForm = &ActionForm{
 		return m, nil
 	},
 }
-var invocationPolicyForm = &ActionForm{
-	Title: "Invocation policy",
-	Hint:  "Controls which agents may wake this target. Sensitive work can remain human-gated.",
-	Fields: []FormField{
-		{Label: "Mode", Options: []string{"MANUAL", "TRUSTED", "AUTOMATIC", "DISABLED"}, Required: true},
-		{Label: "Trusted actors (comma-separated)", Placeholder: ""},
-		{Label: "Allowed scopes (comma-separated)", Placeholder: "src"},
-		{Label: "Require human for sensitive", Options: []string{"yes", "no"}, Required: true},
-		{Label: "Default consumer", Options: []string{"EITHER", "INTERACTIVE_ONLY", "WORKER_ONLY"}, Required: true},
-		{Label: "Allowed consumers (comma-separated)", Placeholder: "INTERACTIVE_ONLY,WORKER_ONLY,EITHER"},
-		{Label: "Preferred interactive runtime", Placeholder: ""},
-	},
-	Build: func(values []string) (any, error) {
-		requireHuman := strings.EqualFold(values[3], "yes") || strings.EqualFold(values[3], "true")
-		return model.InvocationPolicyUpdated{
-			Mode: strings.ToUpper(values[0]), TrustedActors: splitCSV(values[1]),
-			AllowedScopes:                 splitCSV(values[2]),
-			DefaultConsumerMode:           model.ConsumerMode(strings.ToUpper(values[4])),
-			AllowedConsumerModes:          consumerModeValues(splitCSV(values[5])),
-			PreferredInteractiveRuntimeID: values[6],
-			RequireHumanForSensitive:      requireHuman,
-		}, nil
-	},
-}
-
-func consumerModeValues(values []string) []model.ConsumerMode {
-	result := make([]model.ConsumerMode, 0, len(values))
-	for _, value := range values {
-		result = append(result, model.ConsumerMode(strings.ToUpper(value)))
-	}
-	return result
-}
-
 var (
 	actActivate = RowAction{Key: "a", Label: "activate", EventType: "agent.activate", Form: activateForm}
 	// actChangeRole is the owner/orchestrator-administered counterpart to
@@ -306,12 +273,9 @@ var (
 			return m, nil
 		},
 	}
-	actInvocationPolicy = RowAction{
-		Key: "p", Label: "policy", EventType: "invocation.policy.update", Form: invocationPolicyForm,
-	}
 	actRevoke = RowAction{
 		Key: "x", Label: "revoke", EventType: "agent.revoke", Confirm: true,
-		Payload: func() any { return model.RuntimeStatusChanged{Reason: "revoked from control room"} },
+		Payload: func() any { return model.AgentRevoked{Reason: "revoked from control room"} },
 		Prompt:  func(id string) string { return "Revoke " + id + "? This cannot be reversed." },
 	}
 	// "e" not "n": the row-list's "n" key is globally reserved for opening
@@ -363,27 +327,26 @@ var (
 )
 
 // revokeActionFor mirrors protocol.RequiresElevatedKey's agent.revoke branch:
-// revoking a different Orchestrator or HUMAN principal needs the actor's
-// elevated key, exactly as sensitive as granting the role in the first
-// place, so it gets a form with a masked passphrase field instead of the
-// plain one-keypress confirm every other revoke uses. id == actor is never
-// elevated (self-revocation is not an escalation) and always takes the
-// plain path.
-func revokeActionFor(a model.Agent, id, actor string) RowAction {
-	if id == actor || (a.Role != model.RoleOrchestrator && a.PrincipalType != model.PrincipalHuman) {
+// revoking any other principal is signed with the actor's elevated key once
+// one is registered (RFC 0052), so that case gets a masked passphrase field
+// instead of the plain one-keypress confirm. Self-revocation is not an
+// escalation, and an actor with no elevated key signs with its everyday
+// key, so both take the plain path.
+func revokeActionFor(a model.Agent, id, actor string, actorHasElevatedKey bool) RowAction {
+	if id == actor || !actorHasElevatedKey {
 		return actRevoke
 	}
 	return RowAction{
 		Key: "x", Label: "revoke", EventType: "agent.revoke",
 		Form: &ActionForm{
 			Title: "Revoke agent",
-			Hint:  "This principal holds Orchestrator role or HUMAN standing, so revoking it requires your elevated-key passphrase, if one is registered.",
+			Hint:  "Revoking another principal is signed with your elevated key (RFC 0052).",
 			Fields: []FormField{
 				{Label: "Elevated-key passphrase", Mask: true},
 			},
 			CollectsPassphrase: true,
 			Build: func(v []string) (any, error) {
-				return model.RuntimeStatusChanged{Reason: "revoked from control room"}, nil
+				return model.AgentRevoked{Reason: "revoked from control room"}, nil
 			},
 			ConfirmIf: func(any) (bool, string) { return true, "Revoke " + id + "? This cannot be reversed." },
 		},
@@ -403,11 +366,11 @@ func revokeActionFor(a model.Agent, id, actor string) RowAction {
 // principal unconditionally plus the actor's elevated key --
 // internal/protocol/transitions.go enforces all of this regardless of what
 // the TUI shows or hides.
-func agentActionsFor(a model.Agent, id, actor string, role model.Role) []RowAction {
+func agentActionsFor(a model.Agent, id, actor string, role model.Role, actorHasElevatedKey bool) []RowAction {
 	elevated := role == model.RoleOwner || role == model.RoleOrchestrator
 	var acts []RowAction
 	if elevated {
-		revoke := revokeActionFor(a, id, actor)
+		revoke := revokeActionFor(a, id, actor, actorHasElevatedKey)
 		switch a.Status {
 		case "PENDING":
 			acts = append(acts, actActivate, actRename, revoke)
@@ -417,9 +380,6 @@ func agentActionsFor(a model.Agent, id, actor string, role model.Role) []RowActi
 			acts = append(acts, actRename, revoke)
 		case "REVOKED":
 			acts = append(acts, actDelete)
-		}
-		if a.PrincipalType == model.PrincipalAgent && a.Status == "ACTIVE" {
-			acts = append(acts, actInvocationPolicy)
 		}
 	}
 	if elevated && id == actor {
@@ -478,7 +438,7 @@ func (agentRowSource) Actions(id string, st model.State, actor string) []RowActi
 	if !ok {
 		return nil
 	}
-	return agentActionsFor(a, id, actor, st.Agents[actor].Role)
+	return agentActionsFor(a, id, actor, st.Agents[actor].Role, st.Agents[actor].ElevatedPublicKey != "")
 }
 
 // openActorSwitchForm lists only actor identities whose private key was
@@ -554,7 +514,6 @@ func actorSwitchForm(current string, options []string, agents map[string]model.A
 			// already shows each candidate's real role, not a blind list)
 			// is never ambiguous, regardless of how the TUI's actor was
 			// resolved at startup -- see RFC 0017.
-			m.svc.AmbiguousActor = false
 			m.form, m.inputs, m.formSpec, m.err = "", nil, nil, nil
 			m.notice = "Switched to " + candidate
 			m.refreshState()

@@ -66,12 +66,53 @@ func NewWithTransport(endpoint string, timeout time.Duration, transport http.Rou
 }
 
 func (c *Client) State(ctx context.Context, projectID string) (model.State, controlplane.ResultMetadata, error) {
+	return c.StateSelection(ctx, projectID, nil, "")
+}
+
+func (c *Client) StateSelection(ctx context.Context, projectID string, kinds []string, id string) (model.State, controlplane.ResultMetadata, error) {
 	var response struct {
 		State    model.State                 `json:"state"`
 		Metadata controlplane.ResultMetadata `json:"metadata"`
 	}
-	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/v1/projects/%s/state", url.PathEscape(projectID)), nil, &response)
+	path := fmt.Sprintf("/v1/projects/%s/state", url.PathEscape(projectID))
+	if len(kinds) > 0 {
+		query := url.Values{"kind": kinds}
+		if id != "" {
+			query.Set("id", id)
+		}
+		path += "?" + query.Encode()
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &response)
 	return response.State, response.Metadata, err
+}
+
+// View reads one bounded page of a list view from the daemon.
+func (c *Client) View(ctx context.Context, projectID string, request model.ViewRequest) (model.ViewPage, controlplane.ResultMetadata, error) {
+	var response struct {
+		Page     model.ViewPage              `json:"page"`
+		Metadata controlplane.ResultMetadata `json:"metadata"`
+	}
+	query := url.Values{}
+	for key, value := range map[string]string{"actor": request.Actor, "cursor": request.Cursor, "from": request.From, "owner": request.Owner} {
+		if value != "" {
+			query.Set(key, value)
+		}
+	}
+	if request.Limit != 0 {
+		query.Set("limit", strconv.Itoa(request.Limit))
+	}
+	if request.Unread {
+		query.Set("unread", "true")
+	}
+	for _, status := range request.Status {
+		query.Add("status", status)
+	}
+	path := fmt.Sprintf("/v1/projects/%s/views/%s", url.PathEscape(projectID), url.PathEscape(request.View))
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &response)
+	return response.Page, response.Metadata, err
 }
 
 func (c *Client) Command(ctx context.Context, command controlplane.Command) (controlplane.Event, controlplane.ResultMetadata, error) {
@@ -98,32 +139,6 @@ func (c *Client) Events(ctx context.Context, projectID string, page controlplane
 	var response controlplane.EventPage
 	err := c.do(ctx, http.MethodGet, path, nil, &response)
 	return response, err
-}
-
-func (c *Client) NextInvocation(
-	ctx context.Context,
-	projectID string,
-	actor string,
-	runtimeID string,
-	wait time.Duration,
-) (model.Invocation, bool, controlplane.ResultMetadata, error) {
-	if wait < 0 || wait > controlplane.MaxInvocationListen {
-		return model.Invocation{}, false, controlplane.ResultMetadata{},
-			fmt.Errorf("invocation listen duration must be from 0 to %s", controlplane.MaxInvocationListen)
-	}
-	query := url.Values{"actor": []string{actor}}
-	if runtimeID != "" {
-		query.Set("runtime", runtimeID)
-	}
-	query.Set("wait_ms", strconv.FormatInt(wait.Milliseconds(), 10))
-	path := fmt.Sprintf("/v1/projects/%s/invocations/next?%s", url.PathEscape(projectID), query.Encode())
-	var response struct {
-		Found      bool                        `json:"found"`
-		Invocation model.Invocation            `json:"invocation"`
-		Metadata   controlplane.ResultMetadata `json:"metadata"`
-	}
-	err := c.do(ctx, http.MethodGet, path, nil, &response)
-	return response.Invocation, response.Found, response.Metadata, err
 }
 
 func (c *Client) Verify(ctx context.Context, projectID string, from, to uint64) error {

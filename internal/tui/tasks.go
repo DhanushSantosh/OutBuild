@@ -48,7 +48,6 @@ func summaryForm(title, hint string) *ActionForm {
 
 var (
 	blockForm    = summaryForm("Block task", "Explain what is blocking progress.")
-	reviewForm   = summaryForm("Send for review", "Summarize what is ready for review.")
 	cancelForm   = summaryForm("Cancel task", "Optional reason for cancelling.")
 	completeForm = &ActionForm{
 		Title: "Complete task",
@@ -58,6 +57,20 @@ var (
 			{Label: "Evidence (comma-separated)", Placeholder: ""},
 		},
 		Build: func(v []string) (any, error) { return model.TaskStatus{Summary: v[0], Evidence: splitCSV(v[1])}, nil },
+	}
+	// reviewForm names the reviewer, which task.review requires (R7). For
+	// a non-ROUTINE task, or when the project requires review, the reviewer
+	// must be an owner or orchestrator.
+	reviewForm = &ActionForm{
+		Title: "Send for review",
+		Hint:  "Name the reviewer and summarize what is ready for review.",
+		Fields: []FormField{
+			{Label: "Reviewer", Placeholder: "owner", Required: true},
+			{Label: "Summary", Placeholder: ""},
+		},
+		Build: func(v []string) (any, error) {
+			return model.TaskStatus{Reviewer: strings.TrimSpace(v[0]), Summary: v[1]}, nil
+		},
 	}
 	handoffForm = &ActionForm{
 		Title: "Hand off task",

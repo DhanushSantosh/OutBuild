@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,7 +54,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 // SchemaVersion is the personal authority database version. It must equal
 // projectlifecycle.PersonalAuthoritySchemaVersion.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 type Engine struct {
 	db     *sql.DB
@@ -77,10 +78,8 @@ func Open(path string, signer *controlplane.Signer) (*Engine, error) {
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	// Fail closed on an older database rather than re-stamping it: version
-	// 2 (RFC 0041) means state_json was rebuilt from signed history with
-	// event-derived timestamps, which only `project upgrade` does. Stamping
-	// an old database here would skip that backfill forever.
+	// Fail closed on an older database. Only project reconciliation may
+	// rebuild the projection and advance the on-disk schema version.
 	// Wait for locks before the first read, as the schema below also does: a
 	// daemon being replaced can still hold the database for a moment, and
 	// without this the version read fails at once with SQLITE_BUSY.
@@ -99,7 +98,7 @@ func Open(path string, signer *controlplane.Signer) (*Engine, error) {
 			"personal authority schema is version %d, this binary expects %d; run `outbuild project upgrade`",
 			currentVersion, SchemaVersion)
 	}
-	if _, err = db.Exec(schema); err != nil {
+	if _, err = db.Exec(schema + projectionSchema); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize personal authority: %w", err)
 	}
@@ -129,14 +128,10 @@ func (e *Engine) CreateProject(ctx context.Context, projectID, ownerID string) e
 	if strings.TrimSpace(projectID) == "" || strings.TrimSpace(ownerID) == "" {
 		return controlError(controlplane.CodeValidation, "project and owner are required")
 	}
-	stateJSON, err := json.Marshal(model.EmptyState())
-	if err != nil {
-		return err
-	}
-	_, err = e.db.ExecContext(ctx, `INSERT INTO projects
+	_, err := e.db.ExecContext(ctx, `INSERT INTO projects
 		(project_id,owner_id,state_json,updated_at) VALUES (?,?,?,?)
 		ON CONFLICT(project_id) DO NOTHING`,
-		projectID, ownerID, stateJSON, e.now().Format(time.RFC3339Nano))
+		projectID, ownerID, "{}", e.now().Format(time.RFC3339Nano))
 	return err
 }
 
@@ -149,10 +144,9 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 
 	var owner, previousHash string
 	var sequence uint64
-	var stateJSON []byte
-	if err = tx.QueryRowContext(ctx, `SELECT owner_id,head_sequence,head_hash,state_json
+	if err = tx.QueryRowContext(ctx, `SELECT owner_id,head_sequence,head_hash
 			FROM projects WHERE project_id=?`, command.ProjectID).
-		Scan(&owner, &sequence, &previousHash, &stateJSON); err != nil {
+		Scan(&owner, &sequence, &previousHash); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return controlplane.Event{}, controlplane.Receipt{}, controlError(controlplane.CodeValidation, "project not found")
 		}
@@ -174,10 +168,6 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err = command.Validate(now); err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
-	var state model.State
-	if err = json.Unmarshal(stateJSON, &state); err != nil {
-		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
-	}
 	// Payload is decoded before signature verification (not after, as
 	// originally ordered) because commandPublicKey needs to inspect it:
 	// RequiresElevatedKey classifies the most consequential identity and
@@ -188,6 +178,10 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	payload, err := model.DecodePayloadValue(command.Type, command.Payload)
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, controlError(controlplane.CodeValidation, err.Error())
+	}
+	state, err := readProjection(ctx, tx, command.ProjectID, protocol.MutationScope(command.Type, command.Actor, command.EntityID, payload))
+	if err != nil {
+		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
 	}
 	publicKey, err := commandPublicKey(state, command, payload)
 	if err != nil {
@@ -203,9 +197,9 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 			fmt.Sprintf("expected project sequence %d, current sequence is %d", command.ExpectedSequence, sequence),
 		)
 	}
-	if command.Type == "agent.register" {
-		registration := payload.(model.AgentRegistered)
-		if registration.PublicKey != command.PublicKey {
+	if model.SelfRegistration(command.Type) {
+		registrationKey, valid := model.RegistrationPublicKey(payload)
+		if !valid || registrationKey != command.PublicKey {
 			return controlplane.Event{}, controlplane.Receipt{}, controlError(controlplane.CodeIntegrity, "registration payload and command public keys differ")
 		}
 	}
@@ -242,6 +236,26 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err = e.signer.SignReceipt(&receipt); err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
+	// ApplyEvent changes map entries. Keep the previous entries so only
+	// changed rows are persisted, including additional entities the event
+	// touched (for example an approval consumed by a task takeover).
+	before := state
+	before.Agents = maps.Clone(state.Agents)
+	before.Tasks = maps.Clone(state.Tasks)
+	before.Messages = maps.Clone(state.Messages)
+	before.Approvals = maps.Clone(state.Approvals)
+	before.Documents = maps.Clone(state.Documents)
+	before.Artifacts = maps.Clone(state.Artifacts)
+	before.Providers = maps.Clone(state.Providers)
+	before.Grants = maps.Clone(state.Grants)
+	for id, task := range before.Tasks {
+		task.Offers = append([]model.Offer(nil), task.Offers...)
+		before.Tasks[id] = task
+	}
+	for id, message := range before.Messages {
+		message.Recipients = append(message.Recipients[:0:0], message.Recipients...)
+		before.Messages[id] = message
+	}
 	if err = projection.ApplyEvent(&state, model.Event{
 		SchemaVersion: model.SchemaVersion, PayloadVersion: 1, ID: event.ID,
 		Sequence: event.Sequence, Time: event.Time, Actor: event.Actor, Type: event.Type,
@@ -257,9 +271,8 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 	if err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, err
 	}
-	stateJSON, err = json.Marshal(state)
-	if err != nil {
-		return controlplane.Event{}, controlplane.Receipt{}, err
+	if err = writeProjection(ctx, tx, event.ProjectID, before, state); err != nil {
+		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO events
 		(project_id,sequence,event_id,idempotency_key,intent_hash,event_json,receipt_json,actor_signature)
@@ -269,8 +282,8 @@ func (e *Engine) Mutate(ctx context.Context, command controlplane.Command) (cont
 		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE projects SET
-		head_sequence=?,head_hash=?,state_json=?,updated_at=? WHERE project_id=?`,
-		event.Sequence, event.Hash, stateJSON, now.Format(time.RFC3339Nano), event.ProjectID); err != nil {
+		head_sequence=?,head_hash=?,updated_at=? WHERE project_id=?`,
+		event.Sequence, event.Hash, now.Format(time.RFC3339Nano), event.ProjectID); err != nil {
 		return controlplane.Event{}, controlplane.Receipt{}, unavailable(err)
 	}
 	if err = tx.Commit(); err != nil {
@@ -284,24 +297,35 @@ func (e *Engine) Command(ctx context.Context, command controlplane.Command) (con
 }
 
 func (e *Engine) State(ctx context.Context, projectID string) (model.State, controlplane.ResultMetadata, error) {
-	var stateJSON []byte
+	return e.StateSelection(ctx, projectID, nil, "")
+}
+
+func (e *Engine) StateSelection(ctx context.Context, projectID string, kinds []string, id string) (model.State, controlplane.ResultMetadata, error) {
+	tx, err := e.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return model.State{}, controlplane.ResultMetadata{}, unavailable(err)
+	}
+	defer func() { _ = tx.Rollback() }()
 	var sequence uint64
 	var head string
-	if err := e.db.QueryRowContext(ctx, `SELECT state_json,head_sequence,head_hash FROM projects WHERE project_id=?`,
-		projectID).Scan(&stateJSON, &sequence, &head); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT head_sequence,head_hash FROM projects WHERE project_id=?`,
+		projectID).Scan(&sequence, &head); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.State{}, controlplane.ResultMetadata{}, controlError(controlplane.CodeValidation, "project not found")
 		}
 		return model.State{}, controlplane.ResultMetadata{}, unavailable(err)
 	}
-	var state model.State
-	if err := json.Unmarshal(stateJSON, &state); err != nil {
+	keys := make([]protocol.StateKey, 0, len(kinds))
+	for _, kind := range kinds {
+		keys = append(keys, protocol.StateKey{Kind: kind, ID: id})
+	}
+	state, err := readProjection(ctx, tx, projectID, keys)
+	if err != nil {
 		return state, controlplane.ResultMetadata{}, unavailable(err)
 	}
 	state.Integrity = model.Integrity{
 		Verified: true, EventCount: int(sequence), Head: head, SyncState: "personal-authoritative",
 	}
-	protocol.RefreshRuntimePresence(&state, e.now())
 	return state, controlplane.ResultMetadata{
 		Consistency: "PERSONAL_AUTHORITATIVE", ServerSequence: sequence,
 		CacheSequence: sequence, Connectivity: "LOCAL",
@@ -324,10 +348,17 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 	}
 	defer rows.Close()
 	items := make([]controlplane.EventRecord, 0, limit+1)
+	pageBytes, byteCut := 0, false
 	for rows.Next() {
 		var eventJSON, receiptJSON []byte
 		if err = rows.Scan(&eventJSON, &receiptJSON); err != nil {
 			return controlplane.EventPage{}, unavailable(err)
+		}
+		if size := len(eventJSON) + len(receiptJSON); len(items) > 0 && len(items) < limit && pageBytes+size > controlplane.MaxPageBytes {
+			byteCut = true
+			break
+		} else {
+			pageBytes += size
 		}
 		var record controlplane.EventRecord
 		if err = json.Unmarshal(eventJSON, &record.Event); err != nil {
@@ -344,6 +375,8 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 	nextCursor := ""
 	if len(items) > limit {
 		items = items[:limit]
+		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
+	} else if byteCut {
 		nextCursor = controlplane.EncodeCursor(items[len(items)-1].Event.Sequence)
 	}
 	last := after
@@ -387,7 +420,7 @@ func replay(ctx context.Context, tx *sql.Tx, projectID, idempotencyKey, intentHa
 }
 
 func commandPublicKey(state model.State, command controlplane.Command, payload any) (string, error) {
-	if command.Type == "agent.register" {
+	if model.SelfRegistration(command.Type) {
 		if command.Actor != command.EntityID || command.PublicKey == "" {
 			return "", controlError(controlplane.CodeAuthorization, "registration must be self-signed with a public key")
 		}

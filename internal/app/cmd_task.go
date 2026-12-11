@@ -3,10 +3,12 @@ package app
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/spf13/cobra"
 )
@@ -110,12 +112,33 @@ func (c *cli) taskCmd() *cobra.Command {
 	// deprecated alias kept one release for shell history.
 	claim.Flags().StringVar(&claimRepo, "repo", "", "deprecated alias for --worktree")
 	_ = claim.Flags().MarkHidden("repo")
+	take := payloadStatus(c, "task", "take", func(string) any { return model.TaskClaimed{} })
+	take.Short = "Claim and start a task in one operation"
+	release := statusWithSummary(c, "task", "release")
+	release.Short = "Release the lease and reopen the task"
 	start := simpleStatus(c, "task", "start")
 	var progress string
 	renew := payloadStatus(c, "task", "renew", func(string) any { return model.TaskRenewed{Progress: progress} })
 	renew.Flags().StringVar(&progress, "progress", "", "progress summary")
 	block := statusWithSummary(c, "task", "block")
-	review := statusWithSummary(c, "task", "review")
+	var reviewer, reviewSummary string
+	review := &cobra.Command{Use: "review", Short: "Send a task to a named reviewer", RunE: func(cmd *cobra.Command, _ []string) error {
+		id, _ := cmd.Flags().GetString("id")
+		resolved, err := c.resolvePrincipal(reviewer)
+		if err != nil {
+			return err
+		}
+		event, err := c.svc.Execute(c.actor, "task.review", id, model.TaskStatus{Reviewer: resolved, Summary: reviewSummary})
+		if err != nil {
+			return err
+		}
+		return c.emit("task.review", event)
+	}}
+	review.Flags().String("id", "", "task ID")
+	_ = review.MarkFlagRequired("id")
+	review.Flags().StringVar(&reviewer, "reviewer", "", "active principal to review the task")
+	_ = review.MarkFlagRequired("reviewer")
+	review.Flags().StringVar(&reviewSummary, "summary", "", "summary for the reviewer")
 	complete := statusWithSummary(c, "task", "complete")
 	cancel := statusWithSummary(c, "task", "cancel")
 	var handTo, handSummary string
@@ -148,23 +171,34 @@ func (c *cli) taskCmd() *cobra.Command {
 	handoff.Flags().StringVar(&handSummary, "summary", "", "handoff summary")
 	handoff.Flags().Bool("accept", false, "accept pending handoff")
 	takeover := statusWithSummary(c, "task", "takeover")
-	list := &cobra.Command{Use: "list", Short: "List tasks", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.State()
+	var listRequest model.ViewRequest
+	list := &cobra.Command{Use: "list", Short: "List tasks, most recently updated first, one page at a time", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		listRequest.View = model.ViewTasks
+		page, e := c.svc.View(c.actor, listRequest)
 		if e != nil {
 			return e
 		}
-		ids := model.SortedIDsBySequence(st.Tasks, func(task model.Task) uint64 { return task.UpdatedSequence })
-		rows := make([][]string, 0, len(ids))
-		for _, id := range ids {
-			task := st.Tasks[id]
+		c.nextCursor = page.NextCursor
+		rows := make([][]string, 0, len(page.Order))
+		for _, id := range page.Order {
+			task := page.Tasks[id]
 			rows = append(rows, []string{id, task.Title, task.Status, task.Owner, task.Branch, formatEntityTime(task.UpdatedAt)})
 		}
-		// UX-15: `task list` has no filters (unlike invocation list/message
-		// inbox), so an empty result always means the same thing -- name
-		// the next step instead of a bare "(no rows)".
-		return c.emitTableFullOrdered("task.list", st.Tasks, ids, []string{"ID", "TITLE", "STATUS", "OWNER", "BRANCH", "UPDATED"}, []int{4, 0, 1, 2, 3, 5},
-			"No tasks yet. Use `outbuild task create` to add one.", rows)
+		empty := "No tasks yet. Use `outbuild task create` to add one."
+		if len(listRequest.Status) > 0 || listRequest.Owner != "" || listRequest.Cursor != "" {
+			empty = "No tasks match. Remove --status, --owner or --cursor to see every task."
+		}
+		tasks := page.Tasks
+		if tasks == nil {
+			tasks = map[string]model.Task{}
+		}
+		return c.emitTableFullOrdered("task.list", tasks, page.Order, []string{"ID", "TITLE", "STATUS", "OWNER", "BRANCH", "UPDATED"}, []int{4, 0, 1, 2, 3, 5},
+			empty, rows)
 	}}
+	list.Flags().StringSliceVar(&listRequest.Status, "status", nil, "only tasks with this status (repeatable)")
+	list.Flags().StringVar(&listRequest.Owner, "owner", "", "only tasks claimed by this principal")
+	list.Flags().IntVar(&listRequest.Limit, "limit", 0, fmt.Sprintf("tasks per page (default %d, at most %d)", model.DefaultViewLimit, controlplane.MaxPageSize))
+	list.Flags().StringVar(&listRequest.Cursor, "cursor", "", "next_cursor from the previous page")
 	var lockWorktree, lockNote string
 	var lockDuration time.Duration
 	lock := &cobra.Command{
@@ -278,6 +312,18 @@ func (c *cli) taskCmd() *cobra.Command {
 		}
 		return t, fields, true
 	})
-	root.AddCommand(create, offer, claim, start, renew, block, review, complete, cancel, handoff, takeover, list, lock, show)
+	root.AddCommand(create, offer, claim, take, release, start, renew, block, review, complete, cancel, handoff, takeover, list, lock, show)
 	return root
+}
+
+// gitBranch best-effort detects path's current git branch for `task lock`'s
+// auto-filled Branch field -- task.create requires a non-empty branch, and
+// an ad hoc lock has no natural one to ask the caller for. Returns "" on
+// any failure (not a git repo, git not on PATH).
+func gitBranch(path string) string {
+	out, err := exec.Command("git", "-C", path, "rev-parse", "--abbrev-ref", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

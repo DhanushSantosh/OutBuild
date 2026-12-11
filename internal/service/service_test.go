@@ -24,64 +24,6 @@ func setup(t *testing.T) *service.Service {
 	return s
 }
 
-func setupWithLocalConnector(t *testing.T) *service.Service {
-	t.Helper()
-	configDirectory := t.TempDir()
-	outcomePath := filepath.Join(configDirectory, "connector-outcome")
-	if err := os.WriteFile(outcomePath, []byte("success"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	configPath := filepath.Join(configDirectory, "connectors.json")
-	raw, err := json.Marshal(map[string]any{
-		"connectors": map[string]any{
-			"test-local-process": map[string]any{
-				"type": "LOCAL_PROCESS", "executable": os.Args[0], "timeout": "5s",
-				"arguments": []string{"-test.run=TestServiceConnectorHelperProcess", "--"},
-				"environment": map[string]string{
-					"SERVICE_CONNECTOR_HELPER":  "1",
-					"SERVICE_CONNECTOR_OUTCOME": outcomePath,
-				},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(configPath, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("OUTBUILD_CONNECTOR_CONFIG", configPath)
-	t.Setenv("OUTBUILD_TEST_CONNECTOR_OUTCOME", outcomePath)
-	return setup(t)
-}
-
-func TestServiceConnectorHelperProcess(t *testing.T) {
-	if os.Getenv("SERVICE_CONNECTOR_HELPER") != "1" {
-		return
-	}
-	outcomePath := os.Getenv("SERVICE_CONNECTOR_OUTCOME")
-	outcome, err := os.ReadFile(outcomePath)
-	if err != nil {
-		os.Exit(2)
-	}
-	if strings.TrimSpace(string(outcome)) == "blocked-failure" {
-		if err := os.WriteFile(outcomePath+".started", []byte("ready"), 0o600); err != nil {
-			os.Exit(2)
-		}
-		// The connector's existing process timeout bounds this test-only gate.
-		for {
-			if _, err := os.Stat(outcomePath + ".release"); err == nil {
-				os.Exit(1)
-			} else if !os.IsNotExist(err) {
-				os.Exit(2)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}
-	if strings.TrimSpace(string(outcome)) == "failure" {
-		os.Exit(1)
-	}
-}
 func must(t *testing.T, s *service.Service, a, k, id string, p any) {
 	t.Helper()
 	if _, e := s.Execute(a, k, id, p); e != nil {
@@ -94,24 +36,6 @@ func activate(t *testing.T, s *service.Service, id string, pt model.PrincipalTyp
 		t.Fatal(e)
 	}
 	must(t, s, "owner", "agent.activate", id, model.AgentActivated{Role: model.Role("MEMBER"), Scopes: []string{"src"}})
-}
-
-func registerOnlineWorker(t *testing.T, s *service.Service, agentID, runtimeID string, maxConcurrent int) {
-	t.Helper()
-	must(t, s, agentID, "runtime.register", runtimeID, model.RuntimeRegistered{
-		AgentID: agentID, Kind: model.RuntimeKindWorker, Connector: "MCP",
-		MaxConcurrent: maxConcurrent,
-	})
-	must(t, s, agentID, "runtime.heartbeat", runtimeID, model.RuntimeHeartbeat{Health: "HEALTHY"})
-}
-
-func registerOnlineDeliverableWorker(t *testing.T, s *service.Service, agentID, runtimeID string) {
-	t.Helper()
-	must(t, s, agentID, "runtime.register", runtimeID, model.RuntimeRegistered{
-		AgentID: agentID, Kind: model.RuntimeKindWorker, Connector: "LOCAL_PROCESS",
-		ConfigReference: "test-local-process", MaxConcurrent: 1,
-	})
-	must(t, s, agentID, "runtime.heartbeat", runtimeID, model.RuntimeHeartbeat{Health: "HEALTHY"})
 }
 
 // grantOrchestrator drives the two-step apply-then-approve flow the
@@ -524,7 +448,7 @@ func TestOrchestratorGrantApprovalIsConsumedOnUse(t *testing.T) {
 func TestAgentRevokeIsTerminal(t *testing.T) {
 	s := setup(t)
 	activate(t, s, "claude-alpha", model.PrincipalAgent)
-	must(t, s, "owner", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{Reason: "left the project"})
+	must(t, s, "owner", "agent.revoke", "claude-alpha", model.AgentRevoked{Reason: "left the project"})
 
 	state, err := s.State()
 	if err != nil {
@@ -533,7 +457,7 @@ func TestAgentRevokeIsTerminal(t *testing.T) {
 	if state.Agents["claude-alpha"].Status != "REVOKED" {
 		t.Fatalf("agent was not revoked: %+v", state.Agents["claude-alpha"])
 	}
-	if _, err = s.Execute("owner", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{}); err == nil {
+	if _, err = s.Execute("owner", "agent.revoke", "claude-alpha", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected revoking an already-revoked principal to fail")
 	}
 	if _, err = s.Execute("claude-alpha", "task.create", "task-1", model.TaskCreated{Title: "x", Repository: "local", Branch: "b", Resources: []string{"src/x"}}); err == nil {
@@ -550,28 +474,6 @@ func TestAgentRevokeIsTerminal(t *testing.T) {
 	}
 }
 
-// TestAgentRevokeCascadesToOwnRuntimes proves the projection cascade
-// (internal/projection/apply.go): revoking an agent also revokes its own
-// registered runtimes in the same event, closing the gap where
-// interactive-serve delivery only checks runtime status, never the owning
-// agent's status.
-func TestAgentRevokeCascadesToOwnRuntimes(t *testing.T) {
-	s := setup(t)
-	activate(t, s, "claude-alpha", model.PrincipalAgent)
-	must(t, s, "claude-alpha", "runtime.register", "alpha-runtime", model.RuntimeRegistered{AgentID: "claude-alpha", Connector: "MANUAL", MaxConcurrent: 1})
-	must(t, s, "claude-alpha", "runtime.heartbeat", "alpha-runtime", model.RuntimeHeartbeat{Health: "HEALTHY"})
-
-	must(t, s, "owner", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{Reason: "cleanup"})
-
-	state, err := s.State()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.AgentRuntimes["alpha-runtime"].Status != "REVOKED" {
-		t.Fatalf("agent's own runtime was not cascaded to REVOKED: %+v", state.AgentRuntimes["alpha-runtime"])
-	}
-}
-
 // TestAgentRevokeRejectsNonElevatedActor mirrors the ordinary
 // owner-or-orchestrator elevation gate already required for agent.suspend
 // and runtime.revoke.
@@ -579,7 +481,7 @@ func TestAgentRevokeRejectsNonElevatedActor(t *testing.T) {
 	s := setup(t)
 	activate(t, s, "claude-alpha", model.PrincipalAgent)
 	activate(t, s, "claude-beta", model.PrincipalAgent)
-	if _, err := s.Execute("claude-beta", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("claude-beta", "agent.revoke", "claude-alpha", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected a non-elevated actor to be rejected")
 	}
 }
@@ -590,7 +492,7 @@ func TestAgentRevokeRejectsNonElevatedActor(t *testing.T) {
 func TestAgentRevokeSelfBypassesElevation(t *testing.T) {
 	s := setup(t)
 	activate(t, s, "claude-alpha", model.PrincipalAgent)
-	must(t, s, "claude-alpha", "agent.revoke", "claude-alpha", model.RuntimeStatusChanged{Reason: "retiring myself"})
+	must(t, s, "claude-alpha", "agent.revoke", "claude-alpha", model.AgentRevoked{Reason: "retiring myself"})
 
 	state, err := s.State()
 	if err != nil {
@@ -606,7 +508,7 @@ func TestAgentRevokeSelfBypassesElevation(t *testing.T) {
 // revoke a Role == RoleOwner principal.
 func TestAgentRevokeNeverPermitsOwnerTarget(t *testing.T) {
 	s := setup(t)
-	if _, err := s.Execute("owner", "agent.revoke", "owner", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("owner", "agent.revoke", "owner", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected revoking the owner to be rejected, even as self-revocation")
 	}
 }
@@ -626,13 +528,13 @@ func TestAgentRevokeOfOrchestratorRequiresHumanActor(t *testing.T) {
 	}
 	grantOrchestrator(t, s, "owner", "claude-other-orchestrator", []string{"src"})
 
-	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-other-orchestrator", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-other-orchestrator", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected an agent-principal orchestrator to be rejected revoking another orchestrator")
 	}
-	must(t, s, "owner", "agent.revoke", "claude-other-orchestrator", model.RuntimeStatusChanged{Reason: "human-approved removal"})
+	must(t, s, "owner", "agent.revoke", "claude-other-orchestrator", model.AgentRevoked{Reason: "human-approved removal"})
 
 	activate(t, s, "claude-bystander", model.PrincipalAgent)
-	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-bystander", model.RuntimeStatusChanged{}); err != nil {
+	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-bystander", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected an agent-principal orchestrator to revoke a plain agent: %v", err)
 	}
 }
@@ -646,7 +548,7 @@ func TestAgentRevokeSelfOrchestratorBypassesHumanGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	grantOrchestrator(t, s, "owner", "claude-agent-lead", []string{"src"})
-	must(t, s, "claude-agent-lead", "agent.revoke", "claude-agent-lead", model.RuntimeStatusChanged{Reason: "stepping down"})
+	must(t, s, "claude-agent-lead", "agent.revoke", "claude-agent-lead", model.AgentRevoked{Reason: "stepping down"})
 }
 
 // TestRegisterRejectsDuplicateIDWithoutTouchingExistingCredential guards a
@@ -702,36 +604,18 @@ func TestRegisterRejectsDuplicateIDWithoutTouchingExistingCredential(t *testing.
 	// The original credential must still actually work — the real-world
 	// failure mode was that it silently stopped being able to sign anything.
 	must(t, s, "owner", "agent.activate", "claude-dup-test", model.AgentActivated{Role: model.Role("MEMBER"), Scopes: []string{"src"}})
-	if _, err := s.Execute("claude-dup-test", "runtime.register", "dup-test-runtime",
-		model.RuntimeRegistered{AgentID: "claude-dup-test", Connector: "MCP", MaxConcurrent: 1}); err != nil {
+	if _, err := s.Execute("claude-dup-test", "task.create", "dup-test-task",
+		model.TaskCreated{Title: "dup test", Repository: "r", Branch: "main", Resources: []string{"src/dup"}, Risk: "ROUTINE"}); err != nil {
 		t.Fatalf("original credential can no longer sign after a rejected duplicate registration: %v", err)
 	}
 }
 
-// TestRegisterDoesNotHijackTheSharedLegacyActiveProfile is the regression
-// test for a real, confirmed-live gap RFC 0017 alone did not close:
-// Register's own convenience of defaulting a freshly-registered identity to
-// "active" used to write into the shared, machine-wide legacy ActiveProfile
-// field whenever no provider session was recognized -- exactly the
-// session-less path an opencode-based agent always takes. Since that field
-// has no scoping at all, one such agent's own convenience default silently
-// became every other session-less caller's default too, including a
-// human's own plain terminal -- observed live as a project's shared slot
-// ending up permanently pointed at an agent instead of its human owner,
-// with no further action from anyone. Register must now leave the shared
-// field alone entirely when no session is recognized.
-func TestRegisterDoesNotHijackTheSharedLegacyActiveProfile(t *testing.T) {
+// TestRegisterRecordsAgentProfileWithoutSelectingIt: registration saves an
+// agent's profile as AGENT and never makes it the primary profile, from any
+// process (RFC 0051).
+func TestRegisterRecordsAgentProfileWithoutSelectingIt(t *testing.T) {
 	s := setup(t)
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	t.Setenv("CODEX_THREAD_ID", "")
-
-	// Force the exact precondition that actually made the old code fire
-	// its opportunistic default (`ActiveProfileFor(sessionID) == ""`):
-	// setup(t)'s own init already claims the legacy field for "owner" in
-	// most environments, which would otherwise mask this regression
-	// entirely -- the real incident's project was originally initialized
-	// from a real, session-scoped caller, leaving the legacy field
-	// genuinely empty until a later session-less registration claimed it.
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "agent-session")
 	before, err := identity.LoadUserConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -740,18 +624,22 @@ func TestRegisterDoesNotHijackTheSharedLegacyActiveProfile(t *testing.T) {
 	if err := identity.SaveUserConfig(before); err != nil {
 		t.Fatal(err)
 	}
-
-	if _, err := s.Register("claude-session-less-agent", "", model.PrincipalAgent); err != nil {
+	if _, err := s.Register("claude-new-agent", "", model.PrincipalAgent); err != nil {
 		t.Fatal(err)
 	}
-
 	after, err := identity.LoadUserConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if after.ActiveProfile != "" {
-		t.Fatalf("session-less registration claimed the shared legacy active profile: got %q, want empty",
-			after.ActiveProfile)
+		t.Fatalf("registration selected a primary profile: %q", after.ActiveProfile)
+	}
+	cfg, err := s.Store.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := after.Profiles[cfg.ProjectID+":claude-new-agent"].PrincipalType; got != identity.PrincipalTypeAgent {
+		t.Fatalf("agent profile recorded as %q, want AGENT", got)
 	}
 }
 
@@ -969,14 +857,14 @@ func TestExecuteRequiresPassphrasePromptToRevokeOrchestrator(t *testing.T) {
 	grantOrchestrator(t, s, "owner", "claude-candidate", []string{"src"})
 
 	s.PassphrasePrompt = nil
-	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err == nil {
+	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.AgentRevoked{}); err == nil {
 		t.Fatal("expected revoking an orchestrator to fail with no PassphrasePrompt configured")
 	} else if !strings.Contains(err.Error(), "passphrase") {
 		t.Fatalf("expected a passphrase-shaped error, got: %v", err)
 	}
 
 	s.PassphrasePrompt = func(string) (string, error) { return "correct passphrase", nil }
-	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.RuntimeStatusChanged{}); err != nil {
+	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate", model.AgentRevoked{}); err != nil {
 		t.Fatalf("expected the revoke to succeed with the correct passphrase: %v", err)
 	}
 	state, err := s.State()
@@ -994,8 +882,9 @@ func TestExecuteRequiresPassphrasePromptToDeleteRevokedAgent(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Execute("owner", "agent.revoke", "claude-candidate",
-		model.RuntimeStatusChanged{Reason: "retired"}); err != nil {
+	// Revoking another principal is itself elevated (RFC 0052).
+	if _, err := s.ExecuteWithPassphrase("owner", "agent.revoke", "claude-candidate",
+		model.AgentRevoked{Reason: "retired"}, "correct passphrase"); err != nil {
 		t.Fatalf("revoke candidate: %v", err)
 	}
 
@@ -1039,49 +928,219 @@ func TestExecuteDoesNotPromptForRoutineActions(t *testing.T) {
 	must(t, s, "owner", "task.create", "task-1", model.TaskCreated{
 		Title: "Routine", Repository: "local", Branch: "feature", Resources: []string{"src/x"},
 	})
-	activate(t, s, "claude-bystander", model.PrincipalAgent)
+	must(t, s, "owner", "message.post", "note-1", model.MessagePosted{Kind: "FYI", To: []string{"owner"}, Subject: "routine"})
 }
 
-// TestExecuteRefusesWhenActorIsAmbiguous is the direct regression test for
-// RFC 0017: a real, confirmed-live incident where one agent's routine
-// writes (runtime.register/runtime.revoke, neither elevated-key-gated)
-// were silently signed under a *different*, unrelated agent's identity,
-// purely because the actor resolved through the shared, machine-wide
-// legacy ActiveProfile fallback rather than anything explicit. AmbiguousActor
-// is the caller-set gate (internal/app's PersistentPreRunE, shared by CLI/
-// TUI/MCP) that now refuses this outright instead of silently signing.
-func TestExecuteRefusesWhenActorIsAmbiguous(t *testing.T) {
+// TestGrantNeedsThePassphraseOnceAnElevatedKeyExists pins RFC 0052 option
+// B on the client: inviting an agent decrypts the elevated key.
+func TestGrantNeedsThePassphraseOnceAnElevatedKeyExists(t *testing.T) {
 	s := setup(t)
-	activate(t, s, "claude-bystander", model.PrincipalAgent)
+	if _, _, err := s.Grant("owner", "codex-a", "IMPLEMENTER", []string{"src"}, time.Hour); err != nil {
+		t.Fatalf("an owner without an elevated key grants with the everyday key: %v", err)
+	}
+	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Grant("owner", "codex-b", "IMPLEMENTER", []string{"src"}, time.Hour); err == nil || !strings.Contains(err.Error(), "passphrase") {
+		t.Fatalf("expected the grant to need the passphrase, got %v", err)
+	}
+	prompted := false
+	s.PassphrasePrompt = func(string) (string, error) { prompted = true; return "correct passphrase", nil }
+	if _, _, err := s.Grant("owner", "codex-b", "IMPLEMENTER", []string{"src"}, time.Hour); err != nil || !prompted {
+		t.Fatalf("grant with the passphrase: err=%v prompted=%v", err, prompted)
+	}
+}
 
-	s.AmbiguousActor = true
-	_, err := s.Execute("claude-bystander", "runtime.register", "some-runtime", model.RuntimeRegistered{
-		AgentID: "claude-bystander", Kind: model.RuntimeKindWorker, Connector: "MCP", MaxConcurrent: 1,
+// failingPuts makes Put fail while broken is set, as a full or locked
+// credential store would.
+type failingPuts struct {
+	identity.Store
+	broken bool
+}
+
+func (f *failingPuts) Put(c identity.Credential) error {
+	if f.broken {
+		return errors.New("credential store unavailable")
+	}
+	return f.Store.Put(c)
+}
+
+// TestJoinNeverActivatesAnAgentWhoseKeyWasNotStored is codex's R6 review
+// repro: a credential-store failure used to leave the agent ACTIVE with
+// its private key lost, and the retry then failed. The key is now stored
+// first, and a retry after a committed join reports it.
+func TestJoinNeverActivatesAnAgentWhoseKeyWasNotStored(t *testing.T) {
+	s := setup(t)
+	_, token, err := s.Grant("owner", "codex-a", "IMPLEMENTER", []string{"src"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &failingPuts{Store: s.Store.Credentials, broken: true}
+	s.Store.Credentials = store
+	if _, _, err = s.Join("codex-a", "", token); err == nil || !strings.Contains(err.Error(), "grant is still unused") {
+		t.Fatalf("a failed key store must stop the join, got %v", err)
+	}
+	state, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := state.Agents["codex-a"]; exists || state.Grants["codex-a"].Status != model.GrantStatusIssued {
+		t.Fatalf("nothing may be committed when the key can't be stored: agent=%+v grant=%+v", state.Agents["codex-a"], state.Grants["codex-a"])
+	}
+
+	store.broken = false
+	event, joined, err := s.Join("codex-a", "", token)
+	if err != nil || !joined || event.Type != "agent.join" {
+		t.Fatalf("retry after the store recovers: joined=%v err=%v", joined, err)
+	}
+	// The same command again, as after a commit whose reply was lost,
+	// reports the earlier join rather than failing.
+	if _, joined, err = s.Join("codex-a", "", token); err != nil || joined {
+		t.Fatalf("a retry after a committed join must report it: joined=%v err=%v", joined, err)
+	}
+	stored, err := s.Store.Credentials.Get(mustProjectID(t, s), "codex-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Agents["codex-a"].PublicKey != stored.PublicKey {
+		t.Fatal("the active agent's key is not the stored one")
+	}
+}
+
+func mustProjectID(t *testing.T, s *service.Service) string {
+	t.Helper()
+	cfg, err := s.Store.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg.ProjectID
+}
+
+// TestConcurrentJoinsShareOneKey is codex's R6 re-review repro: two joins
+// for the same agent each generated a key, and the loser overwrote the
+// winner's stored key. Key creation is now locked per agent, so every
+// attempt signs with the same key and the stored key stays the active one.
+func TestConcurrentJoinsShareOneKey(t *testing.T) {
+	s := setup(t)
+	_, token, err := s.Grant("owner", "codex-a", "IMPLEMENTER", []string{"src"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const attempts = 8
+	type outcome struct {
+		joined bool
+		err    error
+	}
+	results := make(chan outcome, attempts)
+	start := make(chan struct{})
+	for i := 0; i < attempts; i++ {
+		go func() {
+			<-start
+			_, joined, joinErr := s.Join("codex-a", "", token)
+			results <- outcome{joined, joinErr}
+		}()
+	}
+	close(start)
+	fresh := 0
+	for i := 0; i < attempts; i++ {
+		r := <-results
+		if r.joined {
+			fresh++
+		}
+		if r.err != nil && !strings.Contains(r.err.Error(), "principal already exists") {
+			t.Errorf("unexpected join error: %v", r.err)
+		}
+	}
+	if fresh != 1 {
+		t.Fatalf("%d joins committed, want exactly 1", fresh)
+	}
+	stored, err := s.Store.Credentials.Get(mustProjectID(t, s), "codex-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Agents["codex-a"].PublicKey != stored.PublicKey {
+		t.Fatal("the stored key no longer matches the joined agent's key")
+	}
+}
+
+// TestJoinRecoveryIsOnlyForARedeemedGrant: an existing principal is never
+// reported as joined unless it joined through its own grant with the
+// stored key. Joining as the owner fails and leaves its profile HUMAN.
+func TestJoinRecoveryIsOnlyForARedeemedGrant(t *testing.T) {
+	s := setup(t)
+	spy := &credentialReads{Store: s.Store.Credentials}
+	s.Store.Credentials = spy
+	if _, _, err := s.Join("owner", "", "any-token"); err == nil || !strings.Contains(err.Error(), "principal already exists") {
+		t.Fatalf("joining as the owner must fail, got %v", err)
+	}
+	if spy.reads["owner"] != 0 {
+		t.Fatalf("a refused join read the owner's credential %d times; RFC 0052 allows none", spy.reads["owner"])
+	}
+	s.Store.Credentials = spy.Store
+	activate(t, s, "codex-legacy", model.PrincipalAgent)
+	if _, _, err := s.Join("codex-legacy", "", "any-token"); err == nil || !strings.Contains(err.Error(), "principal already exists") {
+		t.Fatalf("an agent registered without a grant is not a join to recover, got %v", err)
+	}
+	config, err := identity.LoadUserConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := config.Profiles[mustProjectID(t, s)+":owner"]; p.PrincipalType != identity.PrincipalTypeHuman {
+		t.Fatalf("owner profile = %+v, want HUMAN", p)
+	}
+}
+
+// credentialReads counts Get calls per actor.
+type credentialReads struct {
+	identity.Store
+	reads map[string]int
+}
+
+func (c *credentialReads) Get(projectID, actor string) (identity.Credential, error) {
+	if c.reads == nil {
+		c.reads = map[string]int{}
+	}
+	c.reads[actor]++
+	return c.Store.Get(projectID, actor)
+}
+
+func TestTakeLeaseRenewAndNamedReview(t *testing.T) {
+	s := setup(t)
+	for _, actor := range []string{"codex-builder", "codex-reviewer"} {
+		activate(t, s, actor, model.PrincipalAgent)
+	}
+	must(t, s, "owner", "task.create", "work", model.TaskCreated{
+		Title: "Work", Repository: "local", Branch: "dev", Resources: []string{"src/work"},
 	})
-	if err == nil {
-		t.Fatal("expected Execute to refuse an ambiguously-resolved actor")
+	must(t, s, "codex-builder", "task.take", "work", model.TaskClaimed{})
+	before, err := s.StateSelection("work", "tasks")
+	if err != nil || before.Tasks["work"].Status != "IN_PROGRESS" {
+		t.Fatalf("take must start the claimed task: %+v, %v", before.Tasks, err)
 	}
-	if !strings.Contains(err.Error(), "ambiguous") && !strings.Contains(err.Error(), "refusing") {
-		t.Fatalf("error %q does not explain the refusal", err.Error())
+	must(t, s, "codex-builder", "message.post", "progress", model.MessagePosted{
+		Kind: "FYI", To: []string{"owner"}, Subject: "Progress", TaskID: "work",
+	})
+	after, err := s.StateSelection("work", "tasks")
+	if err != nil || !after.Tasks["work"].LeaseUntil.After(before.Tasks["work"].LeaseUntil) {
+		t.Fatalf("task-linked write did not extend holder's lease: %+v, %v", after.Tasks, err)
 	}
-
-	// The gate is a pure client-side refusal to attempt the signature at
-	// all -- confirm the transition genuinely never landed, not just that
-	// an error came back.
-	state, stateErr := s.State()
-	if stateErr != nil {
-		t.Fatal(stateErr)
+	must(t, s, "codex-builder", "task.review", "work", model.TaskStatus{Reviewer: "codex-reviewer"})
+	if _, err := s.Execute("codex-builder", "task.complete", "work", model.TaskStatus{}); err == nil {
+		t.Fatal("the holder completed its own named review")
 	}
-	if _, exists := state.AgentRuntimes["some-runtime"]; exists {
-		t.Fatal("the refused runtime.register must not have been recorded")
-	}
-
-	// The gate must default to false and never leak into unrelated Service
-	// instances/calls -- clearing it restores completely normal behavior.
-	s.AmbiguousActor = false
-	if _, err := s.Execute("claude-bystander", "runtime.register", "some-runtime", model.RuntimeRegistered{
-		AgentID: "claude-bystander", Kind: model.RuntimeKindWorker, Connector: "MCP", MaxConcurrent: 1,
-	}); err != nil {
-		t.Fatalf("expected Execute to succeed once AmbiguousActor is cleared: %v", err)
-	}
+	must(t, s, "codex-reviewer", "task.complete", "work", model.TaskStatus{})
+	must(t, s, "owner", "task.create", "release", model.TaskCreated{
+		Title: "Release", Repository: "local", Branch: "dev", Resources: []string{"src/release"},
+	})
+	must(t, s, "codex-builder", "task.take", "release", model.TaskClaimed{})
+	must(t, s, "codex-builder", "task.release", "release", model.TaskStatus{})
+	must(t, s, "codex-reviewer", "task.take", "release", model.TaskClaimed{})
 }

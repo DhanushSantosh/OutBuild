@@ -23,6 +23,7 @@ const personalAuthorityActor = "__personal_authority__"
 
 type Config struct {
 	ProjectRoot      string
+	Force            bool
 	Owner            string
 	Mode             string
 	AuthorityURL     string
@@ -39,7 +40,15 @@ type Result struct {
 	DaemonEndpoint string `json:"daemon_endpoint"`
 }
 
+// DatabasePath is the Personal authority's database: the project's only
+// copy of its history, so it lives under data/, never cache/ (R1 D6).
 func DatabasePath(projectRoot string) string {
+	return filepath.Join(projectRoot, store.Runtime, "data", "authority.db")
+}
+
+// LegacyDatabasePath is where projects before R7 kept that database. A
+// project upgrade moves it to DatabasePath.
+func LegacyDatabasePath(projectRoot string) string {
 	return filepath.Join(projectRoot, store.Runtime, "cache", "personal-authority.db")
 }
 
@@ -51,8 +60,33 @@ func DraftPath(projectRoot string) string {
 	return filepath.Join(projectRoot, store.Runtime, "data", "drafts.db")
 }
 
+// validateProjectDirectory protects both direct and symlinked references
+// to broad user directories. --force is required to initialize them.
+func validateProjectDirectory(path string) error {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	if filepath.Dir(path) == path {
+		return errors.New("refusing to initialize at the filesystem root without --force")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if resolved, err := filepath.EvalSymlinks(home); err == nil {
+			home = resolved
+		}
+		if path == home {
+			return errors.New("refusing to initialize in the home directory without --force")
+		}
+		rootInfo, rootErr := os.Stat(path)
+		homeInfo, homeErr := os.Stat(home)
+		if rootErr == nil && homeErr == nil && os.SameFile(rootInfo, homeInfo) {
+			return errors.New("refusing to initialize in the home directory without --force")
+		}
+	}
+	return nil
+}
+
 func Initialize(ctx context.Context, config Config) (Result, error) {
-	config.ProjectRoot = filepath.Clean(config.ProjectRoot)
+	config.ProjectRoot = strings.TrimSpace(config.ProjectRoot)
 	config.Owner = strings.TrimSpace(config.Owner)
 	config.Mode = strings.ToLower(strings.TrimSpace(config.Mode))
 	if config.ProjectRoot == "" || config.Owner == "" {
@@ -60,6 +94,16 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}
 	if config.Mode != "personal" && config.Mode != "service" {
 		return Result{}, errors.New("runtime mode must be personal or service")
+	}
+	absoluteRoot, err := filepath.Abs(config.ProjectRoot)
+	if err != nil {
+		return Result{}, fmt.Errorf("resolve project root: %w", err)
+	}
+	config.ProjectRoot = absoluteRoot
+	if !config.Force {
+		if err := validateProjectDirectory(absoluteRoot); err != nil {
+			return Result{}, err
+		}
 	}
 	runtimePath := filepath.Join(config.ProjectRoot, store.Runtime)
 	if _, err := os.Stat(runtimePath); err == nil {
@@ -104,32 +148,24 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	}()
 
 	stagePath := filepath.Join(config.ProjectRoot, "."+strings.TrimPrefix(store.Runtime, ".")+"-init-"+uuid.NewString())
-	if err = os.MkdirAll(filepath.Join(stagePath, "cache"), 0o700); err != nil {
+	if err = os.MkdirAll(filepath.Join(stagePath, "data"), 0o700); err != nil {
 		return Result{}, err
 	}
 	defer os.RemoveAll(stagePath)
 
-	runtimeConfig := store.Config{
-		SchemaVersion: model.SchemaVersion, ToolkitVersion: store.RuntimeVersion,
-		ToolkitBuildID:       store.RuntimeBuildID,
-		ProjectFormatVersion: store.ProjectFormatVersion, ManagedFilesVersion: store.ManagedFilesVersion,
-		RuntimeMode: config.Mode, AuthorityURL: config.AuthorityURL,
-		ServicePublicKey: config.ServicePublicKey, DaemonEndpoint: config.DaemonEndpoint,
-		ProjectID: projectID, Owner: config.Owner, DefaultLease: "4h", StaleGrace: "1h",
-		ActiveRetention: "168h", SummaryLimit: 1200, ArtifactLimitBytes: 5 * 1024 * 1024,
-	}
-	runtimeConfig.MinimumToolkit = store.RuntimeVersion
-	runtimeConfig.ManagedFileHashes = store.ManagedHashes(runtimeConfig)
+	runtimeConfig := newRuntimeConfig(config, projectID)
 	result := Result{ProjectID: projectID, RuntimeMode: config.Mode, DaemonEndpoint: config.DaemonEndpoint}
 	switch config.Mode {
 	case "personal":
-		databasePath := filepath.Join(stagePath, "cache", "personal-authority.db")
+		// The stage directory becomes the runtime folder, so this is
+		// DatabasePath once it is renamed into place.
+		databasePath := filepath.Join(stagePath, "data", filepath.Base(DatabasePath(config.ProjectRoot)))
 		publicKey, initializeErr := initializePersonal(ctx, databasePath, projectID, config.Owner, ownerCredential, credentialStore)
 		if initializeErr != nil {
 			return Result{}, initializeErr
 		}
 		runtimeConfig.ServicePublicKey = publicKey
-		result.Database = filepath.Join(runtimePath, "cache", "personal-authority.db")
+		result.Database = DatabasePath(config.ProjectRoot)
 	case "service":
 		if config.AuthorityURL == "" || config.ServicePublicKey == "" {
 			return Result{}, errors.New("service mode requires authority URL and service public key")
@@ -174,6 +210,71 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	keepOwnerCredential = true
 	keepAuthorityCredential = true
 	return result, nil
+}
+
+// newRuntimeConfig is a new checkout's runtime configuration.
+func newRuntimeConfig(config Config, projectID string) store.Config {
+	runtimeConfig := store.Config{
+		SchemaVersion: model.SchemaVersion, ToolkitVersion: store.RuntimeVersion,
+		ToolkitBuildID:       store.RuntimeBuildID,
+		ProjectFormatVersion: store.ProjectFormatVersion, ManagedFilesVersion: store.ManagedFilesVersion,
+		RuntimeMode: config.Mode, AuthorityURL: config.AuthorityURL,
+		ServicePublicKey: config.ServicePublicKey, DaemonEndpoint: config.DaemonEndpoint,
+		ProjectID: projectID, Owner: config.Owner, DefaultLease: "4h", StaleGrace: "1h",
+		ActiveRetention: "168h", SummaryLimit: 1200, ArtifactLimitBytes: 5 * 1024 * 1024,
+	}
+	runtimeConfig.MinimumToolkit = store.RuntimeVersion
+	runtimeConfig.ManagedFileHashes = store.ManagedHashes(runtimeConfig)
+	return runtimeConfig
+}
+
+// Connect sets up a checkout of an existing Team project from a join grant
+// (R1 L8). Unlike Initialize it creates nothing on the authority and stores
+// no owner key: the agent's own key is made when it joins. A committed
+// service bootstrap file is accepted as it is.
+func Connect(projectRoot string, grant identity.TeamJoinGrant) (Result, error) {
+	root, err := filepath.Abs(strings.TrimSpace(projectRoot))
+	if err != nil {
+		return Result{}, fmt.Errorf("resolve project root: %w", err)
+	}
+	if err = validateProjectDirectory(root); err != nil {
+		return Result{}, err
+	}
+	runtimePath := filepath.Join(root, store.Runtime)
+	if _, err = os.Stat(runtimePath); err == nil {
+		return Result{}, errors.New("runtime is already initialized for OutBuild")
+	} else if !os.IsNotExist(err) {
+		return Result{}, fmt.Errorf("inspect runtime: %w", err)
+	}
+	bootstrapPath := filepath.Join(root, store.Bootstrap)
+	existing, readErr := os.ReadFile(bootstrapPath)
+	writeBootstrap := os.IsNotExist(readErr)
+	if !writeBootstrap && (readErr != nil || string(existing) != string(store.ServiceBootstrap())) {
+		return Result{}, fmt.Errorf("%s exists and is not a Team project's bootstrap", store.Bootstrap)
+	}
+	config := Config{
+		ProjectRoot: root, Owner: grant.Owner, Mode: "service", AuthorityURL: grant.AuthorityURL,
+		ServicePublicKey: grant.ServicePublicKey, DaemonEndpoint: DaemonEndpoint(root, grant.ProjectID),
+	}
+	stagePath := filepath.Join(root, "."+strings.TrimPrefix(store.Runtime, ".")+"-connect-"+uuid.NewString())
+	if err = os.MkdirAll(filepath.Join(stagePath, "data"), 0o700); err != nil {
+		return Result{}, err
+	}
+	defer os.RemoveAll(stagePath)
+	if err = writeRuntimeFiles(stagePath, newRuntimeConfig(config, grant.ProjectID)); err != nil {
+		return Result{}, err
+	}
+	if err = os.Rename(stagePath, runtimePath); err != nil {
+		return Result{}, fmt.Errorf("publish runtime: %w", err)
+	}
+	if err = store.Open(root).EnsureRuntimeHidden(); err == nil && writeBootstrap {
+		err = writeExclusive(bootstrapPath, store.ServiceBootstrap(), 0o644)
+	}
+	if err != nil {
+		_ = os.RemoveAll(runtimePath)
+		return Result{}, err
+	}
+	return Result{ProjectID: grant.ProjectID, RuntimeMode: "service", AuthorityURL: grant.AuthorityURL, DaemonEndpoint: config.DaemonEndpoint}, nil
 }
 
 func initializePersonal(ctx context.Context, databasePath, projectID, owner string, ownerCredential identity.Credential, credentials identity.Store) (string, error) {
@@ -267,7 +368,7 @@ func writeRuntimeFiles(runtimePath string, config store.Config) error {
 	if err = os.WriteFile(filepath.Join(runtimePath, "AGENT_INSTRUCTIONS.md"), store.AgentInstructions(), 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(runtimePath, ".gitignore"), []byte("cache/\ntmp/\n"), 0o644)
+	return os.WriteFile(filepath.Join(runtimePath, ".gitignore"), store.RuntimeGitignore(), 0o644)
 }
 
 func writeExclusive(path string, data []byte, mode os.FileMode) error {
@@ -286,26 +387,14 @@ func writeExclusive(path string, data []byte, mode os.FileMode) error {
 }
 
 func saveProfile(projectRoot, projectID, owner string) error {
-	userConfig, err := identity.LoadUserConfig()
-	if err != nil {
-		return err
-	}
 	name := projectID + ":" + owner
-	// Scoped to the initializing session when one is recognized, rather
-	// than the legacy machine-wide field every other process on this
-	// account would otherwise inherit too -- see RFC 0016.
-	//
-	// identity.DetectProviderSessionID, not sessionbind.Capture: this
-	// package is reachable from internal/service's own test build
-	// (retry_unix_test.go -> internal/runtimeinit), and sessionbind
-	// imports internal/worker, which imports internal/service -- a real
-	// cycle. Uses the narrower, dependency-free subset of the same
-	// detection logic instead -- see DetectProviderSessionID's own doc
-	// comment.
-	sessionID := identity.DetectProviderSessionID()
-	userConfig.SetActiveProfileFor(sessionID, projectID, name)
-	userConfig.Profiles[name] = identity.Profile{
-		Name: name, ProjectID: projectID, Actor: owner, ProjectRoot: projectRoot,
-	}
-	return identity.SaveUserConfig(userConfig)
+	// The owner needs no primary-profile selection: an unbound command in
+	// this project already defaults to the owner (RFC 0051).
+	return identity.UpdateUserConfig(func(userConfig *identity.UserConfig) error {
+		userConfig.Profiles[name] = identity.Profile{
+			Name: name, ProjectID: projectID, Actor: owner, ProjectRoot: projectRoot,
+			PrincipalType: identity.PrincipalTypeHuman,
+		}
+		return nil
+	})
 }

@@ -10,147 +10,71 @@ import (
 
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/protocol"
 )
 
 // Postgres projection state: rebuilding model.State from the per-table
 // projection rows (loadState / loadProjection) and writing State deltas
 // back (persist*Changes). Split out of postgres.go.
 
-func cloneState(state model.State) model.State {
-	raw, _ := json.Marshal(state)
+// cloneState deep-copies state. An error is returned, never a partial
+// copy: the diff against a partial "before" would rewrite every row (R1 D8).
+func cloneState(state model.State) (model.State, error) {
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return model.State{}, fmt.Errorf("copy project state: %w", err)
+	}
 	var clone model.State
-	_ = json.Unmarshal(raw, &clone)
-	return clone
+	if err = json.Unmarshal(raw, &clone); err != nil {
+		return model.State{}, fmt.Errorf("copy project state: %w", err)
+	}
+	return clone, nil
 }
 
 func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, error) {
+	return loadScopedState(ctx, tx, projectID, nil)
+}
+
+// loadScopedState loads the projection rows keys names, or every row when
+// keys is nil (R1 D3). Rows that don't exist are simply absent, exactly as
+// in a full load, so the validator sees the same answer either way.
+func loadScopedState(ctx context.Context, tx *sql.Tx, projectID string, keys []protocol.StateKey) (model.State, error) {
 	state := model.EmptyState()
-	loaders := []func() error{
-		func() error {
-			return loadProjection(ctx, tx, "agents", "agent_id", projectID, func(id string, raw []byte) error {
-				var v model.Agent
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Agents[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "tasks", "task_id", projectID, func(id string, raw []byte) error {
-				var v model.Task
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Tasks[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "messages", "message_id", projectID, func(id string, raw []byte) error {
-				var v model.Message
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Messages[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "invocations", "invocation_id", projectID, func(id string, raw []byte) error {
-				var value model.Invocation
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.Invocations[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "invocation_deliveries", "delivery_id", projectID, func(id string, raw []byte) error {
-				var value model.InvocationDelivery
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.InvocationDeliveries[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "agent_runtimes", "runtime_id", projectID, func(id string, raw []byte) error {
-				var value model.AgentRuntime
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.AgentRuntimes[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "invocation_policies", "agent_id", projectID, func(id string, raw []byte) error {
-				var value model.InvocationPolicy
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return err
-				}
-				state.InvocationPolicies[id] = value
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "approvals", "approval_id", projectID, func(id string, raw []byte) error {
-				var v model.Approval
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Approvals[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "documents", "document_id", projectID, func(id string, raw []byte) error {
-				var v model.Document
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Documents[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "artifacts", "sha256", projectID, func(id string, raw []byte) error {
-				var v model.Artifact
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Artifacts[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "environment_entries", "entry_key", projectID, func(id string, raw []byte) error {
-				var v model.EnvEntry
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Env[id] = v
-				return nil
-			})
-		},
-		func() error {
-			return loadProjection(ctx, tx, "providers", "provider_name", projectID, func(id string, raw []byte) error {
-				var v model.Provider
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return err
-				}
-				state.Providers[id] = v
-				return nil
-			})
-		},
+	ids := map[string][]string{}
+	settings := keys == nil
+	for _, key := range keys {
+		if key.Kind == "settings" {
+			settings = true
+			continue
+		}
+		ids[key.Kind] = append(ids[key.Kind], key.ID)
 	}
-	for _, load := range loaders {
-		if err := load(); err != nil {
+	tables := []struct {
+		kind, table, idColumn string
+		accept                func(string, []byte) error
+	}{
+		{"agents", "agents", "agent_id", decodeInto(state.Agents)},
+		{"tasks", "tasks", "task_id", decodeInto(state.Tasks)},
+		{"messages", "messages", "message_id", decodeInto(state.Messages)},
+		{"approvals", "approvals", "approval_id", decodeInto(state.Approvals)},
+		{"documents", "documents", "document_id", decodeInto(state.Documents)},
+		{"artifacts", "artifacts", "sha256", decodeInto(state.Artifacts)},
+		{"providers", "providers", "provider_name", decodeInto(state.Providers)},
+		{"grants", "grants", "agent_id", decodeInto(state.Grants)},
+	}
+	for _, table := range tables {
+		var only []string
+		if keys != nil {
+			if only = ids[table.kind]; len(only) == 0 {
+				continue
+			}
+		}
+		if err := loadProjection(ctx, tx, table.table, table.idColumn, projectID, only, table.accept); err != nil {
 			return state, unavailable(err)
 		}
+	}
+	if !settings {
+		return state, nil
 	}
 	var settingsRaw []byte
 	err := tx.QueryRowContext(ctx, "SELECT state FROM project_settings WHERE project_id=$1", projectID).Scan(&settingsRaw)
@@ -164,19 +88,37 @@ func loadState(ctx context.Context, tx *sql.Tx, projectID string) (model.State, 
 	return state, nil
 }
 
-func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID string, accept func(string, []byte) error) error {
+func decodeInto[T any](values map[string]T) func(string, []byte) error {
+	return func(id string, raw []byte) error {
+		var value T
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return err
+		}
+		values[id] = value
+		return nil
+	}
+}
+
+// loadProjection reads a projection table's rows, all of them when only is
+// nil, otherwise just those IDs.
+func loadProjection(ctx context.Context, tx *sql.Tx, table, idColumn, projectID string, only []string, accept func(string, []byte) error) error {
 	allowed := map[string]bool{
 		"agents.agent_id": true, "tasks.task_id": true, "messages.message_id": true,
-		"invocations.invocation_id": true, "invocation_deliveries.delivery_id": true,
-		"agent_runtimes.runtime_id": true, "invocation_policies.agent_id": true,
 		"approvals.approval_id": true,
 		"documents.document_id": true, "artifacts.sha256": true,
-		"environment_entries.entry_key": true, "providers.provider_name": true,
+		"providers.provider_name": true,
+		"grants.agent_id":         true,
 	}
 	if !allowed[table+"."+idColumn] {
 		return errors.New("invalid projection query")
 	}
-	rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT %s, state FROM %s WHERE project_id=$1", idColumn, table), projectID)
+	query := fmt.Sprintf("SELECT %s, state FROM %s WHERE project_id=$1", idColumn, table)
+	args := []any{projectID}
+	if only != nil {
+		query += fmt.Sprintf(" AND %s = ANY($2)", idColumn)
+		args = append(args, only)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -233,18 +175,6 @@ func persistProjectionChanges(ctx context.Context, tx *sql.Tx, projectID string,
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "messages", "message_id", before.Messages, after.Messages); err != nil {
 		return err
 	}
-	if err := persistInvocationChanges(ctx, tx, projectID, sequence, before.Invocations, after.Invocations); err != nil {
-		return err
-	}
-	if err := persistInvocationDeliveryChanges(ctx, tx, projectID, sequence, before.InvocationDeliveries, after.InvocationDeliveries); err != nil {
-		return err
-	}
-	if err := persistRuntimeChanges(ctx, tx, projectID, sequence, before.AgentRuntimes, after.AgentRuntimes); err != nil {
-		return err
-	}
-	if err := persistInvocationPolicyChanges(ctx, tx, projectID, sequence, before.InvocationPolicies, after.InvocationPolicies); err != nil {
-		return err
-	}
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "approvals", "approval_id", before.Approvals, after.Approvals); err != nil {
 		return err
 	}
@@ -254,109 +184,18 @@ func persistProjectionChanges(ctx context.Context, tx *sql.Tx, projectID string,
 	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "artifacts", "sha256", before.Artifacts, after.Artifacts); err != nil {
 		return err
 	}
-	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "environment_entries", "entry_key", before.Env, after.Env); err != nil {
+	if err := persistSimpleChanges(ctx, tx, projectID, sequence, "providers", "provider_name", before.Providers, after.Providers); err != nil {
 		return err
 	}
-	return persistSimpleChanges(ctx, tx, projectID, sequence, "providers", "provider_name", before.Providers, after.Providers)
-}
-
-func persistRuntimeChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.AgentRuntime) error {
-	for id, runtime := range after {
-		if reflect.DeepEqual(before[id], runtime) {
-			continue
-		}
-		raw, err := json.Marshal(runtime)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO agent_runtimes
-			(project_id,runtime_id,agent_id,runtime_kind,connector,host_id,status,health,last_seen_at,state,updated_sequence)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-			ON CONFLICT (project_id,runtime_id) DO UPDATE SET agent_id=EXCLUDED.agent_id,
-			runtime_kind=EXCLUDED.runtime_kind,connector=EXCLUDED.connector,host_id=EXCLUDED.host_id,
-			status=EXCLUDED.status,health=EXCLUDED.health,
-			last_seen_at=EXCLUDED.last_seen_at,state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, runtime.AgentID, runtime.Kind, runtime.Connector, runtime.HostID,
-			runtime.Status, runtime.Health, nullableTime(runtime.LastSeenAt), raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func persistInvocationPolicyChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.InvocationPolicy) error {
-	for id, policy := range after {
-		if reflect.DeepEqual(before[id], policy) {
-			continue
-		}
-		raw, err := json.Marshal(policy)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO invocation_policies
-			(project_id,agent_id,mode,state,updated_sequence) VALUES ($1,$2,$3,$4,$5)
-			ON CONFLICT (project_id,agent_id) DO UPDATE SET mode=EXCLUDED.mode,
-			state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, policy.Mode, raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func persistInvocationChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.Invocation) error {
-	for id, invocation := range after {
-		if reflect.DeepEqual(before[id], invocation) {
-			continue
-		}
-		raw, err := json.Marshal(invocation)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO invocations
-			(project_id,invocation_id,target_id,requested_by,consumer_mode,preferred_runtime_id,status,deadline,claim_until,state,updated_sequence)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-			ON CONFLICT (project_id,invocation_id) DO UPDATE SET target_id=EXCLUDED.target_id,
-			requested_by=EXCLUDED.requested_by,consumer_mode=EXCLUDED.consumer_mode,
-			preferred_runtime_id=EXCLUDED.preferred_runtime_id,status=EXCLUDED.status,
-			deadline=EXCLUDED.deadline,claim_until=EXCLUDED.claim_until,
-			state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, invocation.Target, invocation.RequestedBy, invocation.ConsumerMode,
-			invocation.PreferredRuntimeID, invocation.Status, invocation.Deadline,
-			invocation.ClaimUntil, raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func persistInvocationDeliveryChanges(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, before, after map[string]model.InvocationDelivery) error {
-	for id, delivery := range after {
-		if reflect.DeepEqual(before[id], delivery) {
-			continue
-		}
-		raw, err := json.Marshal(delivery)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO invocation_deliveries
-			(project_id,delivery_id,invocation_id,runtime_id,transport,attempt,status,next_retry_at,state,updated_sequence)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-			ON CONFLICT (project_id,delivery_id) DO UPDATE SET invocation_id=EXCLUDED.invocation_id,
-			runtime_id=EXCLUDED.runtime_id,transport=EXCLUDED.transport,
-			attempt=EXCLUDED.attempt,status=EXCLUDED.status,
-			next_retry_at=EXCLUDED.next_retry_at,state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
-			projectID, id, delivery.InvocationID, delivery.RuntimeID, delivery.Transport,
-			delivery.Attempt, delivery.Status, delivery.NextRetryAt, raw, sequence); err != nil {
-			return err
-		}
-	}
-	return nil
+	return persistSimpleChanges(ctx, tx, projectID, sequence, "grants", "agent_id", before.Grants, after.Grants)
 }
 
 func upsertAgent(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, agent model.Agent) error {
-	raw, _ := json.Marshal(agent)
-	_, err := tx.ExecContext(ctx, `INSERT INTO agents (project_id,agent_id,state,updated_sequence) VALUES ($1,$2,$3,$4)
+	raw, err := json.Marshal(agent)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO agents (project_id,agent_id,state,updated_sequence) VALUES ($1,$2,$3,$4)
 		ON CONFLICT (project_id,agent_id) DO UPDATE SET state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
 		projectID, agent.ID, raw, sequence)
 	if err != nil {
@@ -371,8 +210,11 @@ func upsertAgent(ctx context.Context, tx *sql.Tx, projectID string, sequence uin
 }
 
 func upsertTask(ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, task model.Task) error {
-	raw, _ := json.Marshal(task)
-	_, err := tx.ExecContext(ctx, `INSERT INTO tasks
+	raw, err := json.Marshal(task)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO tasks
 		(project_id,task_id,status,owner_id,worktree,lease_until,archived,state,updated_sequence)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		ON CONFLICT (project_id,task_id) DO UPDATE SET status=EXCLUDED.status,owner_id=EXCLUDED.owner_id,
@@ -400,9 +242,9 @@ func upsertTask(ctx context.Context, tx *sql.Tx, projectID string, sequence uint
 func persistSimpleChanges[V any](ctx context.Context, tx *sql.Tx, projectID string, sequence uint64, table, idColumn string, before, after map[string]V) error {
 	allowed := map[string]bool{
 		"messages.message_id": true, "approvals.approval_id": true,
-		"documents.document_id": true,
-		"artifacts.sha256":      true, "environment_entries.entry_key": true,
-		"providers.provider_name": true,
+		"documents.document_id":   true,
+		"artifacts.sha256":        true,
+		"providers.provider_name": true, "grants.agent_id": true,
 	}
 	if !allowed[table+"."+idColumn] {
 		return errors.New("invalid projection update")
@@ -411,7 +253,10 @@ func persistSimpleChanges[V any](ctx context.Context, tx *sql.Tx, projectID stri
 		if reflect.DeepEqual(before[id], value) {
 			continue
 		}
-		raw, _ := json.Marshal(value)
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
 		query := fmt.Sprintf(`INSERT INTO %s (project_id,%s,state,updated_sequence) VALUES ($1,$2,$3,$4)
 			ON CONFLICT (project_id,%s) DO UPDATE SET state=EXCLUDED.state,updated_sequence=EXCLUDED.updated_sequence`,
 			table, idColumn, idColumn)

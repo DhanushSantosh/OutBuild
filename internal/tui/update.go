@@ -33,14 +33,6 @@ func paletteCommands() []paletteCommand {
 			open: func(v Model) (tea.Model, tea.Cmd) { return v.openActionForm(agentRegisterForm, "agent.register", "") }},
 		{label: "new message", aliases: []string{"create message"}, view: "Inbox",
 			open: func(v Model) (tea.Model, tea.Cmd) { return v.openActionForm(messagePostForm, "message.post", "") }},
-		{label: "new invocation", aliases: []string{"create invocation"}, view: "Invocations",
-			open: func(v Model) (tea.Model, tea.Cmd) {
-				return v.openActionForm(invocationRequestForm, "invocation.request", "")
-			}},
-		{label: "new runtime", aliases: []string{"create runtime"}, view: "Runtimes",
-			open: func(v Model) (tea.Model, tea.Cmd) {
-				return v.openActionForm(runtimeRegisterForm, "runtime.register", "")
-			}},
 		{label: "new document", aliases: []string{"create document"}, view: "Documents",
 			open: func(v Model) (tea.Model, tea.Cmd) { return v.openActionForm(documentCreateForm, "document.create", "") }},
 		{label: "new decision", aliases: []string{"create decision"}, view: "Contracts & decisions",
@@ -49,8 +41,6 @@ func paletteCommands() []paletteCommand {
 			open: func(v Model) (tea.Model, tea.Cmd) { return v.openActionForm(artifactAddForm, "artifact.add", "") }},
 		{label: "new draft", aliases: []string{"save draft"}, view: "Drafts",
 			open: func(v Model) (tea.Model, tea.Cmd) { return v.openActionForm(draftSaveForm, "draft.save", "") }},
-		{label: "new environment key", aliases: []string{"set environment key"}, view: "Environment",
-			open: func(v Model) (tea.Model, tea.Cmd) { return v.openActionForm(envSetForm, "env.set", "") }},
 		{label: "new provider", aliases: []string{"register provider", "add provider"}, view: "Providers",
 			open: func(v Model) (tea.Model, tea.Cmd) {
 				if !canManageProviders(v.state, v.actor) {

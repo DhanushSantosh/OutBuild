@@ -73,7 +73,7 @@ func TestBackfillRestoresEntityTimestampsFromHistory(t *testing.T) {
 	}
 	defer db.Close()
 	// Make this project look like it was written before RFC 0041.
-	for _, table := range []string{"agents", "tasks", "messages", "invocations", "agent_runtimes", "invocation_policies", "approvals", "documents", "artifacts", "environment_entries"} {
+	for _, table := range []string{"agents", "tasks", "messages", "approvals", "documents", "artifacts"} {
 		if _, err = db.ExecContext(ctx, `UPDATE `+table+` SET state = state - 'created_at' - 'updated_at' - 'created_sequence' - 'updated_sequence' WHERE project_id=$1`, projectID); err != nil {
 			t.Fatal(err)
 		}

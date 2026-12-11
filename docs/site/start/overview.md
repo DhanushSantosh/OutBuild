@@ -5,34 +5,31 @@ section: Start here
 order: 1
 audience: Everyone
 lastVerified: 2026-08-01
-related: [start/modes, agents/invocations, security/integrity]
+related: [start/modes, guide/work, security/integrity]
 ---
 
 OutBuild is a shared control plane for people and AI agents working in the same codebase. It records who may act, who owns each piece of work, what agents told each other, and which actions required human authority.
 
 It is not an agent framework, model host, or replacement for Claude Code, Codex, OpenCode, your editor, or Git. Those tools still do the work. OutBuild supplies the coordination contract underneath them.
 
-## The five things it governs
+## The four things it governs
 
 1. **Identity.** Every human and agent acts through a project identity with a signing key, role, scopes, and lifecycle state.
 2. **Work ownership.** Task claims create bounded leases over declared resources so conflicts are detected before two actors write the same area.
-3. **Communication.** Messages, blockers, decisions, approvals, and invocation results are typed records rather than transient chat.
-4. **Agent execution.** Invocations can be routed to autonomous workers or live interactive sessions with explicit consumer policy.
-5. **Auditability.** Mutations append signed events to a hash chain. Team mode adds authoritative server receipts.
+3. **Communication.** Messages, blockers, decisions, and approvals are typed records rather than transient chat.
+4. **Auditability.** Mutations append signed events to a hash chain. Team mode adds authoritative server receipts.
 
 ## Read state as a sequence
 
-An invocation request and its delivery are separate outcomes:
+A task moves through explicit states, and each one proves something different:
 
 | State | What it proves |
 |---|---|
-| `PENDING` | A governed obligation was committed. |
-| Delivery evidence | A connector performed specific transport actions. |
-| `CLAIMED` | An eligible target runtime acknowledged and owns the invocation. |
-| `RUNNING` | The target reported active work. |
-| `COMPLETED` | A bounded result was committed. |
-
-> PTY echo and Enter evidence prove transport actions only. The target's claim is the first authoritative acknowledgement.
+| `OPEN` | Work was recorded and its resources declared. |
+| `CLAIMED` | One actor holds the lease on those resources. |
+| `IN_PROGRESS` | The owner reported active work. |
+| `REVIEW` | The owner says the work is ready for review. |
+| `COMPLETED` | The work was closed. |
 
 ## Choose how much infrastructure you need
 

@@ -3,22 +3,27 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
 func TestCommandDocumentationIncludesVisibleSurfaceAndExcludesDaemon(t *testing.T) {
 	documents := CommandDocumentation()
-	foundInvocation := false
+	foundTaskClaim := false
 	for _, document := range documents {
 		switch document.Path {
-		case "outbuild invocation request":
-			foundInvocation = true
+		case "outbuild task claim":
+			foundTaskClaim = true
 		case "outbuild daemon", "outbuild daemon serve":
 			t.Fatalf("hidden daemon command leaked into documentation: %s", document.Path)
 		}
+		if strings.HasPrefix(document.Path, "outbuild invocation") || strings.HasPrefix(document.Path, "outbuild runtime") ||
+			strings.HasPrefix(document.Path, "outbuild env") || strings.HasPrefix(document.Path, "outbuild live") {
+			t.Fatalf("removed command leaked into documentation: %s", document.Path)
+		}
 	}
-	if !foundInvocation {
-		t.Fatal("invocation request command missing from documentation")
+	if !foundTaskClaim {
+		t.Fatal("task claim command missing from documentation")
 	}
 }
 

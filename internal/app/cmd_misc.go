@@ -12,12 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DhanushSantosh/OutBuild/internal/brokeridentity"
 	"github.com/DhanushSantosh/OutBuild/internal/buildinfo"
-	"github.com/DhanushSantosh/OutBuild/internal/claudeserve"
-	"github.com/DhanushSantosh/OutBuild/internal/claudetail"
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
-	"github.com/DhanushSantosh/OutBuild/internal/codexserve"
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/daemon"
 	"github.com/DhanushSantosh/OutBuild/internal/daemonclient"
@@ -71,7 +67,7 @@ func (c *cli) agentInstructionsCmd() *cobra.Command {
 ## Additional commands
 
   document_create: %[1]s document create --id <id> --title <title> --body <body> --tag <tag>
-  decision_create:  %[1]s decision create --id <id> --title <title> --statement <statement>
+  decision_create:  %[1]s document create --decision --id <id> --title <title> --body <body>
   message_post:     %[1]s message post --id <id> --kind ACTION --to <actor> --subject <subject> --body <body>  (or --body-file <path> for multi-line)
 
 Use "message post --kind CONTRACT" for binding agreements. Personal mode
@@ -98,156 +94,6 @@ func (c *cli) mcpCmd() *cobra.Command {
 	}}
 }
 
-// liveCmd is RFC 0027 section 6: the single `live` group replacing the
-// former top-level `claude` and `codex` groups. Each subcommand is scoped
-// by --provider rather than the provider being its own verb, so a third
-// provider is a new --provider value, not a fourth duplicated subtree.
-func (c *cli) liveCmd() *cobra.Command {
-	root := &cobra.Command{Use: "live", Short: "Serve or attach to a provider's live agent sessions"}
-
-	provider := func(value string) (string, error) {
-		switch strings.ToLower(strings.TrimSpace(value)) {
-		case "claude":
-			return "claude", nil
-		case "codex":
-			return "codex", nil
-		default:
-			return "", fmt.Errorf("--provider must be claude or codex, got %q", value)
-		}
-	}
-
-	var serveProvider, listenAddress string
-	serve := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "Run a provider's local live broker", RunE: func(cmd *cobra.Command, args []string) error {
-		name, err := provider(serveProvider)
-		if err != nil {
-			return err
-		}
-		ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-		defer cancel()
-		if name == "codex" {
-			addr := listenAddress
-			if addr == "" {
-				addr = codexserve.DefaultServeAddress
-			}
-			if !c.quiet {
-				_, _ = fmt.Fprintf(c.err, "Codex live broker listening on http://%s\n", cliui.SanitizeInline(addr))
-			}
-			return codexserve.Serve(ctx, addr)
-		}
-		addr := listenAddress
-		if addr == "" {
-			addr = claudeserve.DefaultServeAddress
-		}
-		if !c.quiet {
-			_, _ = fmt.Fprintf(c.err, "Claude live broker listening on http://%s\n", cliui.SanitizeInline(addr))
-		}
-		return claudeserve.Serve(ctx, addr)
-	}}
-	serve.Flags().StringVar(&serveProvider, "provider", "claude", "claude or codex")
-	serve.Flags().StringVar(&listenAddress, "listen", "", "loopback listen address (provider default when omitted)")
-
-	var attachProvider, runtimeID, serverURL, projectID string
-	var unscoped bool
-	attach := &cobra.Command{Use: "attach", Args: cobra.NoArgs, Short: "Watch a provider live runtime's event stream", RunE: func(cmd *cobra.Command, args []string) error {
-		name, err := provider(attachProvider)
-		if err != nil {
-			return err
-		}
-		scopeID, err := c.liveAttachProjectID(projectID, cmd.Flags().Changed("project-id"), unscoped, runtimeID)
-		if err != nil {
-			return err
-		}
-		if name == "codex" {
-			url := serverURL
-			if url == "" {
-				url = codexserve.DefaultServeBaseURL()
-			}
-			client := codexserve.New(url)
-			if scopeID != "" {
-				client, err = codexserve.NewForProject(url, scopeID)
-				if err != nil {
-					return err
-				}
-			}
-			events, subErr := client.Subscribe(cmd.Context(), runtimeID)
-			if subErr != nil {
-				return subErr
-			}
-			for event := range events {
-				if rendered, ok := codexserve.Format(event); ok {
-					if _, err := fmt.Fprint(c.out, rendered); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		}
-		url := serverURL
-		if url == "" {
-			url = claudeserve.DefaultServeBaseURL()
-		}
-		client := claudeserve.New(url)
-		if scopeID != "" {
-			client, err = claudeserve.NewForProject(url, scopeID)
-			if err != nil {
-				return err
-			}
-		}
-		events, subErr := client.Subscribe(cmd.Context(), runtimeID)
-		if subErr != nil {
-			return subErr
-		}
-		for event := range events {
-			if rendered, ok := claudetail.Format(event); ok {
-				if _, err := fmt.Fprint(c.out, rendered); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}}
-	attach.Flags().StringVar(&attachProvider, "provider", "claude", "claude or codex")
-	attach.Flags().StringVar(&runtimeID, "runtime", "", "registered OutBuild runtime ID")
-	_ = attach.MarkFlagRequired("runtime")
-	attach.Flags().StringVar(&serverURL, "server", "", "live broker base URL (provider default when omitted)")
-	attach.Flags().StringVar(&projectID, "project-id", "", "stored project ID for a scoped runtime outside its checkout")
-	attach.Flags().BoolVar(&unscoped, "unscoped", false, "attach to a legacy/manual host-wide runtime ID")
-	attach.MarkFlagsMutuallyExclusive("project-id", "unscoped")
-
-	root.AddCommand(serve, attach)
-	return root
-}
-
-func (c *cli) liveAttachProjectID(explicit string, explicitSet, unscoped bool, runtimeID string) (string, error) {
-	if unscoped {
-		if explicitSet {
-			return "", errors.New("--project-id and --unscoped are mutually exclusive")
-		}
-		return "", nil
-	}
-	if !explicitSet {
-		root := c.project
-		if root == "" {
-			var err error
-			root, err = os.Getwd()
-			if err != nil {
-				return "", err
-			}
-		}
-		cfg, err := store.Open(root).ConfigStrict()
-		if errors.Is(err, os.ErrNotExist) && c.project == "" {
-			return "", nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("live attach: project identity: %w", err)
-		}
-		explicit = cfg.ProjectID
-	}
-	if _, err := brokeridentity.RuntimeKey(explicit, runtimeID); err != nil {
-		return "", err
-	}
-	return explicit, nil
-}
 func (c *cli) watchCmd() *cobra.Command {
 	var interval time.Duration
 	var count int
@@ -360,7 +206,7 @@ func (c *cli) daemonCmd() *cobra.Command {
 // service-mode authority. cmd/outbuild-daemon reads the same variable, so
 // the two entry points now agree.
 func serveRunConfig(projectRoot string, cfg store.Config, cachePath, servicePrivateKey string) daemon.RunConfig {
-	return daemon.RunConfig{
+	run := daemon.RunConfig{
 		AuthorityURL: cfg.AuthorityURL, ServicePublicKey: cfg.ServicePublicKey,
 		AuthorityToken: strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 		CachePath:      cachePath, Endpoint: cfg.DaemonEndpoint,
@@ -374,6 +220,13 @@ func serveRunConfig(projectRoot string, cfg store.Config, cachePath, servicePriv
 		DraftPath:            runtimeinit.DraftPath(projectRoot),
 		ProjectRoot:          projectRoot,
 	}
+	// Without the shared token, a Team checkout reaches its authority with
+	// the access its agents' join grants stored (R1 L8). The store is
+	// chosen now, like the token, and read when the daemon needs it.
+	if cfg.RuntimeMode == "service" && run.AuthorityToken == "" {
+		run.GrantStore = identity.DefaultStore()
+	}
+	return run
 }
 
 func ensureDaemon(projectRoot string, cfg store.Config) error {

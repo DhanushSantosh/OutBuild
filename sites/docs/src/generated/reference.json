@@ -8,7 +8,7 @@
       "use": "outbuild",
       "summary": "Governed coordination for concurrent agents",
       "description": "OutBuild coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\nOutput contracts: --output human|plain|json|jsonl. Human is TTY-aware; plain is stable text; JSON preserves the versioned envelope; JSONL is available only for natural streams.\n\nRun `outbuild` or its short alias `ob`.",
-      "example": "  outbuild status\n  outbuild task list --output plain\n  outbuild watch --output jsonl\n  outbuild invocation request --to builder --instruction \"Run tests\" --json",
+      "example": "  outbuild status\n  outbuild task list --output plain\n  outbuild watch --output jsonl\n  outbuild message post --id m1 --kind ACTION --to builder --subject \"Run tests\" --body \"...\" --json",
       "flags": [
         {
           "name": "actor",
@@ -48,7 +48,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -123,7 +123,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -210,7 +210,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -303,7 +303,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -384,7 +384,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -406,6 +406,285 @@
           "usage": "transaction lock timeout",
           "default": "10s",
           "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild agent env",
+      "use": "outbuild agent env [flags]",
+      "summary": "Print the variables that bind an agent process to its identity",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "usage": "agent identity to bind",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild agent grant",
+      "use": "outbuild agent grant [flags]",
+      "summary": "Invite a new agent to join with a fixed role and scope (single use, expires)",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "expires",
+          "usage": "how long the grant stays usable (at most 24h)",
+          "default": "30m0s",
+          "type": "duration"
+        },
+        {
+          "name": "id",
+          "usage": "the new agent's ID, \u003cprovider\u003e or \u003cprovider\u003e-\u003csuffix\u003e",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "revoke",
+          "usage": "withdraw the unused grant for --id instead",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "role",
+          "usage": "role the agent joins with (any label except OWNER and ORCHESTRATOR)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "usage": "scope (repeatable or comma-separated)",
+          "default": "[]",
+          "type": "stringSlice"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild agent join",
+      "use": "outbuild agent join [flags]",
+      "summary": "Join the project as a new agent by redeeming the owner's grant",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "display-name",
+          "usage": "display name",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "usage": "agent ID (default: the launch-bound OUTBUILD_ACTOR)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "token",
+          "usage": "join token (default: OUTBUILD_JOIN_TOKEN)",
+          "default": "",
+          "type": "string"
         },
         {
           "name": "verbose",
@@ -459,7 +738,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -552,7 +831,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -645,7 +924,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -726,7 +1005,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -807,7 +1086,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -841,7 +1120,7 @@
     },
     {
       "path": "outbuild agent show",
-      "use": "outbuild agent show [flags]",
+      "use": "outbuild agent show [id] [flags]",
       "summary": "Show one agent by ID",
       "flags": [
         {
@@ -888,7 +1167,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -969,7 +1248,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1044,7 +1323,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1125,7 +1404,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1200,7 +1479,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1281,7 +1560,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1356,7 +1635,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1437,7 +1716,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1536,7 +1815,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1594,7 +1873,7 @@
     },
     {
       "path": "outbuild approval show",
-      "use": "outbuild approval show [flags]",
+      "use": "outbuild approval show [id] [flags]",
       "summary": "Show one approval by ID",
       "flags": [
         {
@@ -1641,7 +1920,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1716,7 +1995,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1791,7 +2070,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1872,7 +2151,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -1947,7 +2226,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2028,7 +2307,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2068,7 +2347,7 @@
     },
     {
       "path": "outbuild attention",
-      "use": "outbuild attention",
+      "use": "outbuild attention [flags]",
       "summary": "List everything currently needing operator intervention",
       "flags": [
         {
@@ -2090,6 +2369,12 @@
           "type": "bool"
         },
         {
+          "name": "limit",
+          "usage": "items per section (default 100, at most 500)",
+          "default": "0",
+          "type": "int"
+        },
+        {
           "name": "no-color",
           "usage": "disable ANSI color",
           "default": "false",
@@ -2109,7 +2394,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2185,7 +2470,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2260,7 +2545,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2347,7 +2632,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2422,7 +2707,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2527,7 +2812,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2614,7 +2899,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2701,7 +2986,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2735,7 +3020,7 @@
     },
     {
       "path": "outbuild document show",
-      "use": "outbuild document show [flags]",
+      "use": "outbuild document show [id] [flags]",
       "summary": "Show one governed document by ID",
       "flags": [
         {
@@ -2782,7 +3067,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2863,7 +3148,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2968,7 +3253,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -2984,6 +3269,12 @@
           "usage": "suppress non-essential output",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "section",
+          "usage": "replace the section under this exact Markdown heading",
+          "default": "",
+          "type": "string"
         },
         {
           "name": "tag",
@@ -3055,7 +3346,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3136,7 +3427,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3217,7 +3508,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3316,7 +3607,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3397,7 +3688,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3419,405 +3710,6 @@
           "usage": "transaction lock timeout",
           "default": "10s",
           "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild env",
-      "use": "outbuild env",
-      "summary": "Manage governed project environment values",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild env delete",
-      "use": "outbuild env delete [flags]",
-      "summary": "Delete a governed environment value",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "key",
-          "usage": "key",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild env get",
-      "use": "outbuild env get [flags]",
-      "summary": "Get a governed environment value",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "key",
-          "usage": "key",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild env list",
-      "use": "outbuild env list",
-      "summary": "List governed environment values",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild env set",
-      "use": "outbuild env set [flags]",
-      "summary": "Set a governed environment value",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "key",
-          "usage": "key",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "value",
-          "usage": "value",
-          "default": "",
-          "type": "string"
         },
         {
           "name": "verbose",
@@ -3872,7 +3764,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -3977,7 +3869,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4039,6 +3931,12 @@
           "type": "bool"
         },
         {
+          "name": "force",
+          "usage": "allow initialization in the home directory or at the filesystem root",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "json",
           "usage": "emit a versioned JSON envelope",
           "default": "false",
@@ -4076,7 +3974,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -4116,1941 +4014,6 @@
           "name": "yes",
           "shorthand": "y",
           "usage": "confirm initialization",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation",
-      "use": "outbuild invocation",
-      "summary": "Request and process agent invocations",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation cancel",
-      "use": "outbuild invocation cancel [flags]",
-      "summary": "Move this invocation to cancel",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "cancellation reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation claim",
-      "use": "outbuild invocation claim [flags]",
-      "summary": "Claim this invocation",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "runtime",
-          "usage": "claiming runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation complete",
-      "use": "outbuild invocation complete [flags]",
-      "summary": "Move this invocation to complete",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "result-message",
-          "usage": "result message ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "summary",
-          "usage": "completion summary",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation defer",
-      "use": "outbuild invocation defer [flags]",
-      "summary": "Mark a claimed invocation as blocked and due for a later retry",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "invocation ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "why the invocation is blocked",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "retry-in",
-          "usage": "next attempt relative to now",
-          "default": "0s",
-          "type": "duration"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation expire",
-      "use": "outbuild invocation expire [flags]",
-      "summary": "Move this invocation to expire",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "expiry reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation inspect",
-      "use": "outbuild invocation inspect [flags]",
-      "summary": "Show an invocation and its delivery evidence",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "invocation ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation list",
-      "use": "outbuild invocation list [flags]",
-      "summary": "List invocations",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "status",
-          "usage": "filter by status",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "to",
-          "usage": "filter by target agent",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation listen",
-      "use": "outbuild invocation listen [flags]",
-      "summary": "Block until an invocation is delivered, optionally claiming it",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "claim",
-          "usage": "atomically claim a delivered invocation",
-          "default": "true",
-          "type": "bool"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "runtime",
-          "usage": "connected runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "wait",
-          "usage": "bounded listen duration",
-          "default": "10s",
-          "type": "duration"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation next",
-      "use": "outbuild invocation next [flags]",
-      "summary": "Show the next invocation available to a runtime",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "runtime",
-          "usage": "runtime ID used for capacity filtering",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation policy",
-      "use": "outbuild invocation policy",
-      "summary": "Manage per-agent invocation policy",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation policy set",
-      "use": "outbuild invocation policy set [flags]",
-      "summary": "Set a per-agent invocation policy",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "agent",
-          "usage": "target agent",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "allow-consumer",
-          "usage": "allowed consumer mode (repeatable; defaults to all)",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "default-consumer",
-          "usage": "INTERACTIVE_ONLY, WORKER_ONLY, or EITHER",
-          "default": "EITHER",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "interactive-runtime",
-          "usage": "preferred interactive runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "mode",
-          "usage": "MANUAL, TRUSTED, AUTOMATIC, or DISABLED",
-          "default": "MANUAL",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "require-human-for-sensitive",
-          "usage": "require human approval for sensitive work",
-          "default": "true",
-          "type": "bool"
-        },
-        {
-          "name": "scope",
-          "usage": "allowed invocation scope",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "trusted-actor",
-          "usage": "actor allowed by TRUSTED mode",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation policy show",
-      "use": "outbuild invocation policy show [flags]",
-      "summary": "Show a per-agent invocation policy",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "agent",
-          "usage": "target agent",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation redeliver",
-      "use": "outbuild invocation redeliver [flags]",
-      "summary": "Manually re-attempt delivery of an open invocation",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "open invocation ID to redeliver",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "runtime",
-          "usage": "specific eligible target runtime",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation reject",
-      "use": "outbuild invocation reject [flags]",
-      "summary": "Move this invocation to reject",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "rejection reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation request",
-      "use": "outbuild invocation request [flags]",
-      "summary": "Request an agent invocation",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "approval-expires-in",
-          "usage": "approval validity window",
-          "default": "24h0m0s",
-          "type": "duration"
-        },
-        {
-          "name": "approval-id",
-          "usage": "approval ID (generated from the invocation ID when omitted)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "approval-reason",
-          "usage": "reason shown to the approver",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "approval-tier",
-          "usage": "ORCHESTRATOR or HUMAN",
-          "default": "ORCHESTRATOR",
-          "type": "string"
-        },
-        {
-          "name": "consumer",
-          "usage": "INTERACTIVE_ONLY, WORKER_ONLY, or EITHER (target policy default when omitted)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "deadline",
-          "usage": "absolute RFC3339 deadline (recommended for approval-bound invocations)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "expected-result",
-          "usage": "expected result",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "expires-in",
-          "usage": "deadline relative to now",
-          "default": "0s",
-          "type": "duration"
-        },
-        {
-          "name": "id",
-          "usage": "invocation ID (auto-generated if omitted)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "instruction",
-          "usage": "bounded instruction for the target agent",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "message",
-          "usage": "related message ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "priority",
-          "usage": "LOW, NORMAL, HIGH, or URGENT",
-          "default": "NORMAL",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "request-approval",
-          "usage": "request a payload-bound approval instead of invoking",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "runtime",
-          "usage": "specific target runtime",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "scope",
-          "usage": "scope required by the invocation",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "task",
-          "usage": "related task ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "to",
-          "usage": "target agent",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation resume",
-      "use": "outbuild invocation resume [flags]",
-      "summary": "Move this invocation to resume",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "summary",
-          "usage": "progress summary",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild invocation start",
-      "use": "outbuild invocation start [flags]",
-      "summary": "Move this invocation to start",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "summary",
-          "usage": "progress summary",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild live",
-      "use": "outbuild live",
-      "summary": "Serve or attach to a provider's live agent sessions",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild live attach",
-      "use": "outbuild live attach [flags]",
-      "summary": "Watch a provider live runtime's event stream",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project-id",
-          "usage": "stored project ID for a scoped runtime outside its checkout",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "provider",
-          "usage": "claude or codex",
-          "default": "claude",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "runtime",
-          "usage": "registered OutBuild runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "server",
-          "usage": "live broker base URL (provider default when omitted)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "unscoped",
-          "usage": "attach to a legacy/manual host-wide runtime ID",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild live serve",
-      "use": "outbuild live serve [flags]",
-      "summary": "Run a provider's local live broker",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "listen",
-          "usage": "loopback listen address (provider default when omitted)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "provider",
-          "usage": "claude or codex",
-          "default": "claude",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
           "default": "false",
           "type": "bool"
         }
@@ -6099,7 +4062,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6174,7 +4137,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6255,7 +4218,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6336,7 +4299,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6380,6 +4343,12 @@
           "type": "string"
         },
         {
+          "name": "cursor",
+          "usage": "next_cursor from the previous page",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "details",
           "usage": "show secondary and nested fields in human output",
           "default": "false",
@@ -6399,7 +4368,7 @@
         },
         {
           "name": "limit",
-          "usage": "max results (0 = unlimited)",
+          "usage": "messages per page (default 100, at most 500)",
           "default": "0",
           "type": "int"
         },
@@ -6423,7 +4392,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6546,7 +4515,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6651,88 +4620,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild message resolve",
-      "use": "outbuild message resolve [flags]",
-      "summary": "Resolve this message",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "entity ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6766,7 +4654,7 @@
     },
     {
       "path": "outbuild message show",
-      "use": "outbuild message show [flags]",
+      "use": "outbuild message show [id] [flags]",
       "summary": "Show one message by ID",
       "flags": [
         {
@@ -6813,7 +4701,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6888,7 +4776,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -6923,7 +4811,7 @@
     {
       "path": "outbuild profile current",
       "use": "outbuild profile current",
-      "summary": "Show the active signing profile",
+      "summary": "Show which identity this process signs as",
       "flags": [
         {
           "name": "actor",
@@ -6963,7 +4851,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7038,7 +4926,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7119,7 +5007,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7200,7 +5088,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7247,7 +5135,7 @@
     {
       "path": "outbuild profile use",
       "use": "outbuild profile use [profile] [flags]",
-      "summary": "Select the active signing profile",
+      "summary": "Select the primary profile (humans only)",
       "flags": [
         {
           "name": "actor",
@@ -7293,7 +5181,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7368,7 +5256,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7443,7 +5331,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7524,7 +5412,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7612,7 +5500,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7687,7 +5575,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7774,7 +5662,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7849,7 +5737,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -7924,7 +5812,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -8005,7 +5893,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -8021,1438 +5909,6 @@
           "usage": "suppress non-essential output",
           "default": "false",
           "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime",
-      "use": "outbuild runtime",
-      "summary": "Manage agent runtime connectors and presence",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime bind-session",
-      "use": "outbuild runtime bind-session [flags]",
-      "summary": "Capture the current Claude conversation and bind it to a registered runtime",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime configure",
-      "use": "outbuild runtime configure [flags]",
-      "summary": "Update a runtime connector's configuration",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "capability",
-          "usage": "runtime capability",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "config-reference",
-          "usage": "non-secret local connector configuration reference",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "connector",
-          "usage": "MANUAL, MCP, LOCAL_PROCESS, WEBHOOK, QUEUE, or INTERACTIVE",
-          "default": "MANUAL",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "kind",
-          "usage": "WORKER or INTERACTIVE",
-          "default": "WORKER",
-          "type": "string"
-        },
-        {
-          "name": "max-concurrent",
-          "usage": "maximum concurrent invocations",
-          "default": "1",
-          "type": "int"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "scope",
-          "usage": "runtime scope",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime delete",
-      "use": "outbuild runtime delete [flags]",
-      "summary": "Change this runtime's status (delete)",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "status-change reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime drain",
-      "use": "outbuild runtime drain [flags]",
-      "summary": "Change this runtime's status (drain)",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "status-change reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime heartbeat",
-      "use": "outbuild runtime heartbeat [flags]",
-      "summary": "Record a runtime presence heartbeat",
-      "flags": [
-        {
-          "name": "active-invocation",
-          "usage": "active invocation ID",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "endpoint-id",
-          "usage": "opaque interactive endpoint ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "health",
-          "usage": "HEALTHY or DEGRADED",
-          "default": "HEALTHY",
-          "type": "string"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime interactive-serve",
-      "use": "outbuild runtime interactive-serve --id \u003cruntimeID\u003e -- \u003ccommand\u003e [args...] [flags]",
-      "summary": "Own a real pty running \u003ccommand\u003e, dialable by other runtimes for direct invocation delivery",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "claude-allow-outbuild",
-          "usage": "wrapped command must be claude; scopes unattended Bash permission to this OutBuild executable only",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "launch-terminal",
-          "usage": "open a new, dedicated terminal window running this same command instead of using the current one, then exit",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "takeover-pid",
-          "usage": "gracefully terminate this PID (an existing live session for the same provider conversation) and wait for it to fully exit before starting, so resuming it with the wrapped command's own --continue/--resume flag never collides with a still-live copy; refuses if this process is itself a descendant of pid (e.g. run from an agent's own Bash tool call) -- pair with --launch-terminal instead",
-          "default": "0",
-          "type": "int"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime interactive-session",
-      "use": "outbuild runtime interactive-session [flags]",
-      "summary": "Show whether a runtime has a live interactive-serve session",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime list",
-      "use": "outbuild runtime list",
-      "summary": "List registered runtimes and their presence",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime register",
-      "use": "outbuild runtime register [flags]",
-      "summary": "Register an agent runtime connector",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "agent",
-          "usage": "agent that owns the runtime",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "capability",
-          "usage": "runtime capability",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "config-reference",
-          "usage": "non-secret local connector configuration reference",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "connector",
-          "usage": "MANUAL, MCP, LOCAL_PROCESS, WEBHOOK, QUEUE, or INTERACTIVE",
-          "default": "MANUAL",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "kind",
-          "usage": "WORKER or INTERACTIVE",
-          "default": "WORKER",
-          "type": "string"
-        },
-        {
-          "name": "max-concurrent",
-          "usage": "maximum concurrent invocations",
-          "default": "1",
-          "type": "int"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "scope",
-          "usage": "runtime scope",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime resume",
-      "use": "outbuild runtime resume [flags]",
-      "summary": "Change this runtime's status (resume)",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "status-change reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime revoke",
-      "use": "outbuild runtime revoke [flags]",
-      "summary": "Change this runtime's status (revoke)",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "reason",
-          "usage": "status-change reason",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime session",
-      "use": "outbuild runtime session [flags]",
-      "summary": "Show the locally captured session binding for a runtime",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "id",
-          "usage": "runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime verify-adapter",
-      "use": "outbuild runtime verify-adapter [flags]",
-      "summary": "Check a worker adapter's assumed CLI flags against the real installed binary's --help output",
-      "description": "Statically scans the named adapter's own source file (adapter_\u003cname\u003e.go, under --source-dir) for \"--flag\"-shaped string literals, runs \u003cexecutable\u003e --help, and reports any assumed flag the real binary's own help output never mentions. Generalizes the manual check that caught a real bug this session -- a wrong environment variable name for agy, found by running `strings` on the installed binary by hand -- into a repeatable one for CLI flags specifically (this can't catch environment variable drift; --help never lists those). A dev-time tool: --source-dir must point at a real checkout's internal/worker directory (defaults to that path relative to the current directory, i.e. running from the repo root), not something a distributed binary carries with it.",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "adapter",
-          "usage": "adapter name (claude, codex, opencode)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "executable",
-          "usage": "path to the real installed CLI binary",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "source-dir",
-          "usage": "path to the outbuild repo checkout's internal/worker directory",
-          "default": "internal/worker",
-          "type": "string"
-        },
-        {
-          "name": "timeout",
-          "usage": "transaction lock timeout",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "verbose",
-          "shorthand": "v",
-          "usage": "show operational metadata in human output",
-          "default": "false",
-          "type": "bool"
-        }
-      ]
-    },
-    {
-      "path": "outbuild runtime worker",
-      "use": "outbuild runtime worker [flags]",
-      "summary": "Run a governed autonomous Claude or Codex invocation worker",
-      "flags": [
-        {
-          "name": "actor",
-          "usage": "actor override (credential must match)",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "adapter",
-          "usage": "claude, codex, opencode, claude-live, codex-live, opencode-live, claude-acp, opencode-acp, or codex-acp",
-          "default": "claude",
-          "type": "string"
-        },
-        {
-          "name": "claude-allow-outbuild",
-          "usage": "allow only this OutBuild executable as an unattended Claude Bash command",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "claude-max-budget-usd",
-          "usage": "Claude spend ceiling (per invocation for claude; per process for claude-live)",
-          "default": "1",
-          "type": "float64"
-        },
-        {
-          "name": "claude-permission-mode",
-          "usage": "Claude permission mode without bypass",
-          "default": "acceptEdits",
-          "type": "string"
-        },
-        {
-          "name": "codex-add-dir",
-          "usage": "additional absolute writable directory for Codex (repeatable)",
-          "default": "[]",
-          "type": "stringSlice"
-        },
-        {
-          "name": "codex-ignore-user-config",
-          "usage": "isolate codex exec runs from user MCP and tool configuration (unsupported by codex-live and codex-acp)",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "codex-sandbox",
-          "usage": "Codex read-only or workspace-write sandbox",
-          "default": "workspace-write",
-          "type": "string"
-        },
-        {
-          "name": "details",
-          "usage": "show secondary and nested fields in human output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "executable",
-          "usage": "absolute agent executable path",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "execution-timeout",
-          "usage": "per-invocation execution timeout",
-          "default": "30m0s",
-          "type": "duration"
-        },
-        {
-          "name": "id",
-          "usage": "registered runtime ID",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "emit a versioned JSON envelope",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "listen-wait",
-          "usage": "bounded invocation listen duration",
-          "default": "10s",
-          "type": "duration"
-        },
-        {
-          "name": "model",
-          "usage": "agent model override",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "no-color",
-          "usage": "disable ANSI color",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "non-interactive",
-          "usage": "never prompt",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "once",
-          "usage": "process at most one invocation and exit",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output",
-          "usage": "output format: human, plain, json, or jsonl",
-          "default": "human",
-          "type": "string"
-        },
-        {
-          "name": "profile",
-          "usage": "user profile name",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "usage": "target project root",
-          "default": "",
-          "type": "string"
-        },
-        {
-          "name": "quiet",
-          "shorthand": "q",
-          "usage": "suppress non-essential output",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "session-id",
-          "usage": "existing Claude or Codex conversation UUID to resume",
-          "default": "",
-          "type": "string"
         },
         {
           "name": "timeout",
@@ -9512,7 +5968,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -9587,7 +6043,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -9668,7 +6124,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -9755,7 +6211,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -9848,7 +6304,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -9935,7 +6391,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10034,7 +6490,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10157,7 +6613,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10203,12 +6659,18 @@
     },
     {
       "path": "outbuild task list",
-      "use": "outbuild task list",
-      "summary": "List tasks",
+      "use": "outbuild task list [flags]",
+      "summary": "List tasks, most recently updated first, one page at a time",
       "flags": [
         {
           "name": "actor",
           "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "cursor",
+          "usage": "next_cursor from the previous page",
           "default": "",
           "type": "string"
         },
@@ -10223,6 +6685,12 @@
           "usage": "emit a versioned JSON envelope",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "limit",
+          "usage": "tasks per page (default 100, at most 500)",
+          "default": "0",
+          "type": "int"
         },
         {
           "name": "no-color",
@@ -10243,8 +6711,14 @@
           "type": "string"
         },
         {
+          "name": "owner",
+          "usage": "only tasks claimed by this principal",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10260,6 +6734,12 @@
           "usage": "suppress non-essential output",
           "default": "false",
           "type": "bool"
+        },
+        {
+          "name": "status",
+          "usage": "only tasks with this status (repeatable)",
+          "default": "[]",
+          "type": "stringSlice"
         },
         {
           "name": "timeout",
@@ -10332,7 +6812,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10425,7 +6905,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10453,6 +6933,93 @@
           "usage": "principal",
           "default": "",
           "type": "string"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild task release",
+      "use": "outbuild task release [flags]",
+      "summary": "Release the lease and reopen the task",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "usage": "entity ID",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "summary",
+          "usage": "summary",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
         },
         {
           "name": "verbose",
@@ -10512,7 +7079,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10553,7 +7120,7 @@
     {
       "path": "outbuild task review",
       "use": "outbuild task review [flags]",
-      "summary": "Move this task to review",
+      "summary": "Send a task to a named reviewer",
       "flags": [
         {
           "name": "actor",
@@ -10569,7 +7136,7 @@
         },
         {
           "name": "id",
-          "usage": "entity ID",
+          "usage": "task ID",
           "default": "",
           "type": "string"
         },
@@ -10599,7 +7166,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10617,8 +7184,14 @@
           "type": "bool"
         },
         {
+          "name": "reviewer",
+          "usage": "active principal to review the task",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "summary",
-          "usage": "summary",
+          "usage": "summary for the reviewer",
           "default": "",
           "type": "string"
         },
@@ -10639,7 +7212,7 @@
     },
     {
       "path": "outbuild task show",
-      "use": "outbuild task show [flags]",
+      "use": "outbuild task show [id] [flags]",
       "summary": "Show one task by ID",
       "flags": [
         {
@@ -10686,7 +7259,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10767,7 +7340,88 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild task take",
+      "use": "outbuild task take [flags]",
+      "summary": "Claim and start a task in one operation",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "usage": "entity ID",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10848,7 +7502,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -10929,7 +7583,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -11022,7 +7676,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -11122,7 +7776,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -11203,7 +7857,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -11290,7 +7944,82 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild whoami",
+      "use": "outbuild whoami",
+      "summary": "Show which identity this process signs as",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -11365,7 +8094,7 @@
         },
         {
           "name": "profile",
-          "usage": "user profile name",
+          "usage": "deprecated: use --actor",
           "default": "",
           "type": "string"
         },
@@ -11450,14 +8179,18 @@
       "name": "workspace"
     },
     {
-      "description": "List messages addressed to you, newest posted first; _meta.order gives the order",
+      "description": "List one page of messages addressed to you, newest posted first; _meta.order gives the order and _meta.next_cursor the next page",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "cursor": {
+            "type": "string"
+          },
           "from": {
             "type": "string"
           },
           "limit": {
+            "maximum": 500,
             "minimum": 0,
             "type": "integer"
           },
@@ -11469,6 +8202,34 @@
         "type": "object"
       },
       "name": "message_inbox"
+    },
+    {
+      "description": "List one page of tasks, most recently updated first; _meta.order gives the order and _meta.next_cursor the next page",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "status": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "task_list"
     },
     {
       "description": "Read a bounded page of immutable signed events",
@@ -11541,6 +8302,90 @@
       "name": "task_claim"
     },
     {
+      "description": "Claim and start a task in one operation",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "task_take"
+    },
+    {
+      "description": "Release the lease and reopen a task",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "task_release"
+    },
+    {
+      "description": "Send a task to a named reviewer",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reviewer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reviewer"
+        ],
+        "type": "object"
+      },
+      "name": "task_review"
+    },
+    {
+      "description": "Complete a task as its authorized reviewer or holder",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "task_complete"
+    },
+    {
+      "description": "Show this principal's assignments, offers, reviews and open ACTIONs; each section holds at most limit items and truncated counts the rest",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "attention"
+    },
+    {
       "description": "Post a typed durable message, or request payload-bound approval for a CONTRACT",
       "inputSchema": {
         "additionalProperties": false,
@@ -11593,361 +8438,6 @@
         "type": "object"
       },
       "name": "message_post"
-    },
-    {
-      "description": "Request that another agent runtime act on bounded instructions",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "approval_expires_seconds": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "approval_id": {
-            "type": "string"
-          },
-          "approval_reason": {
-            "type": "string"
-          },
-          "approval_tier": {
-            "enum": [
-              "ORCHESTRATOR",
-              "HUMAN"
-            ],
-            "type": "string"
-          },
-          "consumer_mode": {
-            "enum": [
-              "INTERACTIVE_ONLY",
-              "WORKER_ONLY",
-              "EITHER"
-            ],
-            "type": "string"
-          },
-          "expected_result": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "instruction": {
-            "maxLength": 16384,
-            "type": "string"
-          },
-          "message_id": {
-            "type": "string"
-          },
-          "preferred_runtime_id": {
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "LOW",
-              "NORMAL",
-              "HIGH",
-              "URGENT"
-            ],
-            "type": "string"
-          },
-          "request_approval": {
-            "type": "boolean"
-          },
-          "scopes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "target": {
-            "type": "string"
-          },
-          "task_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "target",
-          "instruction"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_request"
-    },
-    {
-      "description": "Read one invocation with its delivery evidence and target acknowledgement",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_get"
-    },
-    {
-      "description": "Explicitly retry delivery of an unclaimed open invocation to one runtime",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "runtime_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "runtime_id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_redeliver"
-    },
-    {
-      "description": "Read the invocation policy and consumer-routing defaults for one agent",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "agent_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "agent_id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_policy_get"
-    },
-    {
-      "description": "Govern who may invoke an agent and which runtime kinds may consume its work",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "agent_id": {
-            "type": "string"
-          },
-          "allowed_consumer_modes": {
-            "items": {
-              "enum": [
-                "INTERACTIVE_ONLY",
-                "WORKER_ONLY",
-                "EITHER"
-              ],
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "allowed_scopes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "default_consumer_mode": {
-            "enum": [
-              "INTERACTIVE_ONLY",
-              "WORKER_ONLY",
-              "EITHER"
-            ],
-            "type": "string"
-          },
-          "mode": {
-            "enum": [
-              "MANUAL",
-              "TRUSTED",
-              "AUTOMATIC",
-              "DISABLED"
-            ],
-            "type": "string"
-          },
-          "preferred_interactive_runtime_id": {
-            "type": "string"
-          },
-          "require_human_for_sensitive": {
-            "type": "boolean"
-          },
-          "trusted_actors": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "agent_id",
-          "mode"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_policy_set"
-    },
-    {
-      "description": "Read the next claimable invocation for this agent",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "runtime_id": {
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "name": "invocation_next"
-    },
-    {
-      "description": "Wait for and optionally claim the next invocation pushed to this connected runtime",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "auto_claim": {
-            "default": true,
-            "type": "boolean"
-          },
-          "runtime_id": {
-            "type": "string"
-          },
-          "wait_seconds": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "runtime_id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_listen"
-    },
-    {
-      "description": "Exclusively claim an invocation for a runtime",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "runtime_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "runtime_id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_claim"
-    },
-    {
-      "description": "Mark a claimed invocation as running",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_start"
-    },
-    {
-      "description": "Mark a running invocation as waiting for input",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "reason"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_wait"
-    },
-    {
-      "description": "Resume a waiting invocation",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_resume"
-    },
-    {
-      "description": "Complete an invocation with a bounded result summary",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "result_message_id": {
-            "type": "string"
-          },
-          "summary": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "summary"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_complete"
-    },
-    {
-      "description": "Reject an open invocation with a reason",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "reason"
-        ],
-        "type": "object"
-      },
-      "name": "invocation_reject"
     },
     {
       "description": "Register a new agent principal, generating its own fresh signing keypair. Any connection may always self-register (id equal to this connection's own actor). Registering a different id requires this connection's actor to be an active orchestrator or human principal — otherwise rejected. An AGENT id must be \u003cprovider\u003e or \u003cprovider\u003e-\u003csuffix\u003e, using a provider from provider_list; register a new provider with provider_register first.",
@@ -12093,135 +8583,6 @@
         "type": "object"
       },
       "name": "provider_retire"
-    },
-    {
-      "description": "Register an agent runtime without embedding connector secrets",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "capabilities": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "config_reference": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "WORKER",
-              "INTERACTIVE"
-            ],
-            "type": "string"
-          },
-          "max_concurrent": {
-            "maximum": 100,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "scopes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "connector",
-          "max_concurrent"
-        ],
-        "type": "object"
-      },
-      "name": "runtime_register"
-    },
-    {
-      "description": "Repair a stopped runtime's governed kind, connector, and bounded capabilities",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "capabilities": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "config_reference": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "WORKER",
-              "INTERACTIVE"
-            ],
-            "type": "string"
-          },
-          "max_concurrent": {
-            "maximum": 100,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "scopes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "connector",
-          "max_concurrent"
-        ],
-        "type": "object"
-      },
-      "name": "runtime_configure"
-    },
-    {
-      "description": "Update this agent runtime's bounded presence record",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "active_invocations": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "endpoint_id": {
-            "type": "string"
-          },
-          "health": {
-            "enum": [
-              "HEALTHY",
-              "DEGRADED"
-            ],
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "health"
-        ],
-        "type": "object"
-      },
-      "name": "runtime_heartbeat"
     },
     {
       "description": "Verify signatures and hash-chain integrity",

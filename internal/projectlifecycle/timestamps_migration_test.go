@@ -12,6 +12,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 	_ "modernc.org/sqlite"
 )
@@ -19,7 +20,7 @@ import (
 // seedTimestampProject writes a little real, signed history: a task, two
 // messages and an acknowledgement, so entities have distinct creation and
 // update events.
-func seedTimestampProject(t *testing.T) string {
+func seedTimestampProject(t *testing.T) (string, *service.Service) {
 	t.Helper()
 	svc, root := testsupport.StartPersonalProject(t)
 	steps := []struct {
@@ -39,7 +40,21 @@ func seedTimestampProject(t *testing.T) string {
 	if _, err := svc.Sync(); err != nil {
 		t.Fatal(err)
 	}
-	return root
+	return root, svc
+}
+
+func liveProjection(t *testing.T, svc *service.Service) (model.State, []byte) {
+	t.Helper()
+	state, err := svc.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Integrity = model.Integrity{}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state, raw
 }
 
 func readSnapshot(t *testing.T, path string) (model.State, []byte) {
@@ -97,9 +112,9 @@ func stripClocks(t *testing.T, raw []byte) []byte {
 }
 
 func TestRebuildFromHistoryReproducesTheLiveSnapshot(t *testing.T) {
-	root := seedTimestampProject(t)
+	root, svc := seedTimestampProject(t)
 	path := runtimeinit.DatabasePath(root)
-	live, _ := readSnapshot(t, path)
+	live, _ := liveProjection(t, svc)
 	if err := projectlifecycle.RebuildPersonalSnapshots(context.Background(), path); err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +125,9 @@ func TestRebuildFromHistoryReproducesTheLiveSnapshot(t *testing.T) {
 }
 
 func TestRebuildRestoresTimestampsOnALegacySnapshot(t *testing.T) {
-	root := seedTimestampProject(t)
+	root, svc := seedTimestampProject(t)
 	path := runtimeinit.DatabasePath(root)
-	live, raw := readSnapshot(t, path)
+	live, raw := liveProjection(t, svc)
 	writeSnapshot(t, path, stripClocks(t, raw))
 	legacy, _ := readSnapshot(t, path)
 	if !legacy.Messages["msg-older"].CreatedAt.IsZero() || legacy.Tasks["task-a"].CreatedSequence != 0 {
@@ -162,9 +177,10 @@ func tamperFirstMessageEvent(t *testing.T, path string) {
 }
 
 func TestRebuildRefusesTamperedAuthorityHistory(t *testing.T) {
-	root := seedTimestampProject(t)
+	root, svc := seedTimestampProject(t)
 	path := runtimeinit.DatabasePath(root)
-	_, before := readSnapshot(t, path)
+	_, before := liveProjection(t, svc)
+	writeSnapshot(t, path, before)
 	tamperFirstMessageEvent(t, path)
 	if err := projectlifecycle.RebuildPersonalSnapshots(context.Background(), path); err == nil {
 		t.Fatal("a tampered authority history must fail the migration, not publish guessed state")
@@ -175,7 +191,7 @@ func TestRebuildRefusesTamperedAuthorityHistory(t *testing.T) {
 }
 
 func TestRebuildDropsAnUnverifiableCacheForRefetch(t *testing.T) {
-	root := seedTimestampProject(t)
+	root, _ := seedTimestampProject(t)
 	path := runtimeinit.ProjectionPath(root)
 	tamperFirstMessageEvent(t, path)
 	if err := projectlifecycle.RebuildCacheSnapshots(context.Background(), path); err != nil {
@@ -192,5 +208,39 @@ func TestRebuildDropsAnUnverifiableCacheForRefetch(t *testing.T) {
 	}
 	if projects != 0 || events != 0 {
 		t.Fatalf("unverifiable cache project must be dropped for refetch: projects=%d events=%d", projects, events)
+	}
+}
+
+func TestV2UpgradeKeepsPersonalHistoryAndProjection(t *testing.T) {
+	root, svc := seedTimestampProject(t)
+	path := runtimeinit.DatabasePath(root)
+	before, raw := liveProjection(t, svc)
+	writeSnapshot(t, path, raw)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("PRAGMA user_version=2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = projectlifecycle.Reconcile(context.Background(), projectlifecycle.Options{
+		Root: root, Version: "99.0.0-dev", BuildID: "projection-migration-test",
+		Apply: true, Approved: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := liveProjection(t, svc)
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("the migrated projection differs from the live projection")
+	}
+	var count, eventCount int
+	var legacy string
+	if err := db.QueryRow(`SELECT state_json, (SELECT count(*) FROM projections),
+		(SELECT count(*) FROM events) FROM projects`).Scan(&legacy, &count, &eventCount); err != nil {
+		t.Fatal(err)
+	}
+	if legacy != "{}" || count < 4 || eventCount != 6 {
+		t.Fatalf("migration retained duplicate state or changed the event log: snapshot=%s rows=%d events=%d", legacy, count, eventCount)
 	}
 }

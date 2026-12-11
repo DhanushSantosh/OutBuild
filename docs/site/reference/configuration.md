@@ -1,6 +1,6 @@
 ---
 title: Configuration and errors
-description: Find global flags, connector boundaries, runtime metadata, consistency fields, and stable failure classes.
+description: Find global flags, consistency fields, and stable failure classes.
 section: Reference
 order: 3
 audience: Everyone
@@ -13,8 +13,8 @@ related: [agents/cli-json, guide/maintenance]
 | Flag | Meaning |
 |---|---|
 | `--project` | Target project root instead of the working directory. |
-| `--profile` | Select a named user identity profile. |
-| `--actor` | Select an actor only when its credential matches. |
+| `--actor` | Select an actor only when its credential matches. Refused in a launch-bound process unless it names the bound actor. |
+| `--profile` | Deprecated: use `--actor`. Selects a saved profile in this project. |
 | `--output human\|plain\|json\|jsonl` | Select the presentation contract. JSONL is accepted only by supported streams. |
 | `--json` | Emit the versioned JSON envelope. |
 | `--non-interactive` | Refuse prompts. |
@@ -29,11 +29,13 @@ output, `TERM=dumb`, `NO_COLOR`, and `--no-color` automatically fall back to
 clean text. Requested result data stays on stdout; warnings, progress, and
 classified errors use stderr. JSON and JSONL never contain terminal styling.
 
-## Local connector configuration
+## Identity environment
 
-Runtime events contain a configuration reference, not connector secrets. `LOCAL_PROCESS` and `WEBHOOK` references must resolve through the official daemon's mode-0600 user configuration. Dispatch revalidates type, executable, permissions, working directory, or webhook configuration every time.
-
-`INTERACTIVE` endpoints are ephemeral and host-local. `MANUAL`, `MCP`, and `QUEUE` connectors never create delivery-success evidence by themselves.
+| Variable | Meaning |
+|---|---|
+| `OUTBUILD_ACTOR` | Launch-binds the process to this actor: it resolves and signs as no one else. Print it with `outbuild agent env --id <agent-id>`. |
+| `OUTBUILD_PROJECT_ID` | Required with `OUTBUILD_ACTOR`: the project the binding is for. Writes in any other project are refused, and setting only one of the two is an error. |
+| `OUTBUILD_AGENT_ID` | Deprecated spelling of `OUTBUILD_ACTOR`. |
 
 ## Result metadata
 
@@ -46,8 +48,8 @@ Interfaces may return `consistency`, `server_sequence`, `receipt`, `cache_sequen
 | `VALIDATION` | 2 | Command, payload, state transition, or cursor is invalid. |
 | `AUTHORIZATION` | 3 | Identity, role, scope, or human authority is insufficient. |
 | `INTEGRITY` | 5 | Signature, receipt, hash, or chain verification failed. |
-| `EXTERNAL` | 7 | A connector, process, or remote dependency failed. |
-| `OFFLINE` / `UNAVAILABLE` | 8 | Required authority or runtime cannot currently serve the action. |
+| `EXTERNAL` | 7 | A process or remote dependency failed. |
+| `OFFLINE` / `UNAVAILABLE` | 8 | The required authority or daemon cannot currently serve the action. |
 | `CONFLICT` / `STALE_PRECONDITION` | 9 | Current governed state conflicts with the attempted mutation. |
 | `RATE_LIMITED` | 10 | Admission control rejected the request. |
 | Lifecycle errors | 11–12 | Project upgrade is required, incompatible, unsupported, or failed. |

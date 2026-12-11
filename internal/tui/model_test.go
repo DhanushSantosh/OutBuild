@@ -254,10 +254,10 @@ func TestProjectControlDirectNavigation(t *testing.T) {
 	if views[view.view] != "Agents" {
 		t.Fatalf("g opened %q, want Agents", views[view.view])
 	}
-	next, _ = view.Update(tea.KeyPressMsg(tea.Key{Code: 'i'}))
+	next, _ = view.Update(tea.KeyPressMsg(tea.Key{Code: 'm'}))
 	view = next.(Model)
-	if views[view.view] != "Invocations" {
-		t.Fatalf("i opened %q, want Invocations", views[view.view])
+	if views[view.view] != "Inbox" {
+		t.Fatalf("m opened %q, want Inbox", views[view.view])
 	}
 }
 

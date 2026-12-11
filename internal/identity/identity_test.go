@@ -3,12 +3,14 @@ package identity
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
-	"time"
 )
 
 func TestGenerateEncryptedRoundTripsWithCorrectPassphrase(t *testing.T) {
@@ -112,275 +114,138 @@ func TestElevatedActorIsDistinctFromPrimary(t *testing.T) {
 	}
 }
 
-func TestResolveActorPrecedenceAndProjectIsolation(t *testing.T) {
+func TestResolveActorPrecedence(t *testing.T) {
 	config := UserConfig{
-		ActiveProfile: "other:WRONG",
-		ActiveProfileBySession: map[string]SessionProfile{
-			"session-A": {Profile: "project:SESSIONACTOR", SetAt: time.Now()},
-		},
+		ActiveProfile: "project:alex",
 		Profiles: map[string]Profile{
-			"project:claude-axiom": {Name: "project:claude-axiom", ProjectID: "project", Actor: "claude-axiom", HostLabel: "claude"},
-			"other:WRONG":          {Name: "other:WRONG", ProjectID: "other", Actor: "WRONG"},
-			"project:SESSIONACTOR": {Name: "project:SESSIONACTOR", ProjectID: "project", Actor: "SESSIONACTOR"},
+			"project:alex":   {Name: "project:alex", ProjectID: "project", Actor: "alex", PrincipalType: PrincipalTypeHuman},
+			"project:claude": {Name: "project:claude", ProjectID: "project", Actor: "claude", PrincipalType: PrincipalTypeAgent},
+			"other:sam":      {Name: "other:sam", ProjectID: "other", Actor: "sam", PrincipalType: PrincipalTypeHuman},
 		},
 	}
-	tests := []struct {
-		name    string
-		request ActorResolutionRequest
-		actor   string
-		source  string
+	base := ActorResolutionRequest{ProjectID: "project", ProjectOwner: "owner", UserConfig: config}
+	for _, test := range []struct {
+		name          string
+		edit          func(*ActorResolutionRequest)
+		actor, source string
 	}{
-		{
-			name: "explicit actor overrides every indirect source",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", ExplicitActor: "claude-damon",
-				ExplicitProfile: "project:claude-axiom", EnvironmentActor: "ENV", HostLabel: "claude", UserConfig: config,
-			},
-			actor: "claude-damon", source: ActorSourceFlag,
-		},
-		{
-			name: "explicit profile overrides environment",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", ExplicitProfile: "project:claude-axiom",
-				EnvironmentActor: "ENV", HostLabel: "claude", UserConfig: config,
-			},
-			actor: "claude-axiom", source: ActorSourceProfileFlag,
-		},
-		{
-			name: "environment overrides host binding",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", EnvironmentActor: "ENV",
-				HostLabel: "claude", UserConfig: config,
-			},
-			actor: "ENV", source: ActorSourceEnvironment,
-		},
-		{
-			name: "host binding resolves within project",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", HostLabel: "claude", UserConfig: config,
-			},
-			actor: "claude-axiom", source: ActorSourceHostBinding,
-		},
-		{
-			name: "cross-project active profile never leaks",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", UserConfig: config,
-			},
-			actor: "owner", source: ActorSourceProjectOwner,
-		},
-		{
-			// This is the regression test for the real, confirmed-live
-			// defect this RFC (0016) closes: a session with its own
-			// recognized provider session ID must resolve to ITS OWN
-			// active profile, not the shared legacy ActiveProfile every
-			// other process on the machine would otherwise inherit.
-			name: "a recognized session resolves its own active profile, not the legacy machine-wide one",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", ProviderSessionID: "session-A", UserConfig: config,
-			},
-			actor: "SESSIONACTOR", source: ActorSourceSessionProfile,
-		},
-		{
-			// The other half of the same regression: a *different*,
-			// recognized-but-unset session must fall through to the safe
-			// project-owner default -- never inherit the legacy
-			// machine-wide ActiveProfile ("WRONG") either. That fallthrough
-			// is exactly the cross-session leak this type exists to close.
-			name: "a different session with no active profile of its own never inherits the legacy machine-wide one",
-			request: ActorResolutionRequest{
-				ProjectID: "project", ProjectOwner: "owner", ProviderSessionID: "session-B", UserConfig: config,
-			},
-			actor: "owner", source: ActorSourceProjectOwner,
-		},
-	}
-	for _, test := range tests {
+		{"launch binding beats everything", func(r *ActorResolutionRequest) {
+			r.Binding = LaunchBinding{Actor: "claude"}
+			r.ExplicitActor = "someone-else"
+		}, "claude", ActorSourceLaunchBinding},
+		{"explicit actor", func(r *ActorResolutionRequest) { r.ExplicitActor = "codex" }, "codex", ActorSourceFlag},
+		{"deprecated profile flag", func(r *ActorResolutionRequest) { r.ExplicitProfile = "project:claude" }, "claude", ActorSourceProfileFlag},
+		{"human primary profile", func(*ActorResolutionRequest) {}, "alex", ActorSourcePrimaryProfile},
+		{"agent primary profile is never used", func(r *ActorResolutionRequest) {
+			r.UserConfig.ActiveProfile = "project:claude"
+		}, "owner", ActorSourceProjectOwner},
+		{"primary profile from another project", func(r *ActorResolutionRequest) {
+			r.UserConfig.ActiveProfile = "other:sam"
+		}, "owner", ActorSourceProjectOwner},
+	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolution, err := ResolveActor(test.request)
+			request := base
+			request.UserConfig.ActiveProfile = config.ActiveProfile
+			test.edit(&request)
+			got, err := ResolveActor(request)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if resolution.Actor != test.actor || resolution.Source != test.source {
-				t.Fatalf("unexpected resolution: %+v", resolution)
+			if got.Actor != test.actor || got.Source != test.source {
+				t.Fatalf("got %s via %s, want %s via %s", got.Actor, got.Source, test.actor, test.source)
 			}
 		})
 	}
 }
 
-// TestResolveActorPreferOwnerOnAmbiguousLegacy is the regression test for
-// RFC 0019: the TUI's own opt-out of RFC 0017's ambiguous-legacy-actor
-// tier, scoped narrowly to exactly that one tier.
-func TestResolveActorPreferOwnerOnAmbiguousLegacy(t *testing.T) {
-	ambiguous := UserConfig{
-		ActiveProfile: "project:AGENT_A",
-		Profiles: map[string]Profile{
-			"project:AGENT_A": {Name: "project:AGENT_A", ProjectID: "project", Actor: "AGENT_A"},
-			"project:AGENT_B": {Name: "project:AGENT_B", ProjectID: "project", Actor: "AGENT_B"},
-		},
+func TestResolveActorRefusesProfileFlagWhenBoundOrForeign(t *testing.T) {
+	config := UserConfig{Profiles: map[string]Profile{"other:sam": {Name: "other:sam", ProjectID: "other", Actor: "sam"}}}
+	request := ActorResolutionRequest{ProjectID: "project", ProjectOwner: "owner", UserConfig: config, ExplicitProfile: "other:sam"}
+	if _, err := ResolveActor(request); err == nil {
+		t.Fatal("a profile from another project must be refused")
 	}
-	res, err := ResolveActor(ActorResolutionRequest{
-		ProjectID: "project", ProjectOwner: "owner", UserConfig: ambiguous,
-		PreferOwnerOnAmbiguousLegacy: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Actor != "owner" || res.Source != ActorSourceProjectOwner {
-		t.Fatalf("expected the TUI to resolve straight to the project owner when the legacy tier is ambiguous, got %+v", res)
-	}
-
-	// Same request without the flag (CLI/MCP/worker): uses the legacy
-	// field exactly as RFC 0017 already did -- completely unaffected.
-	res, err = ResolveActor(ActorResolutionRequest{
-		ProjectID: "project", ProjectOwner: "owner", UserConfig: ambiguous,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Actor != "AGENT_A" || res.Source != ActorSourceActiveProfile {
-		t.Fatalf("expected the unaffected legacy resolution for a non-TUI caller, got %+v", res)
-	}
-
-	unambiguous := UserConfig{
-		ActiveProfile: "project:SOLO",
-		Profiles: map[string]Profile{
-			"project:SOLO": {Name: "project:SOLO", ProjectID: "project", Actor: "SOLO"},
-		},
-	}
-	// Only one locally-registered identity: not ambiguous, so
-	// PreferOwnerOnAmbiguousLegacy has nothing to redirect -- resolves
-	// normally even with the flag set.
-	res, err = ResolveActor(ActorResolutionRequest{
-		ProjectID: "project", ProjectOwner: "owner", UserConfig: unambiguous,
-		PreferOwnerOnAmbiguousLegacy: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Actor != "SOLO" || res.Source != ActorSourceActiveProfile {
-		t.Fatalf("expected a genuinely unambiguous legacy resolution to be unaffected by PreferOwnerOnAmbiguousLegacy, got %+v", res)
-	}
-
-	// An explicit actor still wins outright, regardless of the flag.
-	res, err = ResolveActor(ActorResolutionRequest{
-		ProjectID: "project", ProjectOwner: "owner", UserConfig: ambiguous,
-		ExplicitActor: "AGENT_B", PreferOwnerOnAmbiguousLegacy: true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Actor != "AGENT_B" || res.Source != ActorSourceFlag {
-		t.Fatalf("expected an explicit --actor to still win over PreferOwnerOnAmbiguousLegacy, got %+v", res)
+	request.Binding = LaunchBinding{Actor: "claude"}
+	if _, err := ResolveActor(request); err == nil || !strings.Contains(err.Error(), "launch-bound") {
+		t.Fatalf("--profile in a bound process must be refused, got %v", err)
 	}
 }
 
-func TestResolveActorRejectsAmbiguousHostBinding(t *testing.T) {
-	_, err := ResolveActor(ActorResolutionRequest{
-		ProjectID: "project", ProjectOwner: "owner", HostLabel: "claude",
-		UserConfig: UserConfig{Profiles: map[string]Profile{
-			"project:claude-axiom": {Name: "project:claude-axiom", ProjectID: "project", Actor: "claude-axiom", HostLabel: "claude"},
-			"project:PRISM":        {Name: "project:PRISM", ProjectID: "project", Actor: "PRISM", HostLabel: "claude"},
-		}},
-	})
-	if err == nil {
-		t.Fatal("expected ambiguous host binding to fail")
-	}
-}
-
-func TestResolveActorRejectsProfileFromAnotherProject(t *testing.T) {
-	_, err := ResolveActor(ActorResolutionRequest{
-		ProjectID: "project", ProjectOwner: "owner", ExplicitProfile: "other:claude-axiom",
-		UserConfig: UserConfig{Profiles: map[string]Profile{
-			"other:claude-axiom": {Name: "other:claude-axiom", ProjectID: "other", Actor: "claude-axiom"},
-		}},
-	})
-	if err == nil {
-		t.Fatal("expected cross-project profile selection to fail")
-	}
-}
-
-// TestActiveProfileForAndSetActiveProfileFor is the direct unit test for
-// RFC 0016's session-isolation invariants: two different sessions setting
-// different profiles never see each other's value, a genuine plain
-// terminal (empty sessionID) uses the legacy field exactly as before, and
-// a real-but-unset session never falls through to that legacy field.
-func TestProfileCountForProject(t *testing.T) {
-	c := UserConfig{Profiles: map[string]Profile{
-		"proj-a:owner": {Name: "proj-a:owner", ProjectID: "proj-a", Actor: "owner"},
-		"proj-a:THOR":  {Name: "proj-a:THOR", ProjectID: "proj-a", Actor: "THOR"},
-		"proj-a:ZEUS":  {Name: "proj-a:ZEUS", ProjectID: "proj-a", Actor: "ZEUS"},
-		"proj-b:owner": {Name: "proj-b:owner", ProjectID: "proj-b", Actor: "owner"},
-	}}
-	if got := c.ProfileCountForProject("proj-a"); got != 3 {
-		t.Fatalf("ProfileCountForProject(proj-a) = %d, want 3", got)
-	}
-	if got := c.ProfileCountForProject("proj-b"); got != 1 {
-		t.Fatalf("ProfileCountForProject(proj-b) = %d, want 1", got)
-	}
-	if got := c.ProfileCountForProject("proj-c"); got != 0 {
-		t.Fatalf("ProfileCountForProject(proj-c) = %d, want 0", got)
-	}
-}
-
-func TestActiveProfilesAreScopedBySessionAndProject(t *testing.T) {
-	c := UserConfig{
-		Profiles: map[string]Profile{
-			"first:agent":  {ProjectID: "first"},
-			"first:other":  {ProjectID: "first"},
-			"second:agent": {ProjectID: "second"},
-		},
-		ActiveProfileBySession: map[string]SessionProfile{
-			"session": {Profile: "first:agent", SetAt: time.Now().Add(-time.Hour)},
-			"stale":   {Profile: "second:agent", SetAt: time.Now().Add(-2 * sessionProfileTTL)},
-		},
-	}
-	c.SetActiveProfileFor("", "first", "first:other")
-	c.SetActiveProfileFor("session", "second", "second:agent")
-	c.SetActiveProfileFor("another", "first", "first:other")
-	for _, test := range []struct{ session, project, want string }{
-		{"session", "first", "first:agent"},
-		{"session", "second", "second:agent"},
-		{"session", "unrelated", ""},
-		{"session", "", "second:agent"},
-		{"another", "first", "first:other"},
-		{"another", "second", ""},
-		{"unset", "first", ""},
-		{"", "first", "first:other"},
+func TestLaunchBindingFromEnvironment(t *testing.T) {
+	for _, test := range []struct {
+		actor, legacy, project string
+		want                   LaunchBinding
+		wantErr                bool
+	}{
+		{want: LaunchBinding{}},
+		{actor: "claude", project: "p1", want: LaunchBinding{Actor: "claude", Project: "p1"}},
+		{legacy: "codex", project: "p1", want: LaunchBinding{Actor: "codex", Project: "p1", Deprecated: true}},
+		{actor: "claude", legacy: "claude", project: "p1", want: LaunchBinding{Actor: "claude", Project: "p1"}},
+		{actor: "claude", legacy: "codex", project: "p1", wantErr: true},
+		{actor: "claude", wantErr: true},
+		{legacy: "codex", wantErr: true},
+		{project: "p1", wantErr: true},
 	} {
-		if got := c.ActiveProfileFor(test.session, test.project); got != test.want {
-			t.Errorf("ActiveProfileFor(%q, %q) = %q, want %q", test.session, test.project, got, test.want)
+		t.Setenv("OUTBUILD_ACTOR", test.actor)
+		t.Setenv("OUTBUILD_AGENT_ID", test.legacy)
+		t.Setenv("OUTBUILD_PROJECT_ID", test.project)
+		got, err := LaunchBindingFromEnvironment()
+		if (err != nil) != test.wantErr || (err == nil && got != test.want) {
+			t.Fatalf("%+v: got %+v, %v", test, got, err)
 		}
 	}
-	if _, ok := c.ActiveProfileBySession["stale"]; ok {
-		t.Fatal("stale legacy entry survived pruning")
+}
+
+func TestAgentMarkerDetectsAgentTools(t *testing.T) {
+	for _, name := range AgentMarkerVariables() {
+		t.Setenv(name, "")
 	}
-	c.SetActiveProfileFor("session", "first", "first:other")
-	c, _ = c.RemoveProfilesForProject("second")
-	if got := c.ActiveProfileFor("session", "first"); got != "first:other" {
-		t.Fatalf("removing second project changed first project's selection: %q", got)
+	if got := AgentMarker(); got != "" {
+		t.Fatalf("plain terminal reported marker %q", got)
 	}
-	if _, ok := c.SessionProfiles["session"]["second"]; ok {
-		t.Fatal("binding for the removed project survived")
+	for _, name := range AgentMarkerVariables() {
+		t.Setenv(name, "1")
+		if got := AgentMarker(); got == "" {
+			t.Fatalf("%s was not detected", name)
+		}
+		t.Setenv(name, "")
 	}
 }
 
-func TestDetectProviderSessionIDReadsClaudeAndCodexEnv(t *testing.T) {
-	// t.Setenv to "" (not left ambient) deliberately: this test suite
-	// itself typically runs inside a real Claude Code session, which sets
-	// CLAUDE_CODE_SESSION_ID in the actual process environment -- clearing
-	// both explicitly, rather than assuming a "clean" environment, is what
-	// makes this test reliable regardless of what's running it.
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
-	t.Setenv("CODEX_THREAD_ID", "")
-	if got := DetectProviderSessionID(); got != "" {
-		t.Fatalf("expected no session ID with both provider vars cleared, got %q", got)
+func TestLoadUserConfigMigratesPreR5Fields(t *testing.T) {
+	configDir := t.TempDir()
+	t.Setenv("OUTBUILD_CONFIG_DIR", configDir)
+	legacy := `{
+  "active_profile": "p:claude",
+  "active_profile_by_session": {"s1": {"profile": "p:claude", "set_at": "2026-12-01T00:00:00Z"}},
+  "active_profiles_by_session_project": {"s2": {"p": {"profile": "p:claude", "set_at": "2026-12-01T00:00:00Z"}}},
+  "update_channel": "stable",
+  "profiles": {
+    "p:owner": {"name": "p:owner", "project_id": "p", "actor": "owner", "project_root": "/x"},
+    "p:claude": {"name": "p:claude", "project_id": "p", "actor": "claude", "project_root": "/x", "host_label": "claude", "principal_type": "AGENT"}
+  }
+}`
+	path := filepath.Join(configDir, "config.json")
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	t.Setenv("CODEX_THREAD_ID", "codex-123")
-	if got := DetectProviderSessionID(); got != "codex-123" {
-		t.Fatalf("DetectProviderSessionID() = %q, want codex-123", got)
+	config, err := LoadUserConfig()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "claude-456")
-	if got := DetectProviderSessionID(); got != "claude-456" {
-		t.Fatalf("expected Claude to take priority over Codex, got %q", got)
+	if config.ActiveProfile != "" || len(config.Warnings) != 1 {
+		t.Fatalf("an agent primary profile must be cleared with a warning: %+v", config)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"active_profile_by_session", "active_profiles_by_session_project", "host_label", `"active_profile"`} {
+		if strings.Contains(string(raw), gone) {
+			t.Fatalf("migrated config still has %s:\n%s", gone, raw)
+		}
+	}
+	if len(config.Profiles) != 2 {
+		t.Fatalf("migration must keep profiles: %+v", config.Profiles)
 	}
 }
 
@@ -444,5 +309,69 @@ func TestRelocateProjectUpdatesOnlyMatchingProject(t *testing.T) {
 	}
 	if updated.Profiles["proj-b:owner"].ProjectRoot != "/keep/b" {
 		t.Fatalf("unrelated project modified: %+v", updated.Profiles["proj-b:owner"])
+	}
+}
+
+// TestConcurrentProcessesMigrateAndUpdateWithoutLosingWrites reproduces the
+// R5 review finding: many processes reading a pre-R5 config at once used to
+// race on one temp path. Each child process migrates the config by reading
+// it and then adds its own profile; every child must succeed and no update
+// may be lost.
+func TestConcurrentProcessesMigrateAndUpdateWithoutLosingWrites(t *testing.T) {
+	if name := os.Getenv("OUTBUILD_TEST_CONFIG_CHILD"); name != "" {
+		if _, err := LoadUserConfig(); err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		if err := UpdateUserConfig(func(c *UserConfig) error {
+			c.Profiles["p:"+name] = Profile{Name: "p:" + name, ProjectID: "p", Actor: name, PrincipalType: PrincipalTypeAgent}
+			return nil
+		}); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		return
+	}
+	configDir := t.TempDir()
+	legacy := `{"active_profile_by_session": {"s": {"profile": "p:owner", "set_at": "2026-12-01T00:00:00Z"}},
+ "update_channel": "stable",
+ "profiles": {"p:owner": {"name": "p:owner", "project_id": "p", "actor": "owner", "host_label": "x"}}}`
+	if err := os.WriteFile(filepath.Join(configDir, "config.json"), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const children = 24
+	errs := make(chan error, children)
+	for i := 0; i < children; i++ {
+		child := exec.Command(os.Args[0], "-test.run=^TestConcurrentProcessesMigrateAndUpdateWithoutLosingWrites$", "-test.count=1")
+		child.Env = append(os.Environ(), "OUTBUILD_CONFIG_DIR="+configDir, "OUTBUILD_TEST_CONFIG_CHILD=agent-"+strconv.Itoa(i))
+		go func() {
+			out, err := child.CombinedOutput()
+			if err != nil {
+				err = fmt.Errorf("%v: %s", err, out)
+			}
+			errs <- err
+		}()
+	}
+	for i := 0; i < children; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("child process failed: %v", err)
+		}
+	}
+	t.Setenv("OUTBUILD_CONFIG_DIR", configDir)
+	config, err := LoadUserConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Profiles) != children+1 {
+		t.Fatalf("lost updates: %d profiles, want %d", len(config.Profiles), children+1)
+	}
+	raw, err := os.ReadFile(filepath.Join(configDir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "active_profile_by_session") || strings.Contains(string(raw), "host_label") {
+		t.Fatalf("legacy fields survived migration:\n%s", raw)
+	}
+	leftovers, _ := filepath.Glob(filepath.Join(configDir, "*.tmp"))
+	if len(leftovers) != 0 {
+		t.Fatalf("temp files left behind: %v", leftovers)
 	}
 }

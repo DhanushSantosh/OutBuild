@@ -13,11 +13,9 @@ func TestRequiresElevatedKeyClassifiesOrchestratorGrant(t *testing.T) {
 	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", model.AgentActivated{Role: model.RoleOrchestrator}) != true {
 		t.Fatal("expected an ORCHESTRATOR grant to require the elevated key")
 	}
-	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", model.AgentActivated{Role: model.Role("MEMBER")}) != false {
-		t.Fatal("expected a plain AGENT-role activation not to require the elevated key")
-	}
-	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", "not-a-payload") != false {
-		t.Fatal("expected a malformed payload to fail closed to false, not panic")
+	// RFC 0052 option B: every activation is a governance write.
+	if RequiresElevatedKey(st, "owner", "agent.activate", "claude-candidate", model.AgentActivated{Role: model.Role("MEMBER")}) != true {
+		t.Fatal("expected every activation to require the elevated key")
 	}
 }
 
@@ -43,16 +41,16 @@ func TestRequiresElevatedKeyClassifiesRevokeOfOrchestratorOrHuman(t *testing.T) 
 		"human-agent": {ID: "human-agent", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalHuman},
 		"plain-agent": {ID: "plain-agent", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
 	}}
-	if RequiresElevatedKey(st, "owner", "agent.revoke", "agent-orch", model.RuntimeStatusChanged{}) != true {
+	if RequiresElevatedKey(st, "owner", "agent.revoke", "agent-orch", model.AgentRevoked{}) != true {
 		t.Fatal("expected revoking an orchestrator to require the elevated key")
 	}
-	if RequiresElevatedKey(st, "owner", "agent.revoke", "human-agent", model.RuntimeStatusChanged{}) != true {
+	if RequiresElevatedKey(st, "owner", "agent.revoke", "human-agent", model.AgentRevoked{}) != true {
 		t.Fatal("expected revoking a human principal to require the elevated key")
 	}
-	if RequiresElevatedKey(st, "owner", "agent.revoke", "plain-agent", model.RuntimeStatusChanged{}) != false {
-		t.Fatal("expected revoking a plain agent principal not to require the elevated key")
+	if RequiresElevatedKey(st, "owner", "agent.revoke", "plain-agent", model.AgentRevoked{}) != true {
+		t.Fatal("expected revoking any other principal to require the elevated key (RFC 0052)")
 	}
-	if RequiresElevatedKey(st, "agent-orch", "agent.revoke", "agent-orch", model.RuntimeStatusChanged{}) != false {
+	if RequiresElevatedKey(st, "agent-orch", "agent.revoke", "agent-orch", model.AgentRevoked{}) != false {
 		t.Fatal("expected self-revocation to bypass the elevated-key requirement, mirroring the human-only check's self-bypass")
 	}
 }
@@ -107,9 +105,28 @@ func TestAgentDeleteRequiresRevokedTargetAndHumanActor(t *testing.T) {
 
 func TestRequiresElevatedKeyFalseForUnrelatedTransitions(t *testing.T) {
 	st := model.State{}
-	for _, typ := range []string{"task.create", "message.post", "agent.register", "agent.rotate-key"} {
+	for _, typ := range []string{"task.create", "message.post", "agent.register", "agent.join", "document.create"} {
 		if RequiresElevatedKey(st, "owner", typ, "x", nil) {
 			t.Fatalf("expected %q not to require the elevated key", typ)
+		}
+	}
+	// Acting on yourself is never an escalation.
+	for _, typ := range []string{"agent.rotate-key", "agent.revoke", "agent.suspend", "agent.rename"} {
+		if RequiresElevatedKey(st, "owner", typ, "owner", nil) {
+			t.Fatalf("expected %q on yourself not to require the elevated key", typ)
+		}
+	}
+}
+
+// TestRequiresElevatedKeyCoversGovernance pins RFC 0052 option B: changes
+// to who is in the project, or how it is governed, need the elevated key
+// once the signer has one.
+func TestRequiresElevatedKeyCoversGovernance(t *testing.T) {
+	st := model.State{}
+	for _, typ := range []string{"agent.grant", "agent.grant-revoke", "agent.activate", "agent.suspend", "agent.rename", "agent.rotate-key", "agent.revoke",
+		"project.settings.update", "provider.register", "provider.retire"} {
+		if !RequiresElevatedKey(st, "owner", typ, "codex-2", nil) {
+			t.Fatalf("expected %q to require the elevated key", typ)
 		}
 	}
 }
@@ -288,183 +305,6 @@ func TestAgentRotateKeySelfStillWorks(t *testing.T) {
 	}
 }
 
-func TestInvocationRequestNormalizesConsumerRoutingFromPolicy(t *testing.T) {
-	state := model.State{
-		Agents: map[string]model.Agent{
-			"owner":          humanAgent("owner"),
-			"claude-builder": {ID: "claude-builder", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
-		},
-		AgentRuntimes: map[string]model.AgentRuntime{
-			"builder-interactive": {
-				ID: "builder-interactive", AgentID: "claude-builder",
-				Kind: model.RuntimeKindInteractive, Connector: "INTERACTIVE",
-				HostID: "host", Status: "OFFLINE", MaxConcurrent: 1,
-			},
-		},
-		InvocationPolicies: map[string]model.InvocationPolicy{
-			"claude-builder": {
-				AgentID: "claude-builder", Mode: "AUTOMATIC",
-				DefaultConsumerMode:           model.ConsumerModeInteractiveOnly,
-				AllowedConsumerModes:          []model.ConsumerMode{model.ConsumerModeInteractiveOnly},
-				PreferredInteractiveRuntimeID: "builder-interactive",
-			},
-		},
-	}
-	normalized, err := ValidateTransition(state, "owner", "invocation.request", "invocation",
-		model.InvocationRequested{Target: "claude-builder", Instruction: "Review the change"}, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
-	request := normalized.(model.InvocationRequested)
-	if request.ConsumerMode != model.ConsumerModeInteractiveOnly ||
-		request.PreferredRuntimeID != "builder-interactive" {
-		t.Fatalf("unexpected normalized routing: %+v", request)
-	}
-}
-
-func TestInvocationClaimEnforcesKindPreferredRuntimeAndCapacity(t *testing.T) {
-	now := time.Now().UTC()
-	state := model.State{
-		Agents: map[string]model.Agent{
-			"claude-builder": {ID: "claude-builder", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
-		},
-		Invocations: map[string]model.Invocation{
-			"invocation": {
-				ID: "invocation", Target: "claude-builder", RequestedBy: "owner", Status: "PENDING",
-				ConsumerMode: model.ConsumerModeInteractiveOnly, PreferredRuntimeID: "interactive",
-			},
-		},
-		AgentRuntimes: map[string]model.AgentRuntime{
-			"worker": {
-				ID: "worker", AgentID: "claude-builder", Kind: model.RuntimeKindWorker,
-				Connector: "MCP", Status: "ONLINE", Health: "HEALTHY", MaxConcurrent: 1,
-			},
-			"other-interactive": {
-				ID: "other-interactive", AgentID: "claude-builder", Kind: model.RuntimeKindInteractive,
-				Connector: "INTERACTIVE", HostID: "host", EndpointID: "other-endpoint",
-				Status: "ONLINE", Health: "HEALTHY", MaxConcurrent: 1,
-			},
-			"interactive": {
-				ID: "interactive", AgentID: "claude-builder", Kind: model.RuntimeKindInteractive,
-				Connector: "INTERACTIVE", HostID: "host", EndpointID: "endpoint",
-				Status: "ONLINE", Health: "HEALTHY", MaxConcurrent: 1,
-			},
-		},
-	}
-	for _, runtimeID := range []string{"worker", "other-interactive"} {
-		if _, err := ValidateTransition(state, "claude-builder", "invocation.claim", "invocation",
-			model.InvocationClaimed{RuntimeID: runtimeID}, now); err == nil {
-			t.Fatalf("ineligible runtime %s claimed the invocation", runtimeID)
-		}
-	}
-	if _, err := ValidateTransition(state, "claude-builder", "invocation.claim", "invocation",
-		model.InvocationClaimed{RuntimeID: "interactive"}, now); err != nil {
-		t.Fatalf("preferred interactive runtime could not claim: %v", err)
-	}
-	state.Invocations["active"] = model.Invocation{
-		ID: "active", Target: "claude-builder", RuntimeID: "interactive", Status: "RUNNING",
-	}
-	if _, err := ValidateTransition(state, "claude-builder", "invocation.claim", "invocation",
-		model.InvocationClaimed{RuntimeID: "interactive"}, now); err == nil {
-		t.Fatal("capacity-exhausted runtime claimed another invocation")
-	}
-}
-
-func TestDeliveryAttemptAndEvidenceAreStrictlyBound(t *testing.T) {
-	now := time.Now().UTC()
-	attemptedAt := now.Add(-time.Second)
-	attemptUntil := now.Add(time.Minute)
-	state := model.State{
-		Agents: map[string]model.Agent{
-			"owner":          humanAgent("owner"),
-			"claude-builder": {ID: "claude-builder", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
-		},
-		Invocations: map[string]model.Invocation{
-			"invocation": {
-				ID: "invocation", Target: "claude-builder", RequestedBy: "owner",
-				Status: "PENDING", ConsumerMode: model.ConsumerModeInteractiveOnly,
-			},
-		},
-		AgentRuntimes: map[string]model.AgentRuntime{
-			"interactive": {
-				ID: "interactive", AgentID: "claude-builder", Kind: model.RuntimeKindInteractive,
-				Connector: "INTERACTIVE", HostID: "host", EndpointID: "endpoint",
-				Status: "ONLINE", Health: "HEALTHY", MaxConcurrent: 1,
-			},
-		},
-		InvocationDeliveries: map[string]model.InvocationDelivery{
-			"active-attempt": {
-				ID: "active-attempt", InvocationID: "invocation", RuntimeID: "interactive",
-				Transport: "INTERACTIVE", HostID: "host", EndpointID: "endpoint",
-				Attempt: 1, Status: "ATTEMPTED",
-				AttemptedAt: &attemptedAt, AttemptUntil: &attemptUntil,
-			},
-		},
-	}
-	if _, err := ValidateTransition(state, "owner", "invocation.delivery-attempt", "invocation",
-		model.InvocationDeliveryAttempted{
-			DeliveryID: "duplicate", RuntimeID: "interactive", Transport: "INTERACTIVE",
-		}, now); err == nil {
-		t.Fatal("second unexpired attempt for the same invocation/runtime was accepted")
-	}
-	if _, err := ValidateTransition(state, "owner", "invocation.notify", "invocation",
-		model.InvocationNotified{DeliveryID: "active-attempt"}, now); err == nil {
-		t.Fatal("interactive success without PTY evidence was accepted")
-	}
-	normalized, err := ValidateTransition(state, "owner", "invocation.notify", "invocation",
-		model.InvocationNotified{
-			DeliveryID: "active-attempt", EndpointID: "endpoint",
-			Evidence: []model.DeliveryEvidence{
-				{Stage: "PTY_TEXT_ECHOED", At: attemptedAt.Add(time.Millisecond)},
-				{Stage: "PTY_ENTER_SENT", At: attemptedAt.Add(2 * time.Millisecond)},
-			},
-		}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notification := normalized.(model.InvocationNotified)
-	if notification.RuntimeID != "interactive" || notification.Transport != "INTERACTIVE" ||
-		notification.Attempt != 1 {
-		t.Fatalf("notification was not bound to the reserved attempt: %+v", notification)
-	}
-}
-
-func TestRuntimeConfigureRequiresInactiveOfflineRuntime(t *testing.T) {
-	now := time.Now().UTC()
-	state := model.State{
-		Agents: map[string]model.Agent{
-			"claude-builder": {ID: "claude-builder", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
-		},
-		AgentRuntimes: map[string]model.AgentRuntime{
-			"runtime": {
-				ID: "runtime", AgentID: "claude-builder", Kind: model.RuntimeKindWorker,
-				Connector: "MCP", Status: "ONLINE", Health: "HEALTHY", MaxConcurrent: 1,
-			},
-		},
-		Invocations: map[string]model.Invocation{},
-	}
-	configure := model.RuntimeConfigured{
-		Kind: model.RuntimeKindWorker, Connector: "MCP", MaxConcurrent: 1,
-	}
-	if _, err := ValidateTransition(state, "claude-builder", "runtime.configure", "runtime", configure, now); err == nil {
-		t.Fatal("online runtime was reconfigured")
-	}
-	runtimeState := state.AgentRuntimes["runtime"]
-	runtimeState.Status = "OFFLINE"
-	runtimeState.Health = "UNKNOWN"
-	state.AgentRuntimes["runtime"] = runtimeState
-	state.Invocations["active"] = model.Invocation{
-		ID: "active", Target: "claude-builder", RuntimeID: "runtime", Status: "WAITING",
-	}
-	if _, err := ValidateTransition(state, "claude-builder", "runtime.configure", "runtime", configure, now); err == nil {
-		t.Fatal("runtime with an authoritative active assignment was reconfigured")
-	}
-	delete(state.Invocations, "active")
-	if _, err := ValidateTransition(state, "claude-builder", "runtime.configure", "runtime", configure, now); err != nil {
-		t.Fatalf("inactive offline runtime could not be repaired: %v", err)
-	}
-}
-
 func validSettings() model.ProjectSettingsUpdated {
 	return model.ProjectSettingsUpdated{
 		DefaultLease: "90m", StaleGrace: "30m", ActiveRetention: "720h",
@@ -488,40 +328,6 @@ func TestProjectSettingsUpdateRequiresHumanPrincipal(t *testing.T) {
 	}
 	if _, err := ValidateTransition(st, "owner", "project.settings.update", "project", validSettings(), time.Now()); err != nil {
 		t.Fatalf("expected a human owner to update project settings: %v", err)
-	}
-}
-
-// TestEnvSetAndDeleteRequireElevation closes a real gap this package had
-// zero test coverage of at all: env.set/env.delete had no role gate
-// whatsoever, so any non-owner/non-orchestrator principal could write or
-// delete arbitrary key/value data into the shared, append-only signed log,
-// with no way to truly remove it afterward (only hide it from current
-// projected state).
-func TestEnvSetAndDeleteRequireElevation(t *testing.T) {
-	st := model.State{Agents: map[string]model.Agent{
-		"owner":  humanAgent("owner"),
-		"member": {ID: "member", Status: "ACTIVE", Role: model.Role("MEMBER"), PrincipalType: model.PrincipalAgent},
-	}}
-	if _, err := ValidateTransition(st, "member", "env.set", "key1", model.EnvSetPayload{Key: "key1", Value: "v"}, time.Now()); err == nil {
-		t.Fatal("expected a non-elevated principal to be rejected setting an env value")
-	}
-	if _, err := ValidateTransition(st, "owner", "env.set", "key1", model.EnvSetPayload{Key: "key1", Value: "v"}, time.Now()); err != nil {
-		t.Fatalf("expected an owner to set an env value: %v", err)
-	}
-	if _, err := ValidateTransition(st, "member", "env.delete", "key1", model.EnvDeletePayload{Key: "key1"}, time.Now()); err == nil {
-		t.Fatal("expected a non-elevated principal to be rejected deleting an env value")
-	}
-	if _, err := ValidateTransition(st, "owner", "env.delete", "key1", model.EnvDeletePayload{Key: "key1"}, time.Now()); err != nil {
-		t.Fatalf("expected an owner to delete an env value: %v", err)
-	}
-}
-
-// TestEnvSetRejectsEmptyKey confirms the pre-existing validation (not new)
-// still runs after the new elevation check.
-func TestEnvSetRejectsEmptyKey(t *testing.T) {
-	st := model.State{Agents: map[string]model.Agent{"owner": humanAgent("owner")}}
-	if _, err := ValidateTransition(st, "owner", "env.set", "", model.EnvSetPayload{Key: "", Value: "v"}, time.Now()); err == nil {
-		t.Fatal("expected an empty key to be rejected")
 	}
 }
 
@@ -731,6 +537,22 @@ func TestOversizedMessageBodyPointsAtDocumentsNotBodyFile(t *testing.T) {
 	for _, want := range []string{"1200", "1201", "document create"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("the error should mention %q: %s", want, message)
+		}
+	}
+}
+
+// Restructure R4: removed (invocation.*, runtime.*, env.*) and retired
+// (decision.*, message.resolve) event types can no longer be written.
+func TestRemovedAndRetiredEventTypesAreRejected(t *testing.T) {
+	st := model.State{Agents: map[string]model.Agent{"owner": humanAgent("owner")}}
+	for _, typ := range []string{
+		"invocation.request", "invocation.claim", "invocation.policy.update",
+		"runtime.register", "runtime.heartbeat", "env.set", "env.delete",
+		"decision.create", "decision.supersede", "message.resolve",
+	} {
+		_, err := ValidateTransition(st, "owner", typ, "x", struct{}{}, time.Now())
+		if err == nil || !strings.Contains(err.Error(), "no longer supported") {
+			t.Fatalf("%s: want 'no longer supported', got %v", typ, err)
 		}
 	}
 }

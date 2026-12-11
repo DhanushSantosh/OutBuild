@@ -38,34 +38,6 @@ final class NativeWorkspaceTests: XCTestCase {
         )
         XCTAssertTrue(created, workspace.error ?? "Task creation failed")
 
-        let runtimeID = "native-fixture-runtime"
-        let actor = try XCTUnwrap(workspace.selectedProfile?.actor)
-        let registered = await workspace.saveRuntime(
-            id: runtimeID, agentID: actor, kind: "WORKER", connector: "MANUAL",
-            reference: "", maxConcurrent: 1, scopes: ["docs"], capabilities: []
-        )
-        XCTAssertTrue(registered, workspace.error ?? "Runtime registration failed")
-        let missingHostConfiguration = await workspace.saveRuntime(
-            id: runtimeID, agentID: nil, kind: "WORKER", connector: "LOCAL_PROCESS",
-            reference: "missing-fixture-config", maxConcurrent: 2, scopes: ["docs"], capabilities: ["review"]
-        )
-        XCTAssertFalse(missingHostConfiguration)
-        XCTAssertTrue(workspace.error?.contains("not available on this host") == true)
-
-        let configured = await workspace.saveRuntime(
-            id: runtimeID, agentID: nil, kind: "WORKER", connector: "MCP",
-            reference: "", maxConcurrent: 2, scopes: ["docs"], capabilities: ["review"]
-        )
-        XCTAssertTrue(configured, workspace.error ?? "Runtime configuration failed")
-        let client = try XCTUnwrap(workspace.client)
-        let state: FullProjectState = try await client.request(["status"])
-        let runtime = try XCTUnwrap(state.agent_runtimes?[runtimeID])
-        XCTAssertEqual(runtime.agent_id, actor)
-        XCTAssertEqual(runtime.connector, "MCP")
-        XCTAssertNil(runtime.config_reference)
-        XCTAssertEqual(runtime.max_concurrent, 2)
-        XCTAssertEqual(runtime.capabilities, ["review"])
-
         workspace.toggleWatchStream()
         defer { workspace.stopStreams() }
         for _ in 0..<60 {

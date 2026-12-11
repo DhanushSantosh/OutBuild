@@ -151,6 +151,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	create.Flags().StringSliceVar(&tags, "tag", nil, "tag (repeatable)")
 	create.Flags().BoolVar(&asDecision, "decision", false, "tag this document `decision` (replaces the former `decision create`)")
 	create.Flags().StringSliceVar(&notify, "notify", nil, "post a DECISION message to this principal for acknowledgement (repeatable)")
+	var section string
 	update := &cobra.Command{Use: "update", Short: "Update a governed document's body or tags", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
 		if bodyFile != "" {
@@ -159,6 +160,26 @@ func (c *cli) documentCmd() *cobra.Command {
 				return e
 			}
 			body = string(b)
+		}
+		if section != "" {
+			if !cmd.Flags().Changed("body") && !cmd.Flags().Changed("body-file") {
+				return errors.New("section updates need --body or --body-file")
+			}
+			if cmd.Flags().Changed("title") || cmd.Flags().Changed("tag") {
+				return errors.New("section updates preserve the document title and tags")
+			}
+			baseVersion, _ := cmd.Flags().GetInt("base-version")
+			if baseVersion < 1 {
+				return errors.New("section updates require a positive --base-version")
+			}
+			payload := model.DocumentPayload{SectionPatch: &model.DocumentSectionPatch{
+				Heading: section, Body: body, BaseVersion: baseVersion,
+			}}
+			event, err := c.svc.Execute(c.actor, "document.patch", id, payload)
+			if err != nil {
+				return err
+			}
+			return c.emit("document.patch", event)
 		}
 		if body == "" {
 			return errors.New("body is required (use --body or --body-file)")
@@ -170,7 +191,7 @@ func (c *cli) documentCmd() *cobra.Command {
 			baseVersion, _ := cmd.Flags().GetInt("base-version")
 			v, e = c.svc.UpdateDocument(c.actor, id, baseVersion, payload)
 		} else {
-			v, e = c.svc.Execute(c.actor, "document.update", id, payload)
+			v, e = c.svc.UpdateDocumentLatest(c.actor, id, payload)
 		}
 		if e != nil {
 			return e
@@ -180,6 +201,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	update.Flags().String("id", "", "document ID")
 	_ = update.MarkFlagRequired("id")
 	update.Flags().Int("base-version", 0, "require this exact current document version")
+	update.Flags().StringVar(&section, "section", "", "replace the section under this exact Markdown heading")
 	update.Flags().StringVar(&title, "title", "", "title")
 	update.Flags().StringVar(&body, "body", "", "body")
 	update.Flags().StringVar(&bodyFile, "body-file", "", "read body from file (bypasses CLI arg limits)")
@@ -198,7 +220,7 @@ func (c *cli) documentCmd() *cobra.Command {
 	supersede.Flags().StringVar(&docReplacement, "replacement", "", "replacement document ID")
 	_ = supersede.MarkFlagRequired("replacement")
 	list := &cobra.Command{Use: "list", Short: "List governed documents", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection("", "documents")
 		if e != nil {
 			return e
 		}
@@ -210,15 +232,18 @@ func (c *cli) documentCmd() *cobra.Command {
 		}
 		return c.emitTableFullOrdered("document.list", st.Documents, ids, []string{"ID", "TITLE", "STATUS", "VERSION", "AUTHOR", "UPDATED"}, []int{4, 0, 1, 2, 3, 5}, "", rows)
 	}}
-	show := &cobra.Command{Use: "show", Short: "Show one governed document by ID", RunE: func(cmd *cobra.Command, args []string) error {
+	show := &cobra.Command{Use: "show [id]", Args: cobra.MaximumNArgs(1), Short: "Show one governed document by ID", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
-		if id == "" && len(args) > 0 {
+		if len(args) > 0 {
+			if cmd.Flags().Changed("id") {
+				return errors.New("pass the document ID either positionally or with --id")
+			}
 			id = args[0]
 		}
 		if id == "" {
 			return errors.New("document ID required (use --id or positional argument)")
 		}
-		st, e := c.svc.State()
+		st, e := c.svc.StateSelection(id, "documents")
 		if e != nil {
 			return e
 		}
@@ -382,84 +407,6 @@ func notifyDocumentRecipient(c *cli, documentID, title, principal string) docume
 		return documentNotifyResult{Principal: principal, MessageID: msgID, Status: "failed", Error: ne.Error()}
 	}
 	return documentNotifyResult{Principal: principal, MessageID: msgID, Status: "sent"}
-}
-func (c *cli) envCmd() *cobra.Command {
-	root := &cobra.Command{Use: "env", Short: "Manage governed project environment values"}
-	var key, value string
-	set := &cobra.Command{Use: "set", Short: "Set a governed environment value", RunE: func(cmd *cobra.Command, args []string) error {
-		if key == "" && len(args) > 0 {
-			key = args[0]
-		}
-		if value == "" && len(args) > 1 {
-			value = args[1]
-		}
-		if key == "" {
-			return errors.New("key required (use --key or positional argument)")
-		}
-		v, e := c.svc.Execute(c.actor, "env.set", "", model.EnvSetPayload{Key: key, Value: value})
-		if e != nil {
-			return e
-		}
-		return c.emit("env.set", v)
-	}}
-	set.Flags().StringVar(&key, "key", "", "key")
-	set.Flags().StringVar(&value, "value", "", "value")
-	get := &cobra.Command{Use: "get", Short: "Get a governed environment value", RunE: func(cmd *cobra.Command, args []string) error {
-		if key == "" && len(args) > 0 {
-			key = args[0]
-		}
-		if key == "" {
-			return errors.New("key required (use --key or positional argument)")
-		}
-		st, e := c.svc.State()
-		if e != nil {
-			return e
-		}
-		entry, ok := st.Env[key]
-		if !ok {
-			return fmt.Errorf("key %q not found", key)
-		}
-		return c.emitDocument("env.get", entry, cliui.Document{
-			Title:  "Environment value",
-			Status: cliui.StatusInfo,
-			Fields: []cliui.Field{
-				{Label: "Key", Value: entry.Key},
-				{Label: "Value", Value: entry.Value},
-				{Label: "Updated by", Value: entry.UpdatedBy},
-				{Label: "Updated at", Value: entry.UpdatedAt.Format(time.RFC3339)},
-			},
-		})
-	}}
-	get.Flags().StringVar(&key, "key", "", "key")
-	del := &cobra.Command{Use: "delete", Short: "Delete a governed environment value", RunE: func(cmd *cobra.Command, args []string) error {
-		if key == "" && len(args) > 0 {
-			key = args[0]
-		}
-		if key == "" {
-			return errors.New("key required (use --key or positional argument)")
-		}
-		v, e := c.svc.Execute(c.actor, "env.delete", "", model.EnvDeletePayload{Key: key})
-		if e != nil {
-			return e
-		}
-		return c.emit("env.delete", v)
-	}}
-	del.Flags().StringVar(&key, "key", "", "key")
-	list := &cobra.Command{Use: "list", Short: "List governed environment values", RunE: func(cmd *cobra.Command, args []string) error {
-		st, e := c.svc.State()
-		if e != nil {
-			return e
-		}
-		keys := model.SortedIDsBySequence(st.Env, func(entry model.EnvEntry) uint64 { return entry.UpdatedSequence })
-		rows := make([][]string, 0, len(keys))
-		for _, key := range keys {
-			entry := st.Env[key]
-			rows = append(rows, []string{key, entry.UpdatedBy, entry.UpdatedAt.Format(time.RFC3339)})
-		}
-		return c.emitTableFullOrdered("env.list", st.Env, keys, []string{"KEY", "UPDATED BY", "UPDATED AT"}, nil, "", rows)
-	}}
-	root.AddCommand(set, get, del, list)
-	return root
 }
 
 func (c *cli) draftCmd() *cobra.Command {

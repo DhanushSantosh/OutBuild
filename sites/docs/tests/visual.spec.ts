@@ -4,7 +4,7 @@ const pages = [
   { name: "home", path: "/" },
   { name: "guide", path: "/guide/agents/" },
   { name: "reference", path: "/reference/cli/" },
-  { name: "delivery", path: "/agents/delivery/" }
+  { name: "integrations", path: "/agents/integrations/" }
 ];
 
 for (const documentedPage of pages) {

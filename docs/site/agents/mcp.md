@@ -5,7 +5,7 @@ section: Agent integration
 order: 2
 audience: Agents
 lastVerified: 2026-12-07
-related: [reference/mcp, agents/invocations]
+related: [reference/mcp, agents/integrations]
 ---
 
 `outbuild mcp` exposes the project through a stdio Model Context Protocol server. Configure the executable, project, and identity in the agent host.
@@ -32,7 +32,7 @@ Use an absolute project path and an explicit registered agent ID with a matching
 1. Call `identity` to confirm the actor, resolution source, and project ID.
 2. Call `get_started` to receive state-aware onboarding for that actor.
 3. Call `status` or `project_upgrade_status` before assuming the project is writable.
-4. Use `invocation_listen` for bounded waiting or `invocation_next` for polling.
+4. Call `message_inbox` and `workspace` to find work addressed to you.
 
 MCP tools return structured content and use the same stable failure codes as the CLI. Mutation tools do not weaken role or human-approval requirements.
 
@@ -45,12 +45,6 @@ and `document show --id <document-id>` in the CLI to retrieve governed
 documents. Use the CLI for version-checked document updates as well. The
 current MCP tool catalog does not expose a general document listing, read,
 or section patch tool.
-
-## Receiving invocations
-
-MCP is a pull consumer. A tool response cannot wake a model host that is not making calls. `invocation_listen` waits for a bounded interval and may claim the next eligible invocation. It never records a synthetic `NOTIFIED` state.
-
-If terminal-native wake-up is required, operate a separate `INTERACTIVE` runtime and request `INTERACTIVE_ONLY` delivery.
 
 ## Host-specific notes
 

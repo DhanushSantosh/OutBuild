@@ -72,7 +72,7 @@ final class ClientTransportTests: XCTestCase {
 
         XCTAssertEqual(process.terminationStatus, 0)
         XCTAssertEqual(String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), [
-            directory.path, "--project", directory.path, "--profile", profile.name, "approval", "grant", "--reason", reason
+            directory.path, "--project", directory.path, "--actor", profile.actor, "approval", "grant", "--reason", reason
         ])
     }
 }

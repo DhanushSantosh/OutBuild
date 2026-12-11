@@ -44,10 +44,6 @@ An agent claiming `src/api` locks it for the duration of the work, with a real p
 
 Deleting an identity, granting orchestrator authority, touching credentials or production data — each of these requires your explicit approval, gated behind a second passphrase-protected signing key that no agent process can reach on its own. This is enforced at the protocol level, not left to a system prompt.
 
-### Delivery you can inspect
-
-OutBuild records delivery evidence separately from an agent's claim and completion. For a live interactive session, it types the request into that session and checks bounded terminal echo evidence before sending Enter. Interactive PTY checks use echo heuristics; signed delivery records attest the recorded outcome.
-
 <br>
 
 ---
@@ -114,8 +110,6 @@ go vet ./...
 <br>
 
 <div align="center">
-
-Worker runtimes speak the open [Agent Client Protocol](https://agentclientprotocol.com), originally published by [Zed Industries](https://zed.dev) — see [CREDITS.md](CREDITS.md).
 
 Licensed under [Apache-2.0](LICENSE).
 </div>

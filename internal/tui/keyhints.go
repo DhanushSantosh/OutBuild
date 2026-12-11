@@ -33,7 +33,7 @@ func (m Model) contextHints() []keyHint {
 	view := views[m.view]
 	switch view {
 	case "Overview":
-		return []keyHint{{"[m]", "inbox"}, {"[g]", "agents"}, {"[i]", "invocations"}, {"[pgup/pgdn]", "scroll"}}
+		return []keyHint{{"[m]", "inbox"}, {"[g]", "agents"}, {"[pgup/pgdn]", "scroll"}}
 	case "Blockers", "Audit & health", "Activity", "Archive search":
 		return []keyHint{{"[pgup/pgdn]", "scroll"}, {"[r]", "refresh"}}
 	case "Project settings":

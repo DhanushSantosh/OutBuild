@@ -40,11 +40,7 @@ export const navigation: NavigationSection[] = [
     items: [
       { title: "Choose an integration", href: "/agents/integrations/" },
       { title: "MCP server", href: "/agents/mcp/" },
-      { title: "CLI and JSON", href: "/agents/cli-json/" },
-      { title: "Runtime workers", href: "/agents/workers/" },
-      { title: "Interactive sessions", href: "/agents/interactive/" },
-      { title: "Invocation lifecycle", href: "/agents/invocations/" },
-      { title: "Routing and delivery", href: "/agents/delivery/" }
+      { title: "CLI and JSON", href: "/agents/cli-json/" }
     ]
   },
   {

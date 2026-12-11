@@ -38,9 +38,9 @@ test("workspace blueprint switches cleanly between Command, Work, Relay, and Pro
   await expect(app).toContainText("Declared work leases govern ownership");
 
   await app.getByRole("tab", { name: /Relay/ }).click();
-  await expect(app).toContainText("INV-7F2A");
-  await app.getByRole("option", { name: /INV-7F31/ }).click();
-  await expect(app).toContainText("Active runtime execution");
+  await expect(app).toContainText("TASK-7F2A");
+  await app.getByRole("option", { name: /TASK-7F31/ }).click();
+  await expect(app).toContainText("Progress renewed #148");
 
   await app.getByRole("tab", { name: /Project/ }).click();
   await expect(app).toContainText("Registered Providers (v1.1.0)");

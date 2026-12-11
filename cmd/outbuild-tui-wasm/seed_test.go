@@ -7,7 +7,7 @@ import "testing"
 // demo service: a pending HUMAN-tier approval and enough seeded agents to
 // match the reviewer/developer/tester story, read back via
 // a real service.State() call through the in-process daemon.
-func TestSeedDemoProjectLeavesAPendingApprovalAndInvocation(t *testing.T) {
+func TestSeedDemoProjectLeavesAPendingApproval(t *testing.T) {
 	svc, err := bootstrapDemoService()
 	if err != nil {
 		t.Fatal(err)
@@ -35,16 +35,6 @@ func TestSeedDemoProjectLeavesAPendingApprovalAndInvocation(t *testing.T) {
 		t.Errorf("expected at least 4 seeded agents (owner + reviewer/developer/tester), got %d", len(state.Agents))
 	}
 
-	foundActiveInvocation := false
-	for _, invocation := range state.Invocations {
-		if invocation.Status == "RUNNING" {
-			foundActiveInvocation = true
-		}
-	}
-	if !foundActiveInvocation {
-		t.Error("expected the seeded demo to leave a running invocation for the visitor to act on")
-	}
-
 	reviewer, ok := state.Agents["claude-reviewer"]
 	if !ok || string(reviewer.Role) != "Release-Coordinator" {
 		t.Errorf("expected reviewer to be activated as Release-Coordinator, got %+v", reviewer)
@@ -56,9 +46,6 @@ func TestSeedDemoProjectLeavesAPendingApprovalAndInvocation(t *testing.T) {
 	tester, ok := state.Agents["claude-tester"]
 	if !ok || string(tester.Role) != "Tester" {
 		t.Errorf("expected tester to be activated as Tester, got %+v", tester)
-	}
-	if _, online := state.AgentRuntimes["tester-runtime-1"]; online {
-		t.Error("expected tester to have no registered runtime (stays offline)")
 	}
 
 	task, ok := state.Tasks["task-auth-session"]

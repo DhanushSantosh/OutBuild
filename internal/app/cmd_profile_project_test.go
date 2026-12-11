@@ -193,6 +193,10 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 	}
 
 	// 4. Remove-project succeeds for a deleted directory, clears ActiveProfile, and purges all credentials + cache.db.
+	// A Team join grant's stored access is a credential too (R1 L8).
+	if _, err := identity.AddAuthorityAccess(creds, "proj-deleted", "codex-remote", strings.Repeat("a", 43)); err != nil {
+		t.Fatal(err)
+	}
 	out.Reset()
 	errBuf.Reset()
 	removeArgs := []string{"--json", "profile", "remove-project", "--project-id", "proj-deleted"}
@@ -232,8 +236,11 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &removeResp); err != nil {
 		t.Fatalf("decode remove-project response: %v (%s)", err, out.String())
 	}
-	if !removeResp.OK || len(removeResp.Result.ProfilesRemoved) != 1 || len(removeResp.Result.KeyringRemoved) != 3 || !removeResp.Result.CachePurged {
+	if !removeResp.OK || len(removeResp.Result.ProfilesRemoved) != 1 || len(removeResp.Result.KeyringRemoved) != 4 || !removeResp.Result.CachePurged {
 		t.Fatalf("unexpected remove-project response: %+v", removeResp)
+	}
+	if grants, _ := identity.AuthorityAccess(creds, "proj-deleted"); len(grants) != 0 {
+		t.Fatalf("remove-project left the Team access behind: %v", grants)
 	}
 	cfgAfterRemove, err := identity.LoadUserConfig()
 	if err != nil {
@@ -262,10 +269,9 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 
 func TestProfileUseAcceptsOneName(t *testing.T) {
 	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "profile-use-fixture")
-	const name = "proj-fixture:claude-fixture"
+	const name = "proj-fixture:alex"
 	config := identity.UserConfig{Profiles: map[string]identity.Profile{
-		name: {Name: name, ProjectID: "proj-fixture", Actor: "claude-fixture"},
+		name: {Name: name, ProjectID: "proj-fixture", Actor: "alex", PrincipalType: identity.PrincipalTypeHuman},
 	}}
 	if err := identity.SaveUserConfig(config); err != nil {
 		t.Fatal(err)

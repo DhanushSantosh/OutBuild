@@ -150,8 +150,9 @@ type cli struct {
 	pendingWarnings                             []string
 	// nextCursor is a paged list's cursor for its next page (R1 D14).
 	nextCursor string
-	// restoreTeamAccess undoes the Team access prepareTeamJoin stored, for
-	// a join that then fails (R1 L8).
+	// restoreTeamAccess undoes the Team access prepareTeamJoin stored. Run
+	// calls it when the command fails, and RunE clears it once the join has
+	// succeeded (R1 L8).
 	restoreTeamAccess func() error
 	processExitCode   int
 	handoffRunner     commandRunner
@@ -206,6 +207,14 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	root.SilenceUsage = true
 	root.SilenceErrors = true
 	e := root.Execute()
+	// A Team join stores its access before the project opens, so any later
+	// failure in the command, not only the join itself, must undo it.
+	// RunE clears restoreTeamAccess once the join has succeeded.
+	if e != nil && c.restoreTeamAccess != nil {
+		if restoreErr := c.restoreTeamAccess(); restoreErr != nil {
+			e = errors.Join(e, fmt.Errorf("restore this checkout's earlier Team access: %w", restoreErr))
+		}
+	}
 	if e != nil {
 		// c.json is bound by cobra's normal flag parsing, which a
 		// pre-execution parse failure (an unknown flag, in particular)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -123,6 +124,33 @@ func TestTeamAgentJoinsFromGrantAlone(t *testing.T) {
 	for _, assignment := range second.Env {
 		name, value, _ := strings.Cut(assignment, "=")
 		t.Setenv(name, value)
+	}
+	// A join that fails after storing its access, here when the launch
+	// identity is checked before the join runs, must leave the checkout's
+	// access as it was (codex re-review of 3fb71a4).
+	agentsWithAccess := func() []string {
+		cfg, cfgErr := store.Open(agentRoot).Config()
+		if cfgErr != nil {
+			t.Fatal(cfgErr)
+		}
+		grants, accessErr := identity.AuthorityAccess(identity.DefaultStore(), cfg.ProjectID)
+		if accessErr != nil {
+			t.Fatal(accessErr)
+		}
+		var agents []string
+		for _, grant := range grants {
+			agents = append(agents, grant.Agent)
+		}
+		return agents
+	}
+	before := agentsWithAccess()
+	t.Setenv("OUTBUILD_AGENT_ID", "someone-else")
+	if _, err = run(agentRoot, "agent", "join"); err == nil {
+		t.Fatal("a join with a conflicting launch identity succeeded")
+	}
+	t.Setenv("OUTBUILD_AGENT_ID", "")
+	if after := agentsWithAccess(); strings.Join(after, ",") != strings.Join(before, ",") {
+		t.Fatalf("a join that failed before it ran left access behind: before %v, after %v", before, after)
 	}
 	if _, err = run(agentRoot, "agent", "join"); err != nil {
 		t.Fatalf("second join in the same checkout: %v", err)

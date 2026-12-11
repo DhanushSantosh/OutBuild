@@ -109,3 +109,24 @@ func TestFailedJoinRestoresOnlyItsOwnEntry(t *testing.T) {
 		t.Fatalf("rollback of the only join left %v", got)
 	}
 }
+
+// Two attempts with the same grant token: a failed earlier attempt's
+// rollback must not remove a later attempt that succeeded (codex
+// re-review of 3fb71a4).
+func TestFailedAttemptKeepsALaterAttemptWithTheSameToken(t *testing.T) {
+	t.Setenv("OUTBUILD_CONFIG_DIR", t.TempDir())
+	store := FileStore{Dir: t.TempDir()}
+	failed, err := AddAuthorityAccess(store, "p1", "codex-b", "same-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = AddAuthorityAccess(store, "p1", "codex-b", "same-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err = failed(); err != nil {
+		t.Fatal(err)
+	}
+	if got := accessByAgent(t, store); got["codex-b"] != "same-token" {
+		t.Fatalf("the failed first attempt removed the successful retry: %v", got)
+	}
+}

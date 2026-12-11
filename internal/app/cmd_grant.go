@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -124,13 +123,10 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 		}
 		event, fresh, err := c.svc.Join(id, display, token)
 		if err != nil {
-			if c.restoreTeamAccess != nil {
-				if restoreErr := c.restoreTeamAccess(); restoreErr != nil {
-					return errors.Join(err, fmt.Errorf("restore this checkout's earlier Team access: %w", restoreErr))
-				}
-			}
 			return err
 		}
+		// The join is recorded, so its access stays even if output fails.
+		c.restoreTeamAccess = nil
 		state, _ := c.svc.State()
 		joined := state.Agents[id]
 		title := "Joined · ACTIVE"

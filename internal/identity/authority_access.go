@@ -1,6 +1,10 @@
 package identity
 
-import "strings"
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"strings"
+)
 
 // AuthorityAccessActor is the credential-store account holding the Team
 // authority access that join grants gave this machine for one project
@@ -12,6 +16,10 @@ const AuthorityAccessActor = "__authority_access__"
 type AuthorityGrant struct {
 	Agent string `json:"agent"`
 	Token string `json:"token"`
+	// Attempt identifies the join that stored this entry, so a failed
+	// attempt's rollback can't remove a later attempt that used the same
+	// grant token.
+	Attempt string `json:"attempt,omitempty"`
 }
 
 // AuthorityAccess returns the grant access stored for projectID, in the
@@ -42,10 +50,15 @@ func AuthorityAccess(store Store, projectID string) ([]AuthorityGrant, error) {
 // running at the same time can't drop each other's access. restore undoes
 // only this call, for a join that then fails: under the same lock it puts
 // back this agent's earlier token, or removes the agent, and only while the
-// entry still holds the token stored here. Other agents' access, and a
+// entry is still the one this attempt stored. Other agents' access, and a
 // later join by the same agent, are left alone.
 func AddAuthorityAccess(store Store, projectID, agent, token string) (restore func() error, err error) {
 	agent, token = strings.TrimSpace(agent), strings.TrimSpace(token)
+	attemptBytes := make([]byte, 16)
+	if _, err = rand.Read(attemptBytes); err != nil {
+		return nil, err
+	}
+	stored := AuthorityGrant{Agent: agent, Token: token, Attempt: hex.EncodeToString(attemptBytes)}
 	var earlier *AuthorityGrant
 	err = updateAuthorityAccess(store, projectID, func(grants []AuthorityGrant) []AuthorityGrant {
 		next := make([]AuthorityGrant, 0, len(grants)+1)
@@ -57,7 +70,7 @@ func AddAuthorityAccess(store Store, projectID, agent, token string) (restore fu
 			}
 			next = append(next, grant)
 		}
-		return append(next, AuthorityGrant{Agent: agent, Token: token})
+		return append(next, stored)
 	})
 	if err != nil {
 		return nil, err
@@ -66,7 +79,7 @@ func AddAuthorityAccess(store Store, projectID, agent, token string) (restore fu
 		return updateAuthorityAccess(store, projectID, func(grants []AuthorityGrant) []AuthorityGrant {
 			next := make([]AuthorityGrant, 0, len(grants))
 			for _, grant := range grants {
-				if grant.Agent != agent || grant.Token != token {
+				if grant != stored {
 					next = append(next, grant)
 				} else if earlier != nil {
 					next = append(next, *earlier)

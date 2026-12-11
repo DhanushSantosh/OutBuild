@@ -60,6 +60,13 @@ Codex reviewed the committed branch and requested changes. All were fixed:
 | Review | Desktop and TUI "Submit for Review" never named a reviewer, which `task review` now requires. | Both ask for a reviewer. The desktop picker lists active principals other than the holder, owners and orchestrators first. Tests cover both paths. |
 | D14 | The desktop app read one inbox page of 500, and treated it as the whole inbox. | It follows `next_cursor` to the end. If a page fails, it falls back to the full message list rather than hiding older messages. |
 
+Codex's re-review of 3fb71a4 found two more gaps in join rollback, both fixed:
+
+| Area | Finding | Fix |
+| --- | --- | --- |
+| L8 | Access was stored before the project opened, but only a failure of the join step itself rolled it back. A failure in between, such as a conflicting launch identity, left the new access in place. | The rollback runs whenever the command fails, and is cleared once the join is recorded. The end-to-end test fails a join on its launch identity and checks the access is unchanged. |
+| L8 | Two attempts with the same grant token looked identical, so a failed first attempt could remove a successful retry. | Each attempt stores a random attempt ID, and rollback matches it. |
+
 ### Scope decisions (owner delegated)
 
 **D7: stored as edits, not by hash.** The agreed item said large bodies would be stored once by hash. Storing a body by hash removes a byte only when an identical body is stored again. Successive document versions almost always differ, so hashing alone saves little. Edits save in proportion to how little changed, which is what real updates look like: 187 of 249 real updates would have been edits, and logged body bytes fell by 60–74%. Edits also keep each signed event complete. Hash storage would need a separate blob store that sync, replay, export, backups and retention all fetch from. That's a second source of truth the signed log must stay consistent with. A full rewrite costs its full size under either design. Edits are the design kept. Hash storage stays an option if identical large bodies ever become common, and the result hash each edit records already allows it.

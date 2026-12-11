@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"github.com/DhanushSantosh/OutBuild/internal/skills"
 	"os"
 	"strings"
 	"time"
@@ -133,12 +132,7 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		// The agent learns the workflow from the project's skills (RFC 0053).
-		// A failure here doesn't undo the join; it is reported.
-		var warnings []string
-		if _, skillErr := skills.Install(c.svc.Store.Root, false); skillErr != nil {
-			warnings = append(warnings, "could not install OutBuild skills: "+skillErr.Error()+"; run `outbuild skill install`")
-		}
+		warnings := installProjectSkills(c.svc.Store.Root)
 		state, _ := c.svc.State()
 		joined := state.Agents[id]
 		title := "Joined · ACTIVE"

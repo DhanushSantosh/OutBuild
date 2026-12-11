@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/DhanushSantosh/OutBuild/internal/skills"
 	"os"
 	"path/filepath"
 	"strings"
@@ -368,10 +367,6 @@ func writeRuntimeFiles(runtimePath string, config store.Config) error {
 	}
 	if err = os.WriteFile(filepath.Join(runtimePath, "AGENT_INSTRUCTIONS.md"), store.AgentInstructions(), 0o644); err != nil {
 		return err
-	}
-	// Agents learn the workflow from the project's skills (RFC 0053).
-	if _, err = skills.Install(filepath.Dir(runtimePath), false); err != nil {
-		return fmt.Errorf("install OutBuild skills: %w", err)
 	}
 	return os.WriteFile(filepath.Join(runtimePath, ".gitignore"), store.RuntimeGitignore(), 0o644)
 }

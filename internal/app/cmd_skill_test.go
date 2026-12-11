@@ -66,3 +66,32 @@ func TestInitInstallsSkillsAndInstallCheckFindsDrift(t *testing.T) {
 		t.Fatalf("unknown skill must list the available ones, got %v", err)
 	}
 }
+
+func TestInitRemainsUsableWhenSkillInstallFails(t *testing.T) {
+	project := t.TempDir()
+	cleanupProjectDaemon(t, project)
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(project, "user"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
+
+	blocked := filepath.Join(project, ".agents", "skills")
+	if err := os.MkdirAll(filepath.Dir(blocked), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const original = "user-managed file"
+	if err := os.WriteFile(blocked, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	if err := Run([]string{"--project", project, "--json", "init", "--non-interactive", "--owner", "owner"}, &out, &stderr); err != nil {
+		t.Fatalf("init must complete despite the skill install error: %v: %s", err, stderr.String())
+	}
+	if !strings.Contains(out.String(), "could not install OutBuild skills") {
+		t.Fatalf("init did not report the skill install error: %s", out.String())
+	}
+	if got, err := os.ReadFile(blocked); err != nil || string(got) != original {
+		t.Fatalf("the existing file was changed: %q, %v", got, err)
+	}
+	if err := Run([]string{"--project", project, "--actor", "owner", "--json", "verify"}, &out, &stderr); err != nil {
+		t.Fatalf("initialized project could not verify: %v: %s", err, stderr.String())
+	}
+}

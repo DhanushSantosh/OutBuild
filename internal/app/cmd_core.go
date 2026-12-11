@@ -307,9 +307,10 @@ func (c *cli) initCmd() *cobra.Command {
 		if e != nil {
 			return e
 		}
+		skillWarnings := installProjectSkills(root)
 		result := map[string]any{
 			"project": root, "runtime": filepath.Join(root, store.Runtime), "owner": owner,
-			"next":         []string{"outbuild tui", "outbuild agent register --id claude-reviewer --principal-type AGENT"},
+			"next":         []string{"outbuild tui", "outbuild agent grant --id <agent-id> --role MEMBER --scope <path>"},
 			"runtime_mode": initialized.RuntimeMode, "daemon_endpoint": initialized.DaemonEndpoint,
 		}
 		if initialized.Database != "" {
@@ -375,8 +376,8 @@ func (c *cli) initCmd() *cobra.Command {
 		}
 		return c.emitDocument("init", result, cliui.Document{
 			Title: "Project initialized", Status: cliui.StatusSuccess, Fields: fields,
-			Hint: "Open the control room with outbuild tui or register the first collaborating agent.",
-		})
+			Hint: "Open the control room with outbuild tui or invite the first collaborating agent with outbuild agent grant.",
+		}, skillWarnings...)
 	}}
 	cmd.Flags().StringVar(&owner, "owner", "", "owner principal ID")
 	cmd.Flags().StringVar(&mode, "mode", "personal", "runtime mode: personal or service")

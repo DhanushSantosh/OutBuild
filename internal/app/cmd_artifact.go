@@ -232,9 +232,12 @@ func (c *cli) documentCmd() *cobra.Command {
 		}
 		return c.emitTableFullOrdered("document.list", st.Documents, ids, []string{"ID", "TITLE", "STATUS", "VERSION", "AUTHOR", "UPDATED"}, []int{4, 0, 1, 2, 3, 5}, "", rows)
 	}}
-	show := &cobra.Command{Use: "show", Short: "Show one governed document by ID", RunE: func(cmd *cobra.Command, args []string) error {
+	show := &cobra.Command{Use: "show [id]", Args: cobra.MaximumNArgs(1), Short: "Show one governed document by ID", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
-		if id == "" && len(args) > 0 {
+		if len(args) > 0 {
+			if cmd.Flags().Changed("id") {
+				return errors.New("pass the document ID either positionally or with --id")
+			}
 			id = args[0]
 		}
 		if id == "" {

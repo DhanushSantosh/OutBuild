@@ -1120,7 +1120,7 @@
     },
     {
       "path": "outbuild agent show",
-      "use": "outbuild agent show [flags]",
+      "use": "outbuild agent show [id] [flags]",
       "summary": "Show one agent by ID",
       "flags": [
         {
@@ -1873,7 +1873,7 @@
     },
     {
       "path": "outbuild approval show",
-      "use": "outbuild approval show [flags]",
+      "use": "outbuild approval show [id] [flags]",
       "summary": "Show one approval by ID",
       "flags": [
         {
@@ -3014,7 +3014,7 @@
     },
     {
       "path": "outbuild document show",
-      "use": "outbuild document show [flags]",
+      "use": "outbuild document show [id] [flags]",
       "summary": "Show one governed document by ID",
       "flags": [
         {
@@ -4642,7 +4642,7 @@
     },
     {
       "path": "outbuild message show",
-      "use": "outbuild message show [flags]",
+      "use": "outbuild message show [id] [flags]",
       "summary": "Show one message by ID",
       "flags": [
         {
@@ -6908,6 +6908,93 @@
       ]
     },
     {
+      "path": "outbuild task release",
+      "use": "outbuild task release [flags]",
+      "summary": "Release the lease and reopen the task",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "usage": "entity ID",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "summary",
+          "usage": "summary",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
       "path": "outbuild task renew",
       "use": "outbuild task renew [flags]",
       "summary": "Renew this task's lease with progress",
@@ -6997,7 +7084,7 @@
     {
       "path": "outbuild task review",
       "use": "outbuild task review [flags]",
-      "summary": "Move this task to review",
+      "summary": "Send a task to a named reviewer",
       "flags": [
         {
           "name": "actor",
@@ -7013,7 +7100,7 @@
         },
         {
           "name": "id",
-          "usage": "entity ID",
+          "usage": "task ID",
           "default": "",
           "type": "string"
         },
@@ -7061,8 +7148,14 @@
           "type": "bool"
         },
         {
+          "name": "reviewer",
+          "usage": "active principal to review the task",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "summary",
-          "usage": "summary",
+          "usage": "summary for the reviewer",
           "default": "",
           "type": "string"
         },
@@ -7083,7 +7176,7 @@
     },
     {
       "path": "outbuild task show",
-      "use": "outbuild task show [flags]",
+      "use": "outbuild task show [id] [flags]",
       "summary": "Show one task by ID",
       "flags": [
         {
@@ -7166,6 +7259,87 @@
       "path": "outbuild task start",
       "use": "outbuild task start [flags]",
       "summary": "Move this task to start",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "usage": "entity ID",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "path": "outbuild task take",
+      "use": "outbuild task take [flags]",
+      "summary": "Claim and start a task in one operation",
       "flags": [
         {
           "name": "actor",
@@ -7767,6 +7941,81 @@
       ]
     },
     {
+      "path": "outbuild whoami",
+      "use": "outbuild whoami",
+      "summary": "Show which identity this process signs as",
+      "flags": [
+        {
+          "name": "actor",
+          "usage": "actor override (credential must match)",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "usage": "show secondary and nested fields in human output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "json",
+          "usage": "emit a versioned JSON envelope",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "no-color",
+          "usage": "disable ANSI color",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "non-interactive",
+          "usage": "never prompt",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output",
+          "usage": "output format: human, plain, json, or jsonl",
+          "default": "human",
+          "type": "string"
+        },
+        {
+          "name": "profile",
+          "usage": "deprecated: use --actor",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "usage": "target project root",
+          "default": "",
+          "type": "string"
+        },
+        {
+          "name": "quiet",
+          "shorthand": "q",
+          "usage": "suppress non-essential output",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "timeout",
+          "usage": "transaction lock timeout",
+          "default": "10s",
+          "type": "duration"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "usage": "show operational metadata in human output",
+          "default": "false",
+          "type": "bool"
+        }
+      ]
+    },
+    {
       "path": "outbuild workspace",
       "use": "outbuild workspace",
       "summary": "Read the project workspace for the selected identity",
@@ -7983,6 +8232,84 @@
         "type": "object"
       },
       "name": "task_claim"
+    },
+    {
+      "description": "Claim and start a task in one operation",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "task_take"
+    },
+    {
+      "description": "Release the lease and reopen a task",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "task_release"
+    },
+    {
+      "description": "Send a task to a named reviewer",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reviewer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reviewer"
+        ],
+        "type": "object"
+      },
+      "name": "task_review"
+    },
+    {
+      "description": "Complete a task as its authorized reviewer or holder",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "task_complete"
+    },
+    {
+      "description": "Show this principal's assignments, offers, reviews and open ACTIONs",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "attention"
     },
     {
       "description": "Post a typed durable message, or request payload-bound approval for a CONTRACT",

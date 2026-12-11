@@ -735,14 +735,14 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			settings := model.EffectiveProjectSettings(st.ProjectSettings)
 			defaultLease, _ := time.ParseDuration(settings.DefaultLease)
 			a, _ := active(st, actor)
-			if t.Owner != "" || (t.Status != "OPEN" && t.Status != "OFFERED") {
+			if !t.HasLapsedLease(now) && (t.Owner != "" || (t.Status != "OPEN" && t.Status != "OFFERED")) {
 				return nil, errors.New("task is no longer available to claim")
 			}
 			if !scopeAllows(a.Scopes, t.Resources) {
 				return nil, errors.New("task resources exceed principal scopes")
 			}
 			for _, v := range st.Tasks {
-				if v.ID != id && v.Owner != "" && !v.Archived && v.Status != "COMPLETED" && v.Status != "CANCELLED" && overlap(t.Resources, v.Resources) {
+				if v.ID != id && v.Owner != "" && !v.Archived && v.Status != "COMPLETED" && v.Status != "CANCELLED" && !v.HasLapsedLease(now) && overlap(t.Resources, v.Resources) {
 					forward, forwardExpired := eligibleActionApprovalID(st, "shared-write:"+id+":"+v.ID, now)
 					reverse, reverseExpired := eligibleActionApprovalID(st, "shared-write:"+v.ID+":"+id, now)
 					if forward == "" && reverse == "" {
@@ -794,6 +794,7 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				"task.start":    {"CLAIMED": true, "BLOCKED": true},
 				"task.block":    {"IN_PROGRESS": true},
 				"task.review":   {"IN_PROGRESS": true},
+				"task.release":  {"CLAIMED": true, "IN_PROGRESS": true, "BLOCKED": true, "REVIEW": true},
 				"task.complete": {"IN_PROGRESS": true, "REVIEW": true},
 				"task.cancel":   {"OPEN": true, "OFFERED": true, "CLAIMED": true, "IN_PROGRESS": true, "BLOCKED": true, "REVIEW": true},
 			}
@@ -812,6 +813,22 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				payload = p
 			} else if p.ApprovalID != "" {
 				return nil, errors.New("approval_id is reserved for server-normalized task.takeover events")
+			}
+			principal := st.Agents[actor]
+			if typ == "task.review" {
+				reviewer, exists := st.Agents[p.Reviewer]
+				if !exists || reviewer.Status != "ACTIVE" || p.Reviewer == actor || p.Reviewer == t.Owner {
+					return nil, errors.New("an active reviewer other than the task holder is required")
+				}
+			}
+			if typ == "task.release" && actor != t.Owner && principal.Role != model.RoleOwner {
+				return nil, errors.New("task owner or project owner required to release the lease")
+			}
+			if typ == "task.complete" && t.Status == "REVIEW" && t.Reviewer != "" {
+				if actor != t.Reviewer && principal.Role != model.RoleOwner {
+					return nil, errors.New("the named reviewer or project owner is required to complete this review")
+				}
+				return payload, nil
 			}
 			settings := model.EffectiveProjectSettings(st.ProjectSettings)
 			if typ == "task.complete" && (t.Risk != "ROUTINE" || settings.RequireReview) {
@@ -871,6 +888,18 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				return nil, errors.New("approved contract publication is required")
 			}
 		}
+		if p.LeaseRenewedUntil != nil {
+			return nil, errors.New("lease_renewed_until is reserved for the authority")
+		}
+		if task, exists := st.Tasks[p.TaskID]; exists && task.Owner == actor &&
+			!task.Archived && task.Status != "COMPLETED" && task.Status != "CANCELLED" &&
+			!task.LeaseUntil.IsZero() && !task.HasLapsedLease(now) {
+			duration, _ := time.ParseDuration(model.EffectiveProjectSettings(st.ProjectSettings).DefaultLease)
+			if until := now.Add(duration); until.After(task.LeaseUntil) {
+				p.LeaseRenewedUntil = &until
+			}
+		}
+		payload = p
 	}
 	if typ == "message.ack" || typ == "message.reject" || typ == "message.complete" {
 		m, ok := st.Messages[id]

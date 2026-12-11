@@ -78,6 +78,7 @@ type Task struct {
 	LeaseUntil  time.Time  `json:"lease_until,omitempty"`
 	StaleUntil  time.Time  `json:"stale_until,omitempty"`
 	HandoffTo   string     `json:"handoff_to,omitempty"`
+	Reviewer    string     `json:"reviewer,omitempty"`
 	Offers      []Offer    `json:"offers,omitempty"`
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 	Archived    bool       `json:"archived"`

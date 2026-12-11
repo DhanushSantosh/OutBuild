@@ -106,6 +106,9 @@ DROP TABLE IF EXISTS invocations;
 DROP TABLE IF EXISTS agent_runtimes;
 DROP TABLE IF EXISTS invocation_policies;
 DROP TABLE IF EXISTS environment_entries;
+-- The locked transition validator checks live worktree leases. An old
+-- status-only uniqueness predicate would also block lapsed leases.
+DROP INDEX IF EXISTS tasks_active_worktree_idx;
 ALTER TABLE deleted_projects ADD COLUMN delete_request_hash TEXT;
 `
 

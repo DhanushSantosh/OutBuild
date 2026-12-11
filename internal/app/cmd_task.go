@@ -111,12 +111,33 @@ func (c *cli) taskCmd() *cobra.Command {
 	// deprecated alias kept one release for shell history.
 	claim.Flags().StringVar(&claimRepo, "repo", "", "deprecated alias for --worktree")
 	_ = claim.Flags().MarkHidden("repo")
+	take := payloadStatus(c, "task", "take", func(string) any { return model.TaskClaimed{} })
+	take.Short = "Claim and start a task in one operation"
+	release := statusWithSummary(c, "task", "release")
+	release.Short = "Release the lease and reopen the task"
 	start := simpleStatus(c, "task", "start")
 	var progress string
 	renew := payloadStatus(c, "task", "renew", func(string) any { return model.TaskRenewed{Progress: progress} })
 	renew.Flags().StringVar(&progress, "progress", "", "progress summary")
 	block := statusWithSummary(c, "task", "block")
-	review := statusWithSummary(c, "task", "review")
+	var reviewer, reviewSummary string
+	review := &cobra.Command{Use: "review", Short: "Send a task to a named reviewer", RunE: func(cmd *cobra.Command, _ []string) error {
+		id, _ := cmd.Flags().GetString("id")
+		resolved, err := c.resolvePrincipal(reviewer)
+		if err != nil {
+			return err
+		}
+		event, err := c.svc.Execute(c.actor, "task.review", id, model.TaskStatus{Reviewer: resolved, Summary: reviewSummary})
+		if err != nil {
+			return err
+		}
+		return c.emit("task.review", event)
+	}}
+	review.Flags().String("id", "", "task ID")
+	_ = review.MarkFlagRequired("id")
+	review.Flags().StringVar(&reviewer, "reviewer", "", "active principal to review the task")
+	_ = review.MarkFlagRequired("reviewer")
+	review.Flags().StringVar(&reviewSummary, "summary", "", "summary for the reviewer")
 	complete := statusWithSummary(c, "task", "complete")
 	cancel := statusWithSummary(c, "task", "cancel")
 	var handTo, handSummary string
@@ -153,6 +174,13 @@ func (c *cli) taskCmd() *cobra.Command {
 		st, e := c.svc.StateSelection("", "tasks")
 		if e != nil {
 			return e
+		}
+		for id, task := range st.Tasks {
+			if task.HasLapsedLease(time.Now().UTC()) {
+				task.Status = "OPEN"
+				task.Owner = ""
+				st.Tasks[id] = task
+			}
 		}
 		ids := model.SortedIDsBySequence(st.Tasks, func(task model.Task) uint64 { return task.UpdatedSequence })
 		rows := make([][]string, 0, len(ids))
@@ -279,7 +307,7 @@ func (c *cli) taskCmd() *cobra.Command {
 		}
 		return t, fields, true
 	})
-	root.AddCommand(create, offer, claim, start, renew, block, review, complete, cancel, handoff, takeover, list, lock, show)
+	root.AddCommand(create, offer, claim, take, release, start, renew, block, review, complete, cancel, handoff, takeover, list, lock, show)
 	return root
 }
 

@@ -365,7 +365,13 @@ func (e *Engine) Authenticate(ctx context.Context, command controlplane.Command)
 	}
 	intentHash, hashErr := command.IntentHash()
 	if hashErr == nil {
-		if _, _, found, lookupErr := replay(ctx, tx, command.ProjectID, command.IdempotencyKey, intentHash); lookupErr == nil && found {
+		// Only the exact previously verified signature can bypass a key
+		// lookup after rotation. Intent and idempotency key alone do not
+		// authenticate a caller.
+		var verifiedRetry bool
+		if lookupErr := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events
+			WHERE project_id=$1 AND idempotency_key=$2 AND actor_intent_hash=$3 AND actor_signature=$4)`,
+			command.ProjectID, command.IdempotencyKey, intentHash, command.Signature).Scan(&verifiedRetry); lookupErr == nil && verifiedRetry {
 			return nil
 		}
 	}

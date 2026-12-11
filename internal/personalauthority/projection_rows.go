@@ -83,6 +83,12 @@ func mutationProjection(command controlplane.Command, payload any) []projectionK
 		if document, ok := payload.(model.DocumentPayload); ok && document.ReplacementID != "" {
 			keys = append(keys, projectionKey{"documents", document.ReplacementID})
 		}
+	case "task.create", "task.start", "task.complete", "task.block", "task.cancel",
+		"task.release", "task.renew", "task.review", "task.handoff", "task.handoff.accept":
+		keys = append(keys, projectionKey{"tasks", command.EntityID}, projectionKey{"settings", ""})
+		if status, ok := payload.(model.TaskStatus); ok && status.Reviewer != "" {
+			keys = append(keys, projectionKey{"agents", status.Reviewer})
+		}
 	case "message.ack", "message.reject", "message.complete":
 		keys = append(keys, projectionKey{"messages", command.EntityID})
 	case "message.post":
@@ -91,6 +97,9 @@ func mutationProjection(command controlplane.Command, payload any) []projectionK
 			return nil
 		}
 		keys = append(keys, projectionKey{"messages", command.EntityID})
+		if message.TaskID != "" {
+			keys = append(keys, projectionKey{"tasks", message.TaskID}, projectionKey{"settings", ""})
+		}
 		for _, recipient := range message.To {
 			keys = append(keys, projectionKey{"agents", recipient})
 		}

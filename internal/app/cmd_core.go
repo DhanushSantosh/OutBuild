@@ -675,37 +675,27 @@ type attentionAction = model.OpenAction
 
 func (c *cli) attentionCmd() *cobra.Command {
 	return &cobra.Command{Use: "attention", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		state, err := c.svc.StateSelection("", "tasks", "approvals", "messages")
+		state, err := c.svc.StateSelection("", "agents", "tasks", "approvals", "messages")
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		blockedTasks := map[string]model.Task{}
-		pendingApprovals := map[string]model.Approval{}
-		for id, task := range state.Tasks {
-			if task.Status == "BLOCKED" {
-				blockedTasks[id] = task
-			}
-		}
-		for id, approval := range state.Approvals {
-			if approval.Status == "PENDING" {
-				pendingApprovals[id] = approval
-			}
-		}
-		openActions := model.OpenActions(state, c.actor, now)
-		result := map[string]any{
-			"blocked_tasks": blockedTasks, "pending_approvals": pendingApprovals, "open_actions": openActions,
-		}
-		total := len(blockedTasks) + len(pendingApprovals) + len(openActions)
+		attention := model.AttentionFor(state, c.actor, time.Now().UTC())
+		total := len(attention.BlockedTasks) + len(attention.PendingApprovals) + len(attention.OpenActions) +
+			len(attention.AssignedTasks) + len(attention.OfferedTasks) + len(attention.ReviewTasks) + len(attention.ExpiredLeases)
 		status := cliui.StatusSuccess
 		if total > 0 {
 			status = cliui.StatusWarning
 		}
 		fields := []cliui.Field{
-			{Label: "Open ACTIONs", Value: fmt.Sprint(len(openActions))},
-			{Label: "Blocked tasks", Value: fmt.Sprint(len(blockedTasks))}, {Label: "Pending approvals", Value: fmt.Sprint(len(pendingApprovals))},
+			{Label: "Open ACTIONs", Value: fmt.Sprint(len(attention.OpenActions))},
+			{Label: "Assigned tasks", Value: fmt.Sprint(len(attention.AssignedTasks))},
+			{Label: "Offers", Value: fmt.Sprint(len(attention.OfferedTasks))},
+			{Label: "Reviews", Value: fmt.Sprint(len(attention.ReviewTasks))},
+			{Label: "Expired leases", Value: fmt.Sprint(len(attention.ExpiredLeases))},
+			{Label: "Blocked tasks", Value: fmt.Sprint(len(attention.BlockedTasks))},
+			{Label: "Pending approvals", Value: fmt.Sprint(len(attention.PendingApprovals))},
 		}
-		return c.emitDocument("attention", result, cliui.Document{
+		return c.emitDocument("attention", attention, cliui.Document{
 			Title: "Attention queue", Status: status, Fields: fields,
 			Hint: "Use --details or --json to inspect items requiring intervention.",
 		})
@@ -791,9 +781,25 @@ func (c *cli) historyCmd() *cobra.Command {
 // previously only had `list`. lookup returns the entity, its summary
 // fields, and whether it was found.
 func (c *cli) entityShow(domain string, lookup func(model.State, string) (any, []cliui.Field, bool)) *cobra.Command {
-	cmd := &cobra.Command{Use: "show", Args: cobra.NoArgs, Short: "Show one " + domain + " by ID", RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "show [id]", Args: cobra.MaximumNArgs(1), Short: "Show one " + domain + " by ID", RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")
-		st, e := c.svc.StateSelection(id, domain+"s")
+		if len(args) > 0 {
+			if cmd.Flags().Changed("id") {
+				return errors.New("pass the entity ID either positionally or with --id")
+			}
+			id = args[0]
+		}
+		if id == "" {
+			return errors.New("entity ID is required")
+		}
+		var st model.State
+		var e error
+		if domain == "agent" {
+			// Rendering custom provider names needs the provider catalog.
+			st, e = c.svc.StateSelection("", "agents", "providers")
+		} else {
+			st, e = c.svc.StateSelection(id, domain+"s")
+		}
 		if e != nil {
 			return e
 		}
@@ -806,7 +812,6 @@ func (c *cli) entityShow(domain string, lookup func(model.State, string) (any, [
 		})
 	}}
 	cmd.Flags().String("id", "", "entity ID")
-	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }
 

@@ -136,11 +136,12 @@ type RecipientState struct {
 	At        *time.Time `json:"at,omitempty"`
 }
 type MessagePosted struct {
-	Kind    string   `json:"kind"`
-	To      []string `json:"to"`
-	Subject string   `json:"subject"`
-	Body    string   `json:"body"`
-	TaskID  string   `json:"task_id,omitempty"`
+	Kind              string     `json:"kind"`
+	To                []string   `json:"to"`
+	Subject           string     `json:"subject"`
+	Body              string     `json:"body"`
+	TaskID            string     `json:"task_id,omitempty"`
+	LeaseRenewedUntil *time.Time `json:"lease_renewed_until,omitempty"`
 }
 type MessageResponse struct {
 	Response string `json:"response"`
@@ -214,7 +215,7 @@ type DocumentPayload struct {
 var payloadFactories = map[string]func() any{
 	"agent.register": func() any { return &AgentRegistered{} }, "agent.activate": func() any { return &AgentActivated{} }, "agent.switch-role": func() any { return &AgentRoleSwitched{} }, "agent.suspend": func() any { return &TaskStatus{} }, "agent.rotate-key": func() any { return &AgentKeyRotated{} }, "agent.rename": func() any { return &AgentRenamed{} }, "agent.revoke": func() any { return &AgentRevoked{} }, "agent.delete": func() any { return &AgentDeleted{} }, "agent.elevate-key": func() any { return &AgentElevatedKeyRegistered{} },
 	"agent.grant": func() any { return &AgentGranted{} }, "agent.grant-revoke": func() any { return &AgentGrantRevoked{} }, "agent.join": func() any { return &AgentJoined{} },
-	"task.create": func() any { return &TaskCreated{} }, "task.offer": func() any { return &TaskOffered{} }, "task.claim": func() any { return &TaskClaimed{} }, "task.start": func() any { return &TaskStatus{} }, "task.renew": func() any { return &TaskRenewed{} }, "task.block": func() any { return &TaskStatus{} }, "task.review": func() any { return &TaskStatus{} }, "task.complete": func() any { return &TaskStatus{} }, "task.cancel": func() any { return &TaskStatus{} }, "task.handoff": func() any { return &TaskHandoff{} }, "task.handoff.accept": func() any { return &TaskStatus{} }, "task.takeover": func() any { return &TaskStatus{} },
+	"task.create": func() any { return &TaskCreated{} }, "task.offer": func() any { return &TaskOffered{} }, "task.claim": func() any { return &TaskClaimed{} }, "task.take": func() any { return &TaskClaimed{} }, "task.release": func() any { return &TaskStatus{} }, "task.start": func() any { return &TaskStatus{} }, "task.renew": func() any { return &TaskRenewed{} }, "task.block": func() any { return &TaskStatus{} }, "task.review": func() any { return &TaskStatus{} }, "task.complete": func() any { return &TaskStatus{} }, "task.cancel": func() any { return &TaskStatus{} }, "task.handoff": func() any { return &TaskHandoff{} }, "task.handoff.accept": func() any { return &TaskStatus{} }, "task.takeover": func() any { return &TaskStatus{} },
 	"message.post": func() any { return &MessagePosted{} }, "message.ack": func() any { return &MessageResponse{} }, "message.reject": func() any { return &MessageResponse{} }, "message.complete": func() any { return &MessageResponse{} },
 	"project.settings.update": func() any { return &ProjectSettingsUpdated{} },
 	"provider.register":       func() any { return &ProviderRegistered{} },

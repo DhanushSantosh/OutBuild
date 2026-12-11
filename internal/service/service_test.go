@@ -1111,3 +1111,36 @@ func (c *credentialReads) Get(projectID, actor string) (identity.Credential, err
 	c.reads[actor]++
 	return c.Store.Get(projectID, actor)
 }
+
+func TestTakeLeaseRenewAndNamedReview(t *testing.T) {
+	s := setup(t)
+	for _, actor := range []string{"codex-builder", "codex-reviewer"} {
+		activate(t, s, actor, model.PrincipalAgent)
+	}
+	must(t, s, "owner", "task.create", "work", model.TaskCreated{
+		Title: "Work", Repository: "local", Branch: "dev", Resources: []string{"src/work"},
+	})
+	must(t, s, "codex-builder", "task.take", "work", model.TaskClaimed{})
+	before, err := s.StateSelection("work", "tasks")
+	if err != nil || before.Tasks["work"].Status != "IN_PROGRESS" {
+		t.Fatalf("take must start the claimed task: %+v, %v", before.Tasks, err)
+	}
+	must(t, s, "codex-builder", "message.post", "progress", model.MessagePosted{
+		Kind: "FYI", To: []string{"owner"}, Subject: "Progress", TaskID: "work",
+	})
+	after, err := s.StateSelection("work", "tasks")
+	if err != nil || !after.Tasks["work"].LeaseUntil.After(before.Tasks["work"].LeaseUntil) {
+		t.Fatalf("task-linked write did not extend holder's lease: %+v, %v", after.Tasks, err)
+	}
+	must(t, s, "codex-builder", "task.review", "work", model.TaskStatus{Reviewer: "codex-reviewer"})
+	if _, err := s.Execute("codex-builder", "task.complete", "work", model.TaskStatus{}); err == nil {
+		t.Fatal("the holder completed its own named review")
+	}
+	must(t, s, "codex-reviewer", "task.complete", "work", model.TaskStatus{})
+	must(t, s, "owner", "task.create", "release", model.TaskCreated{
+		Title: "Release", Repository: "local", Branch: "dev", Resources: []string{"src/release"},
+	})
+	must(t, s, "codex-builder", "task.take", "release", model.TaskClaimed{})
+	must(t, s, "codex-builder", "task.release", "release", model.TaskStatus{})
+	must(t, s, "codex-reviewer", "task.take", "release", model.TaskClaimed{})
+}

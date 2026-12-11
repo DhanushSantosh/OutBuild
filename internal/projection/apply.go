@@ -109,6 +109,10 @@ func ApplyEvent(s *model.State, e model.Event) error {
 		t := s.Tasks[e.EntityID]
 		t.Owner = e.Actor
 		t.Status = "CLAIMED"
+		t.HandoffTo, t.Reviewer = "", ""
+		if e.Type == "task.take" {
+			t.Status = "IN_PROGRESS"
+		}
 		t.LeaseUntil = p.LeaseUntil
 		t.StaleUntil = p.LeaseUntil.Add(staleGrace)
 		if p.Worktree != "" {
@@ -146,6 +150,11 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			t.Status = "BLOCKED"
 		case "task.review":
 			t.Status = "REVIEW"
+			t.Reviewer = p.Reviewer
+		case "task.release":
+			t.Status = "OPEN"
+			t.Owner, t.HandoffTo, t.Reviewer = "", "", ""
+			t.LeaseUntil, t.StaleUntil = time.Time{}, time.Time{}
 		case "task.complete":
 			t.Status = "COMPLETED"
 			z := e.Time
@@ -187,6 +196,17 @@ func ApplyEvent(s *model.State, e model.Event) error {
 			ID: e.EntityID, Kind: p.Kind, From: e.Actor, To: p.To, Subject: p.Subject,
 			Body: p.Body, TaskID: p.TaskID, Status: status, Recipients: r,
 			CreatedAt: e.Time, UpdatedAt: e.Time, CreatedSequence: e.Sequence, UpdatedSequence: e.Sequence,
+		}
+		if p.LeaseRenewedUntil != nil {
+			task, exists := s.Tasks[p.TaskID]
+			if !exists || task.Owner != e.Actor {
+				return fmt.Errorf("message lease renewal does not match the task holder")
+			}
+			grace, _ := time.ParseDuration(model.EffectiveProjectSettings(s.ProjectSettings).StaleGrace)
+			task.LeaseUntil = *p.LeaseRenewedUntil
+			task.StaleUntil = p.LeaseRenewedUntil.Add(grace)
+			stampClock(&task.EntityClock, e)
+			s.Tasks[p.TaskID] = task
 		}
 	case *model.MessageResponse:
 		m := s.Messages[e.EntityID]

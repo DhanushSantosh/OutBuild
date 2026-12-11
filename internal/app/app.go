@@ -309,7 +309,7 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 		path == "outbuild profile list", path == "outbuild profile use",
 		path == "outbuild profile relocate", path == "outbuild profile remove-project":
 		return projectUserOnly
-	case name == "config", name == "doctor", name == "agent-instructions",
+	case name == "config", name == "doctor", name == "agent-instructions", name == "whoami",
 		path == "outbuild profile current":
 		return projectOptional
 	default:
@@ -319,8 +319,9 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 
 func (c *cli) root() *cobra.Command {
 	r := &cobra.Command{
-		Use:   "outbuild",
-		Short: "Governed coordination for concurrent agents",
+		SuggestionsMinimumDistance: 2,
+		Use:                        "outbuild",
+		Short:                      "Governed coordination for concurrent agents",
 		Long: "OutBuild coordinates agents through signed project state, explicit ownership, and auditable transitions.\n\n" +
 			"Output contracts: --output human|plain|json|jsonl. Human is TTY-aware; plain is stable text; JSON preserves the versioned envelope; JSONL is available only for natural streams.\n\n" +
 			"Run `outbuild` or its short alias `ob`.",
@@ -528,7 +529,13 @@ func (c *cli) root() *cobra.Command {
 	f.BoolVarP(&c.quiet, "quiet", "q", false, "suppress non-essential output")
 	f.BoolVarP(&c.verbose, "verbose", "v", false, "show operational metadata in human output")
 	f.BoolVar(&c.details, "details", false, "show secondary and nested fields in human output")
-	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), c.profileCmd(), c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd())
+	profile := c.profileCmd()
+	current, _, _ := profile.Find([]string{"current"})
+	r.AddCommand(&cobra.Command{
+		Use: "whoami", Short: "Show which identity this process signs as", Args: cobra.NoArgs,
+		RunE: current.RunE,
+	})
+	r.AddCommand(c.versionCmd(), c.initCmd(), c.projectCmd(), c.doctorCmd(), c.verifyCmd(), c.statusCmd(), c.workspaceCmd(), c.attentionCmd(), c.historyCmd(), c.agentCmd(), c.taskCmd(), c.messageCmd(), c.approvalCmd(), c.artifactCmd(), c.documentCmd(), c.providerCmd(), c.draftCmd(), c.archiveCmd(), c.exportCmd(), profile, c.configCmd(), c.updateCmd(), c.completionCmd(r), c.agentInstructionsCmd(), c.mcpCmd(), c.watchCmd(), c.tuiCmd(), c.daemonCmd())
 	r.AddCommand(c.commandCatalogCmd())
 	for name := range removedCommandGroups {
 		r.AddCommand(removedCommand(name, removedCommandGroups[name]))
@@ -541,7 +548,7 @@ func configureRootHelp(root *cobra.Command) {
 	groups := map[string]string{
 		"version": "start", "init": "start", "status": "start", "doctor": "start", "verify": "start", "tui": "start",
 		"task": "coordinate", "message": "coordinate", "approval": "coordinate", "attention": "coordinate", "workspace": "coordinate",
-		"agent": "identity", "profile": "identity",
+		"agent": "identity", "profile": "identity", "whoami": "identity",
 		"artifact": "knowledge", "document": "knowledge", "draft": "knowledge", "archive": "knowledge", "history": "knowledge",
 		"project": "operations", "config": "operations", "update": "operations", "watch": "operations", "export": "operations", "agent-instructions": "operations", "completion": "operations", "mcp": "operations",
 	}

@@ -74,6 +74,11 @@ func tools() []map[string]any {
 		}),
 		tool("task_create", "Create a coordination task", map[string]any{"id": map[string]any{"type": "string"}, "title": map[string]any{"type": "string"}, "repository": map[string]any{"type": "string"}, "branch": map[string]any{"type": "string"}, "resources": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}, "id", "title", "repository", "branch", "resources"),
 		tool("task_claim", "Claim an open task with a protected lease", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
+		tool("task_take", "Claim and start a task in one operation", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
+		tool("task_release", "Release the lease and reopen a task", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
+		tool("task_review", "Send a task to a named reviewer", map[string]any{"id": map[string]any{"type": "string"}, "reviewer": map[string]any{"type": "string"}}, "id", "reviewer"),
+		tool("task_complete", "Complete a task as its authorized reviewer or holder", map[string]any{"id": map[string]any{"type": "string"}}, "id"),
+		tool("attention", "Show this principal's assignments, offers, reviews and open ACTIONs", map[string]any{}),
 		tool("message_post", "Post a typed durable message, or request payload-bound approval for a CONTRACT", map[string]any{"id": map[string]any{"type": "string"}, "kind": map[string]any{"type": "string", "enum": []string{"FYI", "ACTION", "CONTRACT", "BLOCKER", "DECISION"}}, "to": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "subject": map[string]any{"type": "string"}, "body": map[string]any{"type": "string"}, "request_approval": map[string]any{"type": "boolean"}, "approval_id": map[string]any{"type": "string"}, "approval_reason": map[string]any{"type": "string"}, "approval_expires_seconds": map[string]any{"type": "integer", "minimum": 1}}, "id", "kind", "to", "subject"),
 		tool("agent_register", "Register a new agent principal, generating its own fresh signing keypair. Any connection may always self-register (id equal to this connection's own actor). Registering a different id requires this connection's actor to be an active orchestrator or human principal — otherwise rejected. An AGENT id must be <provider> or <provider>-<suffix>, using a provider from provider_list; register a new provider with provider_register first.", map[string]any{
 			"id":             map[string]any{"type": "string"},
@@ -319,6 +324,20 @@ func call(s *service.Service, resolution identity.ActorResolution, p callParams)
 		return s.Execute(actor, "task.create", id, model.TaskCreated{Title: stringArg(p.Arguments, "title"), Repository: stringArg(p.Arguments, "repository"), Branch: stringArg(p.Arguments, "branch"), Resources: res})
 	case "task_claim":
 		return s.Execute(actor, "task.claim", stringArg(p.Arguments, "id"), model.TaskClaimed{})
+	case "task_take":
+		return s.Execute(actor, "task.take", stringArg(p.Arguments, "id"), model.TaskClaimed{})
+	case "task_release":
+		return s.Execute(actor, "task.release", stringArg(p.Arguments, "id"), model.TaskStatus{})
+	case "task_review":
+		return s.Execute(actor, "task.review", stringArg(p.Arguments, "id"), model.TaskStatus{Reviewer: stringArg(p.Arguments, "reviewer")})
+	case "task_complete":
+		return s.Execute(actor, "task.complete", stringArg(p.Arguments, "id"), model.TaskStatus{})
+	case "attention":
+		state, err := s.StateSelection("", "agents", "tasks", "approvals", "messages")
+		if err != nil {
+			return nil, err
+		}
+		return model.AttentionFor(state, actor, time.Now().UTC()), nil
 	case "message_post":
 		id := stringArg(p.Arguments, "id")
 		payload := model.MessagePosted{Kind: stringArg(p.Arguments, "kind"), To: stringsArg(p.Arguments["to"]), Subject: stringArg(p.Arguments, "subject"), Body: stringArg(p.Arguments, "body")}

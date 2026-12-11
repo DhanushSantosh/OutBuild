@@ -817,7 +817,10 @@ func (c *cli) historyCmd() *cobra.Command {
 			v.Items = filtered
 		}
 		entries := make([]cliui.TimelineEntry, 0, len(v.Items))
-		for _, record := range v.Items {
+		for i := range v.Items {
+			record := &v.Items[i]
+			// Older daemon caches can contain event timestamps with a local offset.
+			record.Event.Time = record.Event.Time.UTC()
 			detail := record.Event.Actor
 			if record.Event.EntityID != "" {
 				detail += " · " + record.Event.EntityID

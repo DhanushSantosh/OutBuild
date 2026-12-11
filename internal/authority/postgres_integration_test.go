@@ -81,6 +81,15 @@ func testPostgresTransactionalAuthority(t *testing.T, maxConnections int) {
 		model.AgentActivated{Role: model.RoleOwner, Capabilities: []string{"*"}, Scopes: []string{"*"}}, uuid.NewString()); err != nil {
 		t.Fatal(err)
 	}
+	page, err := engine.Events(context.Background(), projectID, controlplane.PageRequest{Limit: 2})
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("bootstrap history: got %d events, %v", len(page.Items), err)
+	}
+	for _, record := range page.Items {
+		if record.Event.Time.Location() != time.UTC || !controlplane.VerifyEventHash(record.Event) {
+			t.Fatalf("expected a valid UTC bootstrap event, got %+v", record.Event)
+		}
+	}
 	register("claude-alpha", alpha)
 	register("claude-beta", beta)
 	for _, id := range []string{"claude-alpha", "claude-beta"} {

@@ -146,6 +146,7 @@ func (e *Engine) Events(ctx context.Context, projectID string, page controlplane
 			&event.ActorIntentHash, &event.IdempotencyKey, &receiptJSON); err != nil {
 			return controlplane.EventPage{}, unavailable(err)
 		}
+		event.Time = event.Time.UTC()
 		var receipt controlplane.Receipt
 		if err = json.Unmarshal(receiptJSON, &receipt); err != nil {
 			return controlplane.EventPage{}, unavailable(err)

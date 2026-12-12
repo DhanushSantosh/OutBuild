@@ -88,7 +88,7 @@ func TestReconcileUpgradesBaselineWithoutChangingSignedEventsOrDrafts(t *testing
 	if err = json.Unmarshal(raw, &typedConfig); err != nil {
 		t.Fatal(err)
 	}
-	cache, err := localcache.Open(runtimeinit.ProjectionPath(root), typedConfig.ServicePublicKey)
+	cache, err := localcache.Open(runtimeinit.LegacyProjectionPath(root), typedConfig.ServicePublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,13 +97,11 @@ func TestReconcileUpgradesBaselineWithoutChangingSignedEventsOrDrafts(t *testing
 		Body:      json.RawMessage(`{"body":"preserve me"}`),
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 	}
-	if err = cache.SaveDraft(context.Background(), draft); err != nil {
-		t.Fatal(err)
-	}
 	if err = cache.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err = setSQLiteVersionForTest(runtimeinit.ProjectionPath(root), 0); err != nil {
+	seedLegacyCacheDraft(t, runtimeinit.LegacyProjectionPath(root), draft)
+	if err = setSQLiteVersionForTest(runtimeinit.LegacyProjectionPath(root), 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -154,6 +152,9 @@ func TestReconcileUpgradesBaselineWithoutChangingSignedEventsOrDrafts(t *testing
 	}
 	if len(imported) != 1 || imported[0].ID != draft.ID || string(imported[0].Body) != string(draft.Body) {
 		t.Fatalf("draft was not preserved: %+v", imported)
+	}
+	if _, err = os.Stat(runtimeinit.LegacyProjectionPath(root)); !os.IsNotExist(err) {
+		t.Fatalf("the Personal cache copy was not removed after its drafts moved: %v", err)
 	}
 	if _, err = os.Stat(filepath.Join(result.BackupPath, store.Runtime, "AGENT_INSTRUCTIONS.md")); err != nil {
 		t.Fatalf("modified instructions were not backed up: %v", err)
@@ -458,7 +459,7 @@ func newUpgradableFixture(t *testing.T) string {
 	if err = json.Unmarshal(raw, &typedConfig); err != nil {
 		t.Fatal(err)
 	}
-	cache, err := localcache.Open(runtimeinit.ProjectionPath(root), typedConfig.ServicePublicKey)
+	cache, err := localcache.Open(runtimeinit.LegacyProjectionPath(root), typedConfig.ServicePublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,13 +468,11 @@ func newUpgradableFixture(t *testing.T) string {
 		Body:      json.RawMessage(`{"body":"preserve me"}`),
 		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 	}
-	if err = cache.SaveDraft(context.Background(), draft); err != nil {
-		t.Fatal(err)
-	}
 	if err = cache.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err = setSQLiteVersionForTest(runtimeinit.ProjectionPath(root), 0); err != nil {
+	seedLegacyCacheDraft(t, runtimeinit.LegacyProjectionPath(root), draft)
+	if err = setSQLiteVersionForTest(runtimeinit.LegacyProjectionPath(root), 0); err != nil {
 		t.Fatal(err)
 	}
 	return root

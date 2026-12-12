@@ -165,7 +165,9 @@ func (c *cli) daemonCmd() *cobra.Command {
 		if cfg.RuntimeMode != "service" && cfg.RuntimeMode != "personal" {
 			return errors.New("daemon requires an activated personal- or service-mode project")
 		}
-		cachePath := runtimeinit.ProjectionPath(projectRoot)
+		// Only Team (service) mode keeps a cache; Personal reads its
+		// project database directly.
+		cachePath := ""
 		if cfg.RuntimeMode == "service" {
 			configDir, configErr := identity.ConfigDir()
 			if configErr != nil {

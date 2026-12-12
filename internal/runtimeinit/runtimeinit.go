@@ -54,7 +54,10 @@ func LegacyDatabasePath(projectRoot string) string {
 	return filepath.Join(projectRoot, store.Runtime, "cache", "personal-authority.db")
 }
 
-func ProjectionPath(projectRoot string) string {
+// LegacyProjectionPath is where Personal projects used to keep a cache copy
+// of their history. The daemon now reads the project database directly, and
+// a project upgrade removes this file after moving any drafts out of it.
+func LegacyProjectionPath(projectRoot string) string {
 	return filepath.Join(projectRoot, store.Runtime, "cache", "personal-projection.db")
 }
 
@@ -358,7 +361,7 @@ func initialCommands(projectID, owner string, credential identity.Credential) []
 }
 
 func writeRuntimeFiles(runtimePath string, config store.Config) error {
-	for _, directory := range []string{"artifacts/sha256", "cache", "data", "tmp"} {
+	for _, directory := range []string{"artifacts/sha256", "data", "tmp"} {
 		if err := os.MkdirAll(filepath.Join(runtimePath, directory), 0o700); err != nil {
 			return err
 		}

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
-	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/personalauthority"
 )
@@ -30,16 +29,10 @@ func TestPersonalDaemonCommitsAndServesAuthoritativeLocalState(t *testing.T) {
 	if err = authority.CreateProject(context.Background(), "project", "owner"); err != nil {
 		t.Fatal(err)
 	}
-	cache, err := localcache.Open(filepath.Join(t.TempDir(), "projection.db"), serviceSigner.PublicKey())
+	instance, err := NewPersonal(authority)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cache.Close()
-	instance, err := New(cache, authority)
-	if err != nil {
-		t.Fatal(err)
-	}
-	instance.SetPersonalMode(true)
 	owner, _ := controlplane.GenerateSigner()
 	command := signedCommand(t, owner, "project", "owner", "agent.register", "owner",
 		model.AgentRegistered{PublicKey: owner.PublicKey(), PrincipalType: model.PrincipalHuman, DisplayName: "Owner"}, "register-owner")
@@ -98,6 +91,19 @@ func TestPersonalDaemonCommitsAndServesAuthoritativeLocalState(t *testing.T) {
 		stateResponse.State.Integrity.EventCount != 4 ||
 		stateResponse.Metadata.Consistency != "PERSONAL_AUTHORITATIVE" {
 		t.Fatalf("unexpected personal state response: %+v", stateResponse)
+	}
+
+	// History and verification come from the authority itself.
+	eventsRecorder := httptest.NewRecorder()
+	instance.Handler().ServeHTTP(eventsRecorder, httptest.NewRequest(http.MethodGet, "/v1/projects/project/events?limit=10", nil))
+	var page controlplane.EventPage
+	if err = json.Unmarshal(eventsRecorder.Body.Bytes(), &page); err != nil || len(page.Items) != 4 {
+		t.Fatalf("events status=%d items=%d err=%v body=%s", eventsRecorder.Code, len(page.Items), err, eventsRecorder.Body.String())
+	}
+	verifyRecorder := httptest.NewRecorder()
+	instance.Handler().ServeHTTP(verifyRecorder, httptest.NewRequest(http.MethodPost, "/v1/projects/project/verify", bytes.NewReader([]byte(`{}`))))
+	if verifyRecorder.Code != http.StatusOK {
+		t.Fatalf("verify status=%d body=%s", verifyRecorder.Code, verifyRecorder.Body.String())
 	}
 }
 

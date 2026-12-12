@@ -39,18 +39,6 @@ CREATE TABLE IF NOT EXISTS events (
     receipt_json BLOB NOT NULL,
     PRIMARY KEY (project_id, sequence)
 );
-
-CREATE TABLE IF NOT EXISTS drafts (
-    project_id TEXT NOT NULL,
-    draft_id TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    body BLOB NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (project_id, draft_id)
-);
-
-CREATE INDEX IF NOT EXISTS drafts_project_idx ON drafts (project_id, updated_at DESC);
 `
 
 type Cache struct {
@@ -370,104 +358,10 @@ func (c *Cache) VerifyRange(ctx context.Context, projectID string, from, to uint
 	return rows.Err()
 }
 
-func (c *Cache) SaveDraft(ctx context.Context, draft controlplane.Draft) error {
-	if strings.TrimSpace(draft.ProjectID) == "" || strings.TrimSpace(draft.ID) == "" {
-		return &controlplane.Error{Code: controlplane.CodeValidation, Message: "project and draft ID are required"}
-	}
-	switch draft.Kind {
-	case "document", "message", "artifact":
-	default:
-		return &controlplane.Error{Code: controlplane.CodeValidation, Message: "draft kind must be document, message, or artifact"}
-	}
-	if len(draft.Body) == 0 || len(draft.Body) > controlplane.MaxDraftBytes {
-		return &controlplane.Error{Code: controlplane.CodeValidation, Message: fmt.Sprintf("draft must contain 1 to %d bytes", controlplane.MaxDraftBytes)}
-	}
-	var count int
-	var bytes int64
-	if err := c.db.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(LENGTH(body)),0) FROM drafts WHERE project_id=?`,
-		draft.ProjectID).Scan(&count, &bytes); err != nil {
-		return err
-	}
-	var existingBytes int64
-	existing := false
-	if err := c.db.QueryRowContext(ctx, `SELECT LENGTH(body) FROM drafts WHERE project_id=? AND draft_id=?`,
-		draft.ProjectID, draft.ID).Scan(&existingBytes); err == nil {
-		existing = true
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if !existing && count >= controlplane.MaxDraftsPerProject {
-		return &controlplane.Error{Code: controlplane.CodeRateLimited, Message: "local draft count limit reached"}
-	}
-	if bytes-existingBytes+int64(len(draft.Body)) > controlplane.MaxDraftStorageBytes {
-		return &controlplane.Error{Code: controlplane.CodeRateLimited, Message: "local draft storage limit reached"}
-	}
-	now := c.now()
-	if draft.CreatedAt.IsZero() {
-		draft.CreatedAt = now
-	}
-	draft.UpdatedAt = now
-	_, err := c.db.ExecContext(ctx, `INSERT INTO drafts (project_id,draft_id,kind,body,created_at,updated_at)
-		VALUES (?,?,?,?,?,?) ON CONFLICT(project_id,draft_id) DO UPDATE SET
-		kind=excluded.kind,body=excluded.body,updated_at=excluded.updated_at`,
-		draft.ProjectID, draft.ID, draft.Kind, draft.Body,
-		draft.CreatedAt.Format(time.RFC3339Nano), draft.UpdatedAt.Format(time.RFC3339Nano))
-	return err
-}
-
-func (c *Cache) Drafts(ctx context.Context, projectID string, limit int) ([]controlplane.Draft, error) {
-	if limit <= 0 {
-		limit = controlplane.DefaultPageSize
-	}
-	if limit > controlplane.MaxPageSize {
-		return nil, &controlplane.Error{Code: controlplane.CodeValidation, Message: "draft limit is too large"}
-	}
-	rows, err := c.db.QueryContext(ctx, `SELECT draft_id,kind,body,created_at,updated_at
-		FROM drafts WHERE project_id=? ORDER BY updated_at DESC LIMIT ?`, projectID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var drafts []controlplane.Draft
-	for rows.Next() {
-		var draft controlplane.Draft
-		var created, updated string
-		draft.ProjectID = projectID
-		if err = rows.Scan(&draft.ID, &draft.Kind, &draft.Body, &created, &updated); err != nil {
-			return nil, err
-		}
-		draft.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-		draft.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
-		drafts = append(drafts, draft)
-	}
-	return drafts, rows.Err()
-}
-
-// DeleteDraft removes one draft, releasing the count and byte quota it held.
-// Mirrors internal/draftstore.Store.DeleteDraft exactly -- the two stores
-// back the same CLI surface in personal and service mode respectively, so a
-// behavioural difference between them would surface as the same command
-// behaving differently depending on whether a daemon is running.
-func (c *Cache) DeleteDraft(ctx context.Context, projectID, draftID string) error {
-	if strings.TrimSpace(projectID) == "" || strings.TrimSpace(draftID) == "" {
-		return &controlplane.Error{Code: controlplane.CodeValidation, Message: "project and draft ID are required"}
-	}
-	result, err := c.db.ExecContext(ctx, `DELETE FROM drafts WHERE project_id=? AND draft_id=?`, projectID, draftID)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
-		return &controlplane.Error{Code: controlplane.CodeValidation, Message: fmt.Sprintf("draft %q not found", draftID)}
-	}
-	return nil
-}
-
-// PurgeProject removes all cached rows (drafts, events, and projected state)
-// for projectID from the SQLite cache file at path, if the file exists.
+// PurgeProject removes all cached rows (events and projected state) for
+// projectID from the SQLite cache file at path, if the file exists. Caches
+// written before drafts moved to internal/draftstore can still hold a drafts
+// table; its rows for the project are removed too.
 func PurgeProject(path, projectID string) error {
 	path = strings.TrimSpace(path)
 	projectID = strings.TrimSpace(projectID)

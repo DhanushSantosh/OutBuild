@@ -128,17 +128,6 @@ func IsBuiltInProvider(name string) bool {
 // project-derived ProviderSet wherever state is available.
 func KnownProviders() []string { return BuiltInProviders().Names() }
 
-// IsKnownProvider reports whether name is a built-in provider.
-func IsKnownProvider(name string) bool { return BuiltInProviders().Has(name) }
-
-// ProviderOf reads an agent actor ID against the built-in providers.
-func ProviderOf(actorID string) (string, bool) { return BuiltInProviders().ProviderOf(actorID) }
-
-// ValidateAgentActorID checks an agent actor ID against the built-ins.
-func ValidateAgentActorID(actorID string) error {
-	return BuiltInProviders().ValidateAgentActorID(actorID)
-}
-
 // actorSuffix matches the optional part after "<provider>-". Lower case so
 // two principals cannot differ only by case, which reads as the same
 // identity to a human scanning a table.

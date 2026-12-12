@@ -168,7 +168,7 @@ func TestAgentIdentityIsolation(t *testing.T) {
 	agentProfile.PrincipalType = ""
 	user.Profiles[cfg.ProjectID+":codex-one"] = agentProfile
 	user.ActiveProfile = cfg.ProjectID + ":codex-one"
-	if err = identity.SaveUserConfig(user); err != nil {
+	if err = saveUserConfig(user); err != nil {
 		t.Fatal(err)
 	}
 	signedBy("owner", post("after-agent-primary")...)

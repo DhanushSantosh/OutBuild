@@ -24,6 +24,9 @@ func legacyLayoutProject(t *testing.T) string {
 	if _, err := runtimeinit.Initialize(context.Background(), runtimeinit.Config{ProjectRoot: root, Owner: "owner", Mode: "personal"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Dir(runtimeinit.LegacyDatabasePath(root)), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(runtimeinit.DatabasePath(root), runtimeinit.LegacyDatabasePath(root)); err != nil {
 		t.Fatal(err)
 	}

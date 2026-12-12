@@ -26,8 +26,6 @@ const (
 	MaxDraftBytes         = 5 * 1024 * 1024
 	MaxDraftsPerProject   = 1_000
 	MaxDraftStorageBytes  = 50 * 1024 * 1024
-	DefaultClaimLease     = 15 * time.Minute
-	MaxClaimLease         = time.Hour
 	CommandClockSkew      = 5 * time.Minute
 	DefaultRequestTimeout = 15 * time.Second
 )

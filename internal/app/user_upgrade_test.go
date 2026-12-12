@@ -271,7 +271,7 @@ func registerProjectProfile(t *testing.T, root string) {
 		Name: filepath.Base(root), ProjectID: filepath.Base(root),
 		Actor: "owner", ProjectRoot: root,
 	}
-	if err = identity.SaveUserConfig(config); err != nil {
+	if err = saveUserConfig(config); err != nil {
 		t.Fatal(err)
 	}
 }

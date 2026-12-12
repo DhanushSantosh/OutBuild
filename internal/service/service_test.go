@@ -621,7 +621,7 @@ func TestRegisterRecordsAgentProfileWithoutSelectingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	before.ActiveProfile = ""
-	if err := identity.SaveUserConfig(before); err != nil {
+	if err := identity.UpdateUserConfig(func(c *identity.UserConfig) error { *c = before; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Register("claude-new-agent", "", model.PrincipalAgent); err != nil {

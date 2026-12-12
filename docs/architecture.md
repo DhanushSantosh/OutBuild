@@ -47,9 +47,11 @@ messages and recipients, approvals, decisions, documents, and artifacts have
 normalized current-state projections. Git never
 participates in mutation success.
 
-A per-user daemon is the only local cache writer. It resumes bounded event
-pages into a SQLite WAL database and exposes cached freshness, connectivity,
-server sequence, and cache sequence over a Unix socket or Windows named pipe.
+In Team mode, a per-user daemon is the only local cache writer. It resumes
+bounded event pages into a SQLite WAL database and exposes cached freshness,
+connectivity, server sequence, and cache sequence over a Unix socket or
+Windows named pipe. In Personal mode, the project daemon reads state, history,
+and verification directly from the project database and keeps no cache copy.
 Governed mutations require the authority. Offline documents, message bodies,
 and artifact metadata are explicitly bounded drafts, not events or current
 truth.

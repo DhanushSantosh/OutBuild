@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/draftstore"
 	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/remote"
@@ -82,10 +83,23 @@ func TestDeleteDraftRouteRemovesTheDraft(t *testing.T) {
 	handler := instance.Handler()
 	ctx := context.Background()
 
+	// With no draft store installed, the routes refuse instead of guessing.
+	refused := httptest.NewRecorder()
+	handler.ServeHTTP(refused, httptest.NewRequest(http.MethodGet, "/v1/projects/project/drafts", nil))
+	if refused.Code == http.StatusOK {
+		t.Fatalf("drafts without a store returned 200: %s", refused.Body.String())
+	}
+	drafts, err := draftstore.Open(filepath.Join(t.TempDir(), "drafts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer drafts.Close()
+	instance.SetDraftStore(drafts)
+
 	// A draft ID needing escaping proves the client and the route agree on
 	// encoding rather than both happening to be lenient about plain IDs.
 	const draftID = "draft/one"
-	if err = cache.SaveDraft(ctx, controlplane.Draft{
+	if err = drafts.SaveDraft(ctx, controlplane.Draft{
 		ProjectID: "project", ID: draftID, Kind: "document", Body: json.RawMessage(`{"title":"Draft"}`),
 	}); err != nil {
 		t.Fatal(err)
@@ -97,12 +111,12 @@ func TestDeleteDraftRouteRemovesTheDraft(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("delete returned %d: %s", recorder.Code, recorder.Body.String())
 	}
-	drafts, err := cache.Drafts(ctx, "project", 10)
+	remaining, err := drafts.Drafts(ctx, "project", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(drafts) != 0 {
-		t.Fatalf("expected the draft to be gone, got %#v", drafts)
+	if len(remaining) != 0 {
+		t.Fatalf("expected the draft to be gone, got %#v", remaining)
 	}
 
 	// Deleting it again must surface the store's error, not a blanket 200.

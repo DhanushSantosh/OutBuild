@@ -87,8 +87,8 @@ func TestTestDaemonLauncherPreservesEarlyExitLogAfterParentClosesWriter(t *testi
 		t.Fatal(err)
 	}
 	// Force a genuine daemon.Run failure before the named pipe/socket binds.
-	// Only this isolated fixture's projection is deliberately invalidated.
-	if err := os.WriteFile(runtimeinit.ProjectionPath(root), []byte("not a SQLite database"), 0o600); err != nil {
+	// Only this isolated fixture's project database is deliberately invalidated.
+	if err := os.WriteFile(runtimeinit.DatabasePath(root), []byte("not a SQLite database"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	logPath := filepath.Join(configDir, "daemon.log")

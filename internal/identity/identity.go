@@ -25,11 +25,6 @@ const (
 	PersonalAuthorityActor = "__personal_authority__"
 )
 
-const (
-	hostIDFileName = "host-id"
-	hostIDBytes    = 16
-)
-
 type Credential struct {
 	ProjectID  string `json:"project_id"`
 	Actor      string `json:"actor"`
@@ -402,7 +397,6 @@ func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 type UserConfig struct {
 	ActiveProfile string             `json:"active_profile,omitempty"`
 	UpdateChannel string             `json:"update_channel"`
-	CheckUpdates  bool               `json:"check_updates"`
 	Profiles      map[string]Profile `json:"profiles"`
 	// Warnings reports what loading changed, for the caller to show.
 	Warnings []string `json:"-"`
@@ -470,72 +464,6 @@ func ConfigDir() (string, error) {
 	return filepath.Join(d, "outbuild"), nil
 }
 
-func LoadOrCreateHostID() (string, error) {
-	directory, err := ConfigDir()
-	if err != nil {
-		return "", err
-	}
-	if err = os.MkdirAll(directory, 0o700); err != nil {
-		return "", err
-	}
-	path := filepath.Join(directory, hostIDFileName)
-	read := func() (string, error) { return readHostID(path, true) }
-	if value, readErr := read(); readErr == nil {
-		return value, nil
-	} else if !os.IsNotExist(readErr) {
-		return "", readErr
-	}
-	random := make([]byte, hostIDBytes)
-	if _, err = rand.Read(random); err != nil {
-		return "", err
-	}
-	value := hex.EncodeToString(random)
-	file, createErr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if createErr != nil {
-		if os.IsExist(createErr) {
-			return read()
-		}
-		return "", createErr
-	}
-	if _, err = file.WriteString(value + "\n"); err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil {
-		return "", err
-	}
-	if closeErr != nil {
-		return "", closeErr
-	}
-	return value, nil
-}
-
-func LoadHostID() (string, error) {
-	directory, err := ConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return readHostID(filepath.Join(directory, hostIDFileName), false)
-}
-
-func readHostID(path string, securePermissions bool) (string, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	value := strings.TrimSpace(string(raw))
-	decoded, err := hex.DecodeString(value)
-	if err != nil || len(decoded) != hostIDBytes {
-		return "", errors.New("outbuild host ID is malformed")
-	}
-	if securePermissions {
-		if err = os.Chmod(path, 0o600); err != nil {
-			return "", err
-		}
-	}
-	return value, nil
-}
-
 // LoadUserConfig reads the user profile index. If it needs migration,
 // UpdateUserConfig rereads and rewrites the current file under the config lock.
 func LoadUserConfig() (UserConfig, error) {
@@ -573,16 +501,6 @@ func UpdateUserConfig(update func(*UserConfig) error) error {
 		return err
 	}
 	return writeUserConfig(d, c)
-}
-
-// SaveUserConfig replaces the whole profile index under the config lock.
-// Code that changes part of the index must use UpdateUserConfig instead, so
-// it applies its change to the current file rather than a stale copy.
-func SaveUserConfig(c UserConfig) error {
-	return UpdateUserConfig(func(current *UserConfig) error {
-		*current = c
-		return nil
-	})
 }
 
 // LockCredential takes an exclusive cross-process lock for creating

@@ -132,18 +132,6 @@ func TestOrchestratorGrantApprovalHelpersAreCopyPasteable(t *testing.T) {
 	}
 }
 
-func TestContainsString(t *testing.T) {
-	if !containsString([]string{"a", "b"}, "b") {
-		t.Fatal("expected containsString to find a present value")
-	}
-	if containsString([]string{"a", "b"}, "claude-c") {
-		t.Fatal("expected containsString to reject an absent value")
-	}
-	if containsString(nil, "a") {
-		t.Fatal("expected containsString to fail closed on a nil slice")
-	}
-}
-
 // -- agent.register / agent.rename --------------------------------------
 
 func TestAgentRegisterRejectsDuplicateAndInvalidPayload(t *testing.T) {

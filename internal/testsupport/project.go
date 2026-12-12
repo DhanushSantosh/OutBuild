@@ -74,7 +74,7 @@ func StartPersonalProject(t testing.TB) (*service.Service, string) {
 		defer close(daemonStopped)
 		_ = daemon.Run(ctx, daemon.RunConfig{
 			ServicePublicKey: config.ServicePublicKey,
-			CachePath:        runtimeinit.ProjectionPath(root), Endpoint: config.DaemonEndpoint,
+			DraftPath:        runtimeinit.DraftPath(root), Endpoint: config.DaemonEndpoint,
 			RuntimeMode: "personal", PersonalDatabase: runtimeinit.DatabasePath(root),
 			ServicePrivateKey: authorityCredential.PrivateKey, ProjectID: config.ProjectID,
 			ProjectRoot: root, ConnectorConfigPath: os.Getenv("OUTBUILD_CONNECTOR_CONFIG"),
@@ -88,7 +88,8 @@ func StartPersonalProject(t testing.TB) (*service.Service, string) {
 			t.Errorf("personal daemon did not stop before test cleanup")
 			return
 		}
-		waitForFileHandleRelease(runtimeinit.ProjectionPath(root))
+		waitForFileHandleRelease(runtimeinit.DatabasePath(root))
+		waitForFileHandleRelease(runtimeinit.DraftPath(root))
 	})
 	client, err := daemonclient.New(config.DaemonEndpoint, time.Second)
 	if err != nil {
@@ -106,15 +107,15 @@ func StartPersonalProject(t testing.TB) (*service.Service, string) {
 }
 
 // waitForFileHandleRelease gives Windows a brief window to actually release
-// the SQLite cache file's handles after Cache.Close() returns. db.Close()
-// is synchronous, but the cache runs in WAL mode (PRAGMA journal_mode=WAL,
-// internal/localcache/cache.go), which keeps "-wal"/"-shm" sidecar files
+// a SQLite file's handles after the daemon closes it. db.Close() is
+// synchronous, but the project databases run in WAL mode, which keeps
+// "-wal"/"-shm" sidecar files
 // alongside the main db file -- on Windows the OS can lag a moment behind
 // the driver-level close before those handles are actually free, which
 // intermittently failed t.TempDir()'s own RemoveAll cleanup (registered
 // before this one, so it runs after) with "The process cannot access the
-// file because it is being used by another process" on
-// personal-projection.db (confirmed live in CI:
+// file because it is being used by another process" on the daemon's
+// SQLite files (confirmed live in CI, then on personal-projection.db:
 // TestGrantingOrchestratorRoleRequiresHumanPrincipal, windows-latest). This
 // is a no-op on POSIX, where the handle is already gone by the time
 // Close() returns.

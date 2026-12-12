@@ -448,7 +448,7 @@ func TestMain(testingMain *testing.M) {
 		}
 		// Capture environment-dependent configuration before starting the
 		// goroutine, just as exec.Start captures a subprocess's environment.
-		runConfig := serveRunConfig(projectRoot, config, runtimeinit.ProjectionPath(projectRoot), credential.PrivateKey)
+		runConfig := serveRunConfig(projectRoot, config, runtimeinit.LegacyProjectionPath(projectRoot), credential.PrivateKey)
 		done := make(chan struct{})
 		testDaemonRuns.Store(projectRoot, done)
 		go func() {
@@ -776,7 +776,7 @@ func testEnsureDaemonReplacesIncompatibleDaemon(t *testing.T, startupDelay time.
 			}
 		}
 		staleRunErr = daemon.Run(staleCtx, daemon.RunConfig{
-			ServicePublicKey: config.ServicePublicKey, CachePath: runtimeinit.ProjectionPath(root),
+			ServicePublicKey: config.ServicePublicKey, CachePath: runtimeinit.LegacyProjectionPath(root),
 			Endpoint: config.DaemonEndpoint, RuntimeMode: "personal", PersonalDatabase: runtimeinit.DatabasePath(root),
 			ServicePrivateKey: credential.PrivateKey, ProjectID: config.ProjectID,
 			ProductVersion: "stale-version", BuildID: "stale-build",
@@ -966,7 +966,7 @@ func TestProfileListDoesNotRequireInitializedProject(t *testing.T) {
 		Actor:       "owner",
 		ProjectRoot: filepath.Join(t.TempDir(), "missing-project"),
 	}
-	if err := identity.SaveUserConfig(identity.UserConfig{
+	if err := saveUserConfig(identity.UserConfig{
 		ActiveProfile: profile.Name,
 		Profiles:      map[string]identity.Profile{profile.Name: profile},
 	}); err != nil {

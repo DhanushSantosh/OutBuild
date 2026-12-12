@@ -101,22 +101,10 @@ func bootstrapDemoService() (*service.Service, error) {
 		return nil, fmt.Errorf("construct in-process daemon: %w", err)
 	}
 	d.SetPersonalMode(true)
-	// daemon.New already defaults draftStorage to cache (see its own struct
-	// literal, "draftStorage: cache") -- unlike internal/daemon/run.go's real
-	// daemon-start path, which calls SetDraftStore to install a genuinely
-	// separate on-disk internal/draftstore, this demo has no second draft
-	// store: *wasmdemo.MemoryCache implements draftStore itself (SaveDraft/
-	// Drafts) precisely so it can double as one. This call is therefore a
-	// no-op relative to New's default -- confirmed empirically, not just by
-	// reading the struct literal: cmd/outbuild-tui-wasm/bootstrap_test.go's
-	// TestBootstrapDemoServiceDraftsDoesNotPanic exercises the exact real
-	// call chain tui.New takes (Service.Drafts -> daemonclient -> the
-	// in-process HTTP handler -> d.draftStorage.Drafts) with and without this
-	// line and passes either way. It's made explicit anyway, alongside
-	// SetPersonalMode/SetIdentity, purely so this wiring sequence reads as a
-	// complete, self-documenting reproduction of run.go's real one rather
-	// than one relying silently on an internal default a future reader might
-	// not notice.
+	// The daemon has no draft store until one is installed. The demo has no
+	// separate on-disk internal/draftstore: *wasmdemo.MemoryCache implements
+	// the draft methods itself so it can serve as one.
+	// TestBootstrapDemoServiceDraftsDoesNotPanic covers this call chain.
 	d.SetDraftStore(cache)
 
 	remote, err := daemonclient.NewWithTransport(
@@ -208,20 +196,19 @@ func bootstrapProject(
 	config.ManagedFileHashes = store.ManagedHashes(config)
 
 	runtimePath := filepath.Join(root, store.Runtime)
-	// "cache" mirrors internal/runtimeinit.go's writeRuntimeFiles. Of that
-	// function's other three directories ("artifacts/sha256", "data",
-	// "tmp"), only "artifacts/sha256" is actually reachable from the live
-	// TUI: service.Service.AddArtifact (internal/service/service.go, wired
+	// Of internal/runtimeinit.go's writeRuntimeFiles directories
+	// ("artifacts/sha256", "data", "tmp"), only "artifacts/sha256" is
+	// reachable from the live TUI: service.Service.AddArtifact (internal/service/service.go, wired
 	// to internal/tui/artifacts.go) writes directly to
 	// filepath.Join(root, store.Runtime, "artifacts", "sha256", sum) via
 	// os.WriteFile with no MkdirAll of its own -- it assumes a real
 	// project's directory already exists. "data" and "tmp" have no
 	// reachable caller anywhere in internal/service or internal/tui (grepped
 	// for both literal path segments across both packages; the only
-	// callers of DraftPath/ProjectionPath/DatabasePath are runtimeinit and
+	// callers of DraftPath/DatabasePath are runtimeinit and
 	// daemon.Run, neither of which this in-process demo daemon uses), so
 	// they are deliberately left out rather than created speculatively.
-	for _, directory := range []string{"cache", filepath.Join("artifacts", "sha256")} {
+	for _, directory := range []string{filepath.Join("artifacts", "sha256")} {
 		if err = os.MkdirAll(filepath.Join(runtimePath, directory), 0o700); err != nil {
 			return nil, err
 		}

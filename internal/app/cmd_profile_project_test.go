@@ -70,9 +70,21 @@ func seedCacheProject(t *testing.T, cachePath, projectID string, signer *control
 	if err = cache.Apply(context.Background(), event, receipt); err != nil {
 		t.Fatal(err)
 	}
-	if err = cache.SaveDraft(context.Background(), controlplane.Draft{
-		ProjectID: projectID, ID: "draft-1", Kind: "message", Body: []byte(`{"subject":"s"}`),
-	}); err != nil {
+	// Caches written before drafts moved to internal/draftstore also held a
+	// drafts table; removing a project must clear its rows there too.
+	db, err := sql.Open("sqlite", cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS drafts (project_id TEXT NOT NULL, draft_id TEXT NOT NULL,
+		kind TEXT NOT NULL, body BLOB NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+		PRIMARY KEY (project_id, draft_id))`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err = db.Exec(`INSERT INTO drafts VALUES (?,?,?,?,?,?)`,
+		projectID, "draft-1", "message", []byte(`{"subject":"s"}`), now, now); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -116,7 +128,7 @@ func TestProfileRelocateAndRemoveProject(t *testing.T) {
 	// Seed user config pointing proj-moved at a missing path, plus a deleted project.
 	missingOldPath := filepath.Join(t.TempDir(), "OldAgentComms")
 	deletedPath := filepath.Join(t.TempDir(), "GoneProject")
-	if err := identity.SaveUserConfig(identity.UserConfig{
+	if err := saveUserConfig(identity.UserConfig{
 		ActiveProfile: "proj-deleted:owner",
 		Profiles: map[string]identity.Profile{
 			"proj-moved:owner":   {Name: "proj-moved:owner", ProjectID: "proj-moved", Actor: "owner", ProjectRoot: missingOldPath},
@@ -273,7 +285,7 @@ func TestProfileUseAcceptsOneName(t *testing.T) {
 	config := identity.UserConfig{Profiles: map[string]identity.Profile{
 		name: {Name: name, ProjectID: "proj-fixture", Actor: "alex", PrincipalType: identity.PrincipalTypeHuman},
 	}}
-	if err := identity.SaveUserConfig(config); err != nil {
+	if err := saveUserConfig(config); err != nil {
 		t.Fatal(err)
 	}
 	tests := []struct {
@@ -320,7 +332,7 @@ func TestAutoRelocateStaleProfilesOnProjectAccess(t *testing.T) {
 	writeTestProjectConfig(t, copiedDir, "proj-copied")
 
 	missingOldPath := filepath.Join(t.TempDir(), "OldProjectPath")
-	if err := identity.SaveUserConfig(identity.UserConfig{
+	if err := saveUserConfig(identity.UserConfig{
 		Profiles: map[string]identity.Profile{
 			"proj-auto:owner":   {Name: "proj-auto:owner", ProjectID: "proj-auto", Actor: "owner", ProjectRoot: missingOldPath},
 			"proj-auto:codex":   {Name: "proj-auto:codex", ProjectID: "proj-auto", Actor: "codex", ProjectRoot: missingOldPath},

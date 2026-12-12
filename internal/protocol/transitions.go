@@ -1097,12 +1097,3 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 	}
 	return payload, nil
 }
-
-func containsString(values []string, expected string) bool {
-	for _, value := range values {
-		if value == expected {
-			return true
-		}
-	}
-	return false
-}

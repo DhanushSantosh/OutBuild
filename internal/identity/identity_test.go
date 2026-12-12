@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -246,29 +245,6 @@ func TestLoadUserConfigMigratesPreR5Fields(t *testing.T) {
 	}
 	if len(config.Profiles) != 2 {
 		t.Fatalf("migration must keep profiles: %+v", config.Profiles)
-	}
-}
-
-func TestHostIDIsRandomStableAndPrivate(t *testing.T) {
-	configDir := t.TempDir()
-	t.Setenv("OUTBUILD_CONFIG_DIR", configDir)
-	first, err := LoadOrCreateHostID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := LoadOrCreateHostID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first == "" || first != second {
-		t.Fatalf("host ID was not stable: first=%q second=%q", first, second)
-	}
-	info, err := os.Stat(filepath.Join(configDir, hostIDFileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		t.Fatalf("host ID permissions=%#o, want 0600", info.Mode().Perm())
 	}
 }
 

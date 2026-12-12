@@ -131,6 +131,16 @@ func Inspect(root, version, buildID string) (Plan, store.Config, error) {
 			})
 		}
 	}
+	if config.RuntimeMode == "personal" {
+		if _, statErr := os.Stat(runtimeinit.LegacyProjectionPath(root)); statErr == nil {
+			plan.Actions = append(plan.Actions, Action{
+				Component: "projection_cache", From: runtimeinit.LegacyProjectionPath(root),
+				Operation: "remove the cache copy; history stays in the project database", Automatic: true,
+			})
+		} else if !os.IsNotExist(statErr) {
+			return plan, config, statErr
+		}
+	}
 	databaseVersions, versionErr := inspectDatabases(root, config)
 	if versionErr != nil {
 		return plan, config, versionErr
@@ -352,7 +362,7 @@ func inspectDatabases(root string, config store.Config) ([]databaseVersion, erro
 	if pathErr != nil {
 		return nil, pathErr
 	}
-	if cachePath != "" {
+	if config.RuntimeMode != "personal" && cachePath != "" {
 		version, err := sqliteVersion(cachePath)
 		if err != nil {
 			return nil, err
@@ -583,6 +593,10 @@ func migrateDatabases(ctx context.Context, root string, config store.Config) err
 	if err != nil {
 		return err
 	}
+	if config.RuntimeMode == "personal" {
+		// A leftover cache copy is removed after drafts have moved out of it.
+		return nil
+	}
 	if _, statErr := os.Stat(cachePath); statErr == nil {
 		if err = foldDecisionsIntoDocuments(cachePath); err != nil {
 			return err
@@ -759,7 +773,7 @@ func migrateDrafts(ctx context.Context, root string, config store.Config) error 
 
 func projectionPath(root string, config store.Config) (string, error) {
 	if config.RuntimeMode == "personal" {
-		return filepath.Join(root, store.Runtime, "cache", "personal-projection.db"), nil
+		return runtimeinit.LegacyProjectionPath(root), nil
 	}
 	if configured := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH")); configured != "" {
 		return configured, nil

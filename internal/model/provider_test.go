@@ -16,7 +16,7 @@ func TestProviderOfAcceptsTheGrammarAndRejectsEverythingElse(t *testing.T) {
 		"claude-a-b-c":   "claude",
 	}
 	for id, wantProvider := range valid {
-		got, ok := ProviderOf(id)
+		got, ok := BuiltInProviders().ProviderOf(id)
 		if !ok || got != wantProvider {
 			t.Errorf("ProviderOf(%q) = (%q, %v), want (%q, true)", id, got, ok, wantProvider)
 		}
@@ -28,17 +28,17 @@ func TestProviderOfAcceptsTheGrammarAndRejectsEverythingElse(t *testing.T) {
 		"", "reviewer", "builder", "Claude", "Claude-Main", "claude_main",
 		"claude-", "claude-Main", "-claude", "gpt-4", "claudex",
 	} {
-		if provider, ok := ProviderOf(id); ok {
+		if provider, ok := BuiltInProviders().ProviderOf(id); ok {
 			t.Errorf("ProviderOf(%q) accepted as provider %q, want rejected", id, provider)
 		}
 	}
 }
 
 func TestValidateAgentActorIDExplainsTheFixRatherThanTheRule(t *testing.T) {
-	if err := ValidateAgentActorID("claude-main"); err != nil {
+	if err := BuiltInProviders().ValidateAgentActorID("claude-main"); err != nil {
 		t.Fatalf("a conforming ID must pass: %v", err)
 	}
-	err := ValidateAgentActorID("reviewer")
+	err := BuiltInProviders().ValidateAgentActorID("reviewer")
 	if err == nil {
 		t.Fatal("a bare role name must be rejected")
 	}
@@ -49,7 +49,7 @@ func TestValidateAgentActorIDExplainsTheFixRatherThanTheRule(t *testing.T) {
 	}
 	// Still rejected -- the grammar is lower case -- but the suggestion
 	// must be the normalized ID, not "claude-claude-main".
-	upper := ValidateAgentActorID("Claude-Main")
+	upper := BuiltInProviders().ValidateAgentActorID("Claude-Main")
 	if upper == nil {
 		t.Fatal("Claude-Main is not lower case and must be rejected")
 	}
@@ -66,7 +66,7 @@ func TestSuggestedReplacementsAreThemselvesValid(t *testing.T) {
 		"reviewer", "Reviewer", "builder", "  spaced  ", "UPPER", "agent-00",
 		"foo_bar", "x..y", "BAD ID", "claude-", "claude-BAD", "claude_main", "-lead", "",
 	} {
-		err := ValidateAgentActorID(bad)
+		err := BuiltInProviders().ValidateAgentActorID(bad)
 		if err == nil {
 			continue // legitimately valid; nothing to suggest
 		}
@@ -76,7 +76,7 @@ func TestSuggestedReplacementsAreThemselvesValid(t *testing.T) {
 			// have one, which the "use <provider>-<suffix>" wording handles.
 			continue
 		}
-		if vErr := ValidateAgentActorID(suggestion); vErr != nil {
+		if vErr := BuiltInProviders().ValidateAgentActorID(suggestion); vErr != nil {
 			t.Errorf("input %q was told to try %q, which is itself invalid: %v", bad, suggestion, vErr)
 		}
 	}
@@ -85,13 +85,13 @@ func TestSuggestedReplacementsAreThemselvesValid(t *testing.T) {
 // Specifically the cases that used to produce unusable advice.
 func TestPreviouslyMisleadingSuggestionsAreGone(t *testing.T) {
 	for _, bad := range []string{"foo_bar", "x..y", "BAD ID", "claude-BAD"} {
-		err := ValidateAgentActorID(bad)
+		err := BuiltInProviders().ValidateAgentActorID(bad)
 		if err == nil {
 			t.Fatalf("%q should be rejected", bad)
 		}
 		if contains(err.Error(), "try \"") {
 			suggestion, _ := BuiltInProviders().suggestedActorID(bad)
-			if vErr := ValidateAgentActorID(suggestion); vErr != nil {
+			if vErr := BuiltInProviders().ValidateAgentActorID(suggestion); vErr != nil {
 				t.Errorf("%q still offers the invalid suggestion %q", bad, suggestion)
 			}
 		}
@@ -157,7 +157,7 @@ func TestProviderSetsComeFromProjectState(t *testing.T) {
 		t.Fatalf("RecognizedProviders must still read aider-main, got %q, %v", provider, ok)
 	}
 	// The package-level helpers stay the built-in floor.
-	if IsKnownProvider("gemini") || ValidateAgentActorID("gemini-main") == nil {
+	if BuiltInProviders().Has("gemini") || BuiltInProviders().ValidateAgentActorID("gemini-main") == nil {
 		t.Fatal("package-level helpers must only know the built-ins")
 	}
 }

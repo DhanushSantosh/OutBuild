@@ -87,36 +87,37 @@ func Run(ctx context.Context, cfg RunConfig) error {
 	if cfg.DraftPath == "" {
 		cfg.DraftPath = filepath.Join(filepath.Dir(filepath.Dir(cfg.CachePath)), "data", "drafts.db")
 	}
-	cache, err := localcache.Open(cfg.CachePath, cfg.ServicePublicKey)
-	if err != nil {
-		return err
-	}
-	defer cache.Close()
-	var client authorityClient
-	var personalEngine *personalauthority.Engine
+	var instance *Daemon
+	var err error
 	if cfg.RuntimeMode == "personal" {
+		// Personal mode reads straight from the authority; it keeps no
+		// cache copy of the history (R1 D3).
 		signer, signerErr := controlplane.NewSigner(cfg.ServicePrivateKey)
 		if signerErr != nil {
 			return signerErr
 		}
-		personalEngine, err = personalauthority.Open(cfg.PersonalDatabase, signer)
-		if err != nil {
-			return err
+		personalEngine, openErr := personalauthority.Open(cfg.PersonalDatabase, signer)
+		if openErr != nil {
+			return openErr
 		}
 		defer personalEngine.Close()
-		client = personalEngine
+		if instance, err = NewPersonal(personalEngine); err != nil {
+			return err
+		}
 	} else {
+		cache, openErr := localcache.Open(cfg.CachePath, cfg.ServicePublicKey)
+		if openErr != nil {
+			return openErr
+		}
+		defer cache.Close()
 		remoteClient, remoteErr := remote.ForProject(cfg.AuthorityURL, controlplane.DefaultRequestTimeout, cfg.ProjectID, cfg.AuthorityToken, cfg.GrantStore)
 		if remoteErr != nil {
 			return remoteErr
 		}
-		client = remoteClient
+		if instance, err = New(cache, remoteClient); err != nil {
+			return err
+		}
 	}
-	instance, err := New(cache, client)
-	if err != nil {
-		return err
-	}
-	instance.SetPersonalMode(cfg.RuntimeMode == "personal")
 	instance.SetIdentity(cfg.RuntimeMode, cfg.ProjectID)
 	instance.SetCompatibility(cfg.ProductVersion, cfg.BuildID, cfg.ProjectFormatVersion, cfg.CacheSchemaVersion, cfg.DraftSchemaVersion)
 	drafts, err := draftstore.Open(cfg.DraftPath)

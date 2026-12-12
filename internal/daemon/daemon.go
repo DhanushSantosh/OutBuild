@@ -16,13 +16,17 @@ import (
 )
 
 const (
-	maxLocalBodyBytes   = controlplane.MaxCommandBytes + 16*1024
-	syncPageSize        = controlplane.MaxPageSize
-	syncTimeout         = 10 * time.Second
-	maxRuntimeListeners = 128
+	maxLocalBodyBytes = controlplane.MaxCommandBytes + 16*1024
+	syncPageSize      = controlplane.MaxPageSize
+	syncTimeout       = 10 * time.Second
 )
 
 type Daemon struct {
+	// history answers state, event, and verification reads. In Team mode it
+	// is the local cache; in Personal mode it is the authority itself.
+	history historyStore
+	// cache is the Team-mode mirror that commands and sync write into. It
+	// is nil in Personal mode, where there is nothing to mirror.
 	cache                cacheStore
 	remote               authorityClient
 	syncMu               sync.Mutex
@@ -51,14 +55,22 @@ type draftStore interface {
 	DeleteDraft(ctx context.Context, projectID, draftID string) error
 }
 
-type cacheStore interface {
+type historyStore interface {
 	VerifyRange(ctx context.Context, projectID string, from, to uint64) error
-	Apply(ctx context.Context, event controlplane.Event, receipt controlplane.Receipt) error
 	State(ctx context.Context, projectID string) (model.State, controlplane.ResultMetadata, error)
 	Events(ctx context.Context, projectID string, page controlplane.PageRequest) (controlplane.EventPage, error)
-	SaveDraft(ctx context.Context, draft controlplane.Draft) error
-	Drafts(ctx context.Context, projectID string, limit int) ([]controlplane.Draft, error)
-	DeleteDraft(ctx context.Context, projectID, draftID string) error
+}
+
+type cacheStore interface {
+	historyStore
+	Apply(ctx context.Context, event controlplane.Event, receipt controlplane.Receipt) error
+}
+
+// personalAuthority is the Personal engine: it commits commands and answers
+// reads from the same signed history.
+type personalAuthority interface {
+	authorityClient
+	historyStore
 }
 
 type syncState struct {
@@ -71,8 +83,18 @@ func New(cache cacheStore, client authorityClient) (*Daemon, error) {
 		return nil, errors.New("cache and authority client are required")
 	}
 	return &Daemon{
-		cache: cache, remote: client, syncing: map[string]*syncState{},
-		draftStorage: cache,
+		history: cache, cache: cache, remote: client, syncing: map[string]*syncState{},
+	}, nil
+}
+
+// NewPersonal serves a Personal project straight from its authority, with
+// no cache in between (R1 D3).
+func NewPersonal(authority personalAuthority) (*Daemon, error) {
+	if authority == nil {
+		return nil, errors.New("personal authority is required")
+	}
+	return &Daemon{
+		history: authority, remote: authority, personal: true, syncing: map[string]*syncState{},
 	}, nil
 }
 
@@ -139,10 +161,19 @@ func (d *Daemon) SetCompatibility(productVersion, buildID string, projectFormat,
 	d.draftSchemaVersion = draftSchema
 }
 
+// SetDraftStore installs the store behind the draft routes. Without one they
+// refuse every request.
 func (d *Daemon) SetDraftStore(store draftStore) {
-	if store != nil {
-		d.draftStorage = store
+	d.draftStorage = store
+}
+
+// requireDraftStore returns the installed draft store, or writes an error and
+// returns nil when there is none.
+func (d *Daemon) requireDraftStore(w http.ResponseWriter) draftStore {
+	if d.draftStorage == nil {
+		writeControlError(w, &controlplane.Error{Code: controlplane.CodeUnavailable, Message: "drafts are not available from this daemon"})
 	}
+	return d.draftStorage
 }
 
 func (d *Daemon) metadata(sequence uint64, receipt *controlplane.Receipt) controlplane.ResultMetadata {
@@ -166,7 +197,7 @@ func (d *Daemon) verify(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	if err := d.cache.VerifyRange(r.Context(), r.PathValue("project"), request.From, request.To); err != nil {
+	if err := d.history.VerifyRange(r.Context(), r.PathValue("project"), request.From, request.To); err != nil {
 		writeControlError(w, err)
 		return
 	}
@@ -187,7 +218,12 @@ func (d *Daemon) command(w http.ResponseWriter, r *http.Request) {
 		writeControlError(w, err)
 		return
 	}
-	if err = d.cache.Apply(r.Context(), event, receipt); err != nil {
+	// In Personal mode there is no cache: reads come from the authority that
+	// just committed the event.
+	if d.cache != nil {
+		err = d.cache.Apply(r.Context(), event, receipt)
+	}
+	if err != nil {
 		if syncErr := d.Sync(r.Context(), command.ProjectID); syncErr != nil {
 			writeControlError(w, &controlplane.Error{
 				Code: controlplane.CodeUnavailable,
@@ -231,13 +267,13 @@ func (d *Daemon) loadSelection(r *http.Request, projectID string, kinds []string
 	var state model.State
 	var metadata controlplane.ResultMetadata
 	var cacheErr error
-	reader, scoped := d.cache.(interface {
+	reader, scoped := d.history.(interface {
 		StateSelection(context.Context, string, []string, string) (model.State, controlplane.ResultMetadata, error)
 	})
 	if scoped && len(kinds) > 0 {
 		state, metadata, cacheErr = reader.StateSelection(r.Context(), projectID, kinds, id)
 	} else {
-		state, metadata, cacheErr = d.cache.State(r.Context(), projectID)
+		state, metadata, cacheErr = d.history.State(r.Context(), projectID)
 	}
 	if cacheErr != nil {
 		if syncErr != nil {
@@ -296,7 +332,7 @@ func (d *Daemon) events(w http.ResponseWriter, r *http.Request) {
 		writeControlError(w, err)
 		return
 	}
-	result, err := d.cache.Events(r.Context(), projectID, page)
+	result, err := d.history.Events(r.Context(), projectID, page)
 	if err != nil {
 		writeControlError(w, err)
 		return
@@ -309,7 +345,7 @@ func (d *Daemon) sync(w http.ResponseWriter, r *http.Request) {
 		writeControlError(w, err)
 		return
 	}
-	_, metadata, err := d.cache.State(r.Context(), r.PathValue("project"))
+	_, metadata, err := d.history.State(r.Context(), r.PathValue("project"))
 	if err != nil {
 		writeControlError(w, err)
 		return
@@ -327,7 +363,11 @@ func (d *Daemon) saveDraft(w http.ResponseWriter, r *http.Request) {
 		writeControlError(w, &controlplane.Error{Code: controlplane.CodeValidation, Message: "path and draft project IDs differ"})
 		return
 	}
-	if err := d.draftStorage.SaveDraft(r.Context(), draft); err != nil {
+	drafts := d.requireDraftStore(w)
+	if drafts == nil {
+		return
+	}
+	if err := drafts.SaveDraft(r.Context(), draft); err != nil {
 		writeControlError(w, err)
 		return
 	}
@@ -344,7 +384,11 @@ func (d *Daemon) drafts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	drafts, err := d.draftStorage.Drafts(r.Context(), r.PathValue("project"), limit)
+	store := d.requireDraftStore(w)
+	if store == nil {
+		return
+	}
+	drafts, err := store.Drafts(r.Context(), r.PathValue("project"), limit)
 	if err != nil {
 		writeControlError(w, err)
 		return
@@ -353,7 +397,11 @@ func (d *Daemon) drafts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) deleteDraft(w http.ResponseWriter, r *http.Request) {
-	if err := d.draftStorage.DeleteDraft(r.Context(), r.PathValue("project"), r.PathValue("draft")); err != nil {
+	drafts := d.requireDraftStore(w)
+	if drafts == nil {
+		return
+	}
+	if err := drafts.DeleteDraft(r.Context(), r.PathValue("project"), r.PathValue("draft")); err != nil {
 		writeControlError(w, err)
 		return
 	}
@@ -361,6 +409,9 @@ func (d *Daemon) deleteDraft(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) Sync(ctx context.Context, projectID string) error {
+	if d.cache == nil {
+		return nil // Personal reads come from the authority itself.
+	}
 	d.syncMu.Lock()
 	if current, exists := d.syncing[projectID]; exists {
 		d.syncMu.Unlock()

@@ -6,13 +6,17 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/localcache"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
 	"github.com/DhanushSantosh/OutBuild/internal/service"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 	_ "modernc.org/sqlite"
 )
@@ -192,7 +196,8 @@ func TestRebuildRefusesTamperedAuthorityHistory(t *testing.T) {
 
 func TestRebuildDropsAnUnverifiableCacheForRefetch(t *testing.T) {
 	root, _ := seedTimestampProject(t)
-	path := runtimeinit.ProjectionPath(root)
+	path := filepath.Join(t.TempDir(), "cache.db")
+	mirrorHistoryIntoCache(t, root, path)
 	tamperFirstMessageEvent(t, path)
 	if err := projectlifecycle.RebuildCacheSnapshots(context.Background(), path); err != nil {
 		t.Fatal(err)
@@ -208,6 +213,51 @@ func TestRebuildDropsAnUnverifiableCacheForRefetch(t *testing.T) {
 	}
 	if projects != 0 || events != 0 {
 		t.Fatalf("unverifiable cache project must be dropped for refetch: projects=%d events=%d", projects, events)
+	}
+}
+
+// mirrorHistoryIntoCache copies a project's signed history into a Team-style
+// local cache at path, the way a daemon's sync fills one.
+func mirrorHistoryIntoCache(t *testing.T, root, path string) {
+	t.Helper()
+	config, err := store.Open(root).Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority, err := sql.Open("sqlite", runtimeinit.DatabasePath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = authority.Close() }()
+	cache, err := localcache.Open(path, config.ServicePublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cache.Close() }()
+	rows, err := authority.Query(`SELECT event_json,receipt_json FROM events ORDER BY sequence`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var eventJSON, receiptJSON []byte
+		if err = rows.Scan(&eventJSON, &receiptJSON); err != nil {
+			t.Fatal(err)
+		}
+		var event controlplane.Event
+		var receipt controlplane.Receipt
+		if err = json.Unmarshal(eventJSON, &event); err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(receiptJSON, &receipt); err != nil {
+			t.Fatal(err)
+		}
+		if err = cache.Apply(context.Background(), event, receipt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -34,7 +34,7 @@ struct CommandDetailView: View {
             }
             .padding(16)
         }
-        .frame(width: 680, height: 520)
+        .frame(minWidth: 360, idealWidth: 640, minHeight: 280, idealHeight: 500)
         .interactiveDismissDisabled(running)
         .task {
             profiles = await OutBuildSystemClient.fetchGlobalProfiles()?.profiles?.values

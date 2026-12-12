@@ -214,6 +214,19 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tabs.fixedSize(horizontal: true, vertical: false)
+            Picker("Filter", selection: $selection) {
+                ForEach(options) { option in
+                    Text(label(option)).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+        }
+    }
+
+    private var tabs: some View {
         HStack(spacing: 4) {
             ForEach(options) { option in
                 let active = option == selection

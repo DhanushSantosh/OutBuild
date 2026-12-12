@@ -31,60 +31,85 @@ struct WorkspaceOverviewView: View {
         !["LOCAL", "ONLINE"].contains(status.integrity.connectivity)
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
-                header
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 18) {
-                        attentionSection.frame(minWidth: 270, maxWidth: .infinity, alignment: .topLeading)
-                        workSection.frame(minWidth: 225, maxWidth: .infinity, alignment: .topLeading)
-                    }
-                    VStack(alignment: .leading, spacing: 32) {
-                        attentionSection
-                        workSection
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    header
+                    if geometry.size.width >= 760 && !textSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: 32) {
+                            queues.frame(maxWidth: .infinity, alignment: .leading)
+                            Divider()
+                            projectContext.frame(width: 214, alignment: .leading)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 22) {
+                            projectContext
+                            Divider()
+                            queues
+                        }
                     }
                 }
+                .padding(.horizontal, geometry.size.width < 650 ? 22 : 34)
+                .padding(.vertical, 26)
+                .frame(maxWidth: 1100, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
             }
-            .padding(.horizontal, 36)
-            .padding(.vertical, 28)
-            .frame(maxWidth: 1000, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .outbuildScrollEdge(.top)
         }
-        .outbuildScrollEdge(.top)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(OutBuildTheme.windowCanvas)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text("Overview")
-                .font(.system(size: 26, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .center, spacing: 15) {
+            OutwardFrameMark(size: 40, showTile: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Workspace Overview")
+                    .font(.largeTitle.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(workspace.project?.lastPathComponent ?? "OutBuild")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 2)
+    }
+
+    private var queues: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            attentionSection
+            workSection
+        }
+    }
+
+    private var projectContext: some View {
+        VStack(alignment: .leading, spacing: 9) {
             Label {
                 Text(projectState)
-                    .foregroundStyle(.secondary)
             } icon: {
                 Image(systemName: projectStateIcon)
                     .foregroundStyle(status.integrity.verified && !isOffline ? OutBuildTheme.verified : OutBuildTheme.caution)
             }
-            .font(.callout)
-            if workspace.isReadOnly {
-                if workspace.profiles.isEmpty {
-                    Text("No local signing profile is available.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else {
-                    profilePicker
-                }
-            } else if let profile = workspace.selectedProfile {
-                HStack(spacing: 12) {
-                    Label("Signing as \(profile.actor)", systemImage: "signature")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    profilePicker
-                }
+            .font(.callout.weight(.medium))
+
+            if let profile = workspace.selectedProfile {
+                Label("Signing as \(profile.actor)", systemImage: "signature")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if workspace.profiles.isEmpty {
+                Text("No local signing profile is available.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                profilePicker
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -118,21 +143,45 @@ struct WorkspaceOverviewView: View {
             sectionHeading("Needs Attention", icon: "tray", link: "Open Inbox") {
                 workspace.jump(to: .section(.inbox))
             }
-            if attention.isEmpty {
+            if let next = attention.first {
+                Button {
+                    workspace.jump(to: .inbox(next.id))
+                } label: {
+                    HStack(alignment: .center, spacing: 13) {
+                        Image(systemName: next.kind.contains("APPROVAL") ? "checkmark.shield" : "tray.full")
+                            .font(.title3)
+                            .foregroundStyle(OutBuildTheme.signal)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(next.title).font(.headline)
+                            Text("\(next.sender) · \(next.kind.capitalized)")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(15)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+
+                ForEach(attention.dropFirst().prefix(4)) { item in
+                    overviewRow(item.title, detail: item.sender, icon: "circle.fill", tint: OutBuildTheme.caution) {
+                        workspace.jump(to: .inbox(item.id))
+                    }
+                }
+            } else {
                 Text(query.isEmpty ? "You’re caught up." : "No matching items.")
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(attention.prefix(5)) { item in
-                        overviewRow(item.title, detail: item.sender, icon: "circle.fill", tint: OutBuildTheme.caution) {
-                            workspace.jump(to: .inbox(item.id))
-                        }
-                    }
-                }
             }
         }
-        .modifier(OverviewQueueSurface())
     }
 
     private var workSection: some View {
@@ -164,7 +213,6 @@ struct WorkspaceOverviewView: View {
                 }
             }
         }
-        .modifier(OverviewQueueSurface())
     }
 
     private func sectionHeading(_ title: String, icon: String, link: String, action: @escaping () -> Void) -> some View {
@@ -189,12 +237,12 @@ struct WorkspaceOverviewView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
-                            .font(.system(size: 13, weight: .medium))
-                            .lineLimit(2)
+                            .font(.body.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(detail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 6)
                     Image(systemName: "chevron.right")
@@ -207,19 +255,5 @@ struct WorkspaceOverviewView: View {
             .buttonStyle(.plain)
             Divider()
         }
-    }
-}
-
-private struct OverviewQueueSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(OutBuildTheme.editorialCanvas, in: RoundedRectangle(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(OutBuildTheme.hairline)
-                    .allowsHitTesting(false)
-            }
     }
 }

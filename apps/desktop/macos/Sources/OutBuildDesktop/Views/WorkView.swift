@@ -164,59 +164,35 @@ struct WorkView: View {
         }
     }
 
-    /// Linear-benchmarked single-line 36pt operational scan row.
     private func taskRow(_ task: DetailedTask) -> some View {
         let selected = workspace.selectedTaskID == task.id
-        return HStack(spacing: 11) {
-            StatusGlyph(status: task.status, size: 13)
-                .frame(width: 16)
-
-            Text(task.id)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 170, alignment: .leading)
-
-            Text(task.title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let branch = task.branch, !branch.isEmpty {
-                Text(branch)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 160, alignment: .trailing)
-            }
-
-            Text(task.owner ?? "Unassigned")
-                .font(.system(size: 12))
-                .foregroundStyle(task.owner == nil ? .tertiary : .secondary)
-                .lineLimit(1)
-                .frame(width: 92, alignment: .trailing)
-
-            Text(OutBuildDates.shortStamp(task.updatedDate))
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(width: 34, alignment: .trailing)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.quaternary)
-        }
-        .padding(.horizontal, 28)
-        .frame(height: 36)
-        .background(selected ? OutBuildTheme.selectionFill : Color.clear)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        return Button {
             workspace.selectedTaskID = task.id
             navPath = [task.id]
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                StatusGlyph(status: task.status)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(task.title).font(.body.weight(.medium))
+                    Text([task.owner ?? "Unassigned", task.branch].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? OutBuildTheme.selectionFill : Color.clear)
+            .contentShape(Rectangle())
         }
-        .contextMenu {
-            taskContextMenu(task)
-        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu { taskContextMenu(task) }
     }
 
     @ViewBuilder

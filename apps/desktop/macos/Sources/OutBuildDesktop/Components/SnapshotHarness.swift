@@ -7,11 +7,10 @@ import SwiftUI
 @MainActor
 enum OutBuildSnapshotHarness {
     static func runIfRequested(workspace: Workspace) async {
-        guard let outputDir = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_DIR"],
-              !outputDir.isEmpty else { return }
-
-        let dirURL = URL(fileURLWithPath: outputDir, isDirectory: true)
-        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        let environment = ProcessInfo.processInfo.environment
+        let outputDir = environment["OUTBUILD_SNAPSHOT_DIR"]
+        let requestedWidth = environment["OUTBUILD_SNAPSHOT_WIDTH"].flatMap(Int.init)
+        guard outputDir?.isEmpty == false || requestedWidth != nil else { return }
 
         // Wait until project & full hydration settle (up to 6s)
         for _ in 0..<30 {
@@ -21,15 +20,19 @@ enum OutBuildSnapshotHarness {
         try? await Task.sleep(for: .milliseconds(350))
 
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) ?? NSApp.windows.first else {
-            NSApp.terminate(nil)
+            if outputDir?.isEmpty == false { NSApp.terminate(nil) }
             return
         }
 
-        let requestedWidth = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_WIDTH"].flatMap(Int.init)
-        let width = requestedWidth.map { min(max($0, 920), 1600) } ?? 1280
-        window.setContentSize(NSSize(width: width, height: 800))
+        let width = requestedWidth.map { min(max($0, 560), 1600) } ?? 1280
+        let requestedHeight = environment["OUTBUILD_SNAPSHOT_HEIGHT"].flatMap(Int.init)
+        let height = requestedHeight.map { min(max($0, 420), 1100) } ?? 800
+        window.setContentSize(NSSize(width: width, height: height))
         window.displayIfNeeded()
+        guard let outputDir, !outputDir.isEmpty else { return }
 
+        let dirURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
         let captures: [(String, Bool, WorkspaceSection, Bool, Bool)] = [
             ("00-projects-hub", true, .inbox, false, false),
             ("00-overview", false, .overview, false, false),
@@ -57,7 +60,7 @@ enum OutBuildSnapshotHarness {
             for (slug, showHub, sec, inspector, palette) in captures {
                 workspace.showProjectsHub = showHub
                 workspace.section = sec
-                workspace.showInspector = inspector
+                workspace.showInspector = inspector && width >= 870
                 workspace.showCommandPalette = palette
                 try? await Task.sleep(for: .milliseconds(280))
                 window.layoutIfNeeded()

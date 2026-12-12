@@ -11,6 +11,7 @@ struct DocumentsView: View {
     }
 
     @ObservedObject var workspace: Workspace
+    @State private var reading = false
     @State private var mode: Mode = .docs
     @State private var notifyDocID: String?
     @State private var supersedeDocID: String?
@@ -47,16 +48,17 @@ struct DocumentsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        AdaptiveReader(returnLabel: "Back to Documents", reading: $reading) {
             listColumn
-                .frame(width: 295)
-
-            Divider().overlay(OutBuildTheme.hairline)
-
+        } detail: {
             detailCanvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(OutBuildTheme.editorialCanvas)
+        .onChange(of: workspace.readerRequest, initial: true) {
+            if workspace.readerRequest == .documents {
+                reading = true
+                workspace.readerRequest = nil
+            }
+        }
         .sheet(item: Binding(
             get: { notifyDocID.map(DocIDBox.init) },
             set: { notifyDocID = $0?.id }
@@ -132,6 +134,7 @@ struct DocumentsView: View {
                         let selected = selectedDoc?.id == doc.id
                         Button {
                             workspace.selectedDocumentID = doc.id
+                            reading = true
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
@@ -183,6 +186,7 @@ struct DocumentsView: View {
                         let selected = selectedDraft?.id == draft.id
                         Button {
                             workspace.selectedDraftID = draft.id
+                            reading = true
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
@@ -226,6 +230,7 @@ struct DocumentsView: View {
                         let selected = selectedArtifact?.id == art.id
                         Button {
                             workspace.selectedArtifactID = art.id
+                            reading = true
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {

@@ -1,21 +1,18 @@
 import AppKit
 import SwiftUI
 
-struct CommandBrowserView: View {
+struct CommandDetailView: View {
     @ObservedObject var workspace: Workspace
-    @State private var commands: [CatalogCommand] = []
+    let command: CatalogCommand
+    @Environment(\.dismiss) private var dismiss
     @State private var profiles: [LocalProfile] = []
-    @State private var query = ""
-    @State private var selection: String?
     @State private var directory: URL?
     @State private var profileName = ""
     @State private var argumentText = ""
     @State private var result: OutBuildSystemClient.RawOutput?
     @State private var error: String?
-    @State private var loading = true
     @State private var running = false
 
-    private var command: CatalogCommand? { commands.first { $0.id == selection } }
     private var folder: URL? { directory ?? workspace.project }
     private var folderProfiles: [LocalProfile] {
         guard let folder else { return [] }
@@ -25,44 +22,24 @@ struct CommandBrowserView: View {
         }
     }
     private var profile: LocalProfile? { folderProfiles.first { $0.name == profileName } }
-    private var matches: [CatalogCommand] {
-        guard !query.isEmpty else { return commands }
-        return commands.filter { $0.path.localizedCaseInsensitiveContains(query) || $0.summary.localizedCaseInsensitiveContains(query) }
-    }
-
     var body: some View {
-        NavigationSplitView {
-            List(matches, selection: $selection) { entry in
-                Text(entry.label)
-                    .font(.system(.body, design: .monospaced))
-                    .lineLimit(1)
-                    .tag(entry.id)
+        VStack(spacing: 0) {
+            detail(command)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(running)
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Find a command")
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 360)
-            .disabled(running)
-        } detail: {
-            if loading {
-                ProgressView("Loading CLI commands")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let command {
-                detail(command)
-            } else if let error {
-                ContentUnavailableView {
-                    Label("CLI Catalog Unavailable", systemImage: "terminal")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button("Retry") { Task { await reload() } }
-                }
-            } else {
-                ContentUnavailableView("Choose a Command", systemImage: "terminal")
-            }
+            .padding(16)
         }
-        .task { await reload() }
-        .onChange(of: selection) {
-            argumentText = ""
-            clearResult()
+        .frame(width: 680, height: 520)
+        .interactiveDismissDisabled(running)
+        .task {
+            profiles = await OutBuildSystemClient.fetchGlobalProfiles()?.profiles?.values
+                .map(\.asLocalProfile).sorted { $0.name < $1.name } ?? []
+            useWorkspaceProfile()
         }
         .onChange(of: folder) {
             useWorkspaceProfile()
@@ -172,21 +149,6 @@ struct CommandBrowserView: View {
                 .disabled(running || (command.requires_project && folder == nil)
                     || (command.path == "outbuild init" && folder == nil))
             if running { ProgressView().controlSize(.small).accessibilityLabel("Running command") }
-        }
-    }
-
-    private func reload() async {
-        loading = true
-        defer { loading = false }
-        clearResult()
-        async let knownProfiles = OutBuildSystemClient.fetchGlobalProfiles()
-        do {
-            commands = try await OutBuildSystemClient.commandCatalog()
-            profiles = await knownProfiles?.profiles?.values.map(\.asLocalProfile).sorted { $0.name < $1.name } ?? []
-            selection = commands.first { $0.path == "outbuild version" }?.id
-            useWorkspaceProfile()
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 

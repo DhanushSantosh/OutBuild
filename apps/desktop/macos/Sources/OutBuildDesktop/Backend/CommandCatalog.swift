@@ -1,7 +1,7 @@
 import Foundation
 
-struct CatalogCommand: Decodable, Identifiable, Sendable {
-    struct Flag: Decodable, Identifiable, Sendable {
+struct CatalogCommand: Decodable, Identifiable, Hashable, Sendable {
+    struct Flag: Decodable, Identifiable, Hashable, Sendable {
         let name: String
         let shorthand: String?
         let usage: String
@@ -22,6 +22,14 @@ struct CatalogCommand: Decodable, Identifiable, Sendable {
     var id: String { path }
     var words: [String] { path.split(separator: " ").dropFirst().map(String.init) }
     var label: String { words.isEmpty ? "OutBuild" : words.joined(separator: " ") }
+
+    func matchesSearch(_ terms: [String]) -> Bool {
+        terms.allSatisfy { term in
+            path.localizedCaseInsensitiveContains(term)
+                || summary.localizedCaseInsensitiveContains(term)
+                || flags.contains { "--\($0.name)".localizedCaseInsensitiveContains(term) }
+        }
+    }
 
     func arguments(from input: String, useWorkspaceIdentity: Bool) throws -> [String] {
         let arguments = try CLIArguments.parse(input)

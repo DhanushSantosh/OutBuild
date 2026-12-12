@@ -127,19 +127,6 @@ struct OutBuildScrollEdgeModifier: ViewModifier {
     }
 }
 
-struct OutBuildSearchToolbarModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-                .searchToolbarBehavior(.automatic)
-                .searchPresentationToolbarBehavior(.avoidHidingContent)
-        } else {
-            content
-                .searchPresentationToolbarBehavior(.avoidHidingContent)
-        }
-    }
-}
-
 struct OutBuildGlassButtonModifier: ViewModifier {
     let prominent: Bool
     let tint: Color
@@ -275,10 +262,6 @@ struct StatusGlyph: View {
 extension View {
     func outbuildScrollEdge(_ edges: Edge.Set = .top) -> some View {
         modifier(OutBuildScrollEdgeModifier(edges: edges))
-    }
-
-    func outbuildSearchToolbar() -> some View {
-        modifier(OutBuildSearchToolbarModifier())
     }
 
     func outbuildGlassButton(prominent: Bool = false, tint: Color = OutBuildTheme.signal) -> some View {

@@ -16,11 +16,16 @@ final class NativeWorkspaceTests: XCTestCase {
 
         await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
         XCTAssertNil(workspace.error)
+        XCTAssertEqual(workspace.section, .overview)
         XCTAssertFalse(workspace.canAcknowledge)
         await workspace.selectProfile(profile)
         XCTAssertNil(workspace.error)
         XCTAssertTrue(workspace.canAcknowledge)
         XCTAssertEqual(workspace.actions[id]?.status, "PENDING")
+        let entry = try XCTUnwrap(workspace.allInboxEntries.first { $0.target == .action(id: id) })
+        workspace.jump(to: .inbox(entry.id))
+        XCTAssertEqual(workspace.section, .inbox)
+        XCTAssertEqual(workspace.selectedInboxID, entry.id)
         await workspace.verify()
         let original = try XCTUnwrap(workspace.verification)
         XCTAssertTrue(original.verified)
@@ -38,6 +43,12 @@ final class NativeWorkspaceTests: XCTestCase {
         )
         XCTAssertTrue(created, workspace.error ?? "Task creation failed")
 
+        workspace.jump(to: .section(.overview))
+        workspace.jump(to: .task("native-fixture-task"))
+        XCTAssertEqual(workspace.section, .work)
+        XCTAssertEqual(workspace.consumeTaskNavigation(), "native-fixture-task")
+        XCTAssertNil(workspace.consumeTaskNavigation())
+
         workspace.toggleWatchStream()
         defer { workspace.stopStreams() }
         for _ in 0..<60 {
@@ -49,6 +60,7 @@ final class NativeWorkspaceTests: XCTestCase {
 
         await workspace.openInteractive(URL(fileURLWithPath: secondPath, isDirectory: true))
         XCTAssertNil(workspace.error)
+        XCTAssertEqual(workspace.section, .overview)
         XCTAssertNil(workspace.selectedProfile)
         XCTAssertFalse(workspace.canAcknowledge)
         XCTAssertFalse(workspace.watchActive)

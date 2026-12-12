@@ -41,13 +41,6 @@ struct DesktopApp: App {
             OutBuildCommands(workspace: workspace)
         }
 
-        Window("CLI Commands", id: "cli-commands") {
-            CommandBrowserView(workspace: workspace)
-                .frame(minWidth: 760, minHeight: 540)
-                .preferredColorScheme(preferredScheme)
-        }
-        .defaultSize(width: 1000, height: 680)
-
         MenuBarExtra(isInserted: menuBarInsertedBinding) {
             MenuBarPopoverView(workspace: workspace) {
                 openWindow(id: "main")
@@ -86,7 +79,6 @@ private struct MenuBarIconView: View, Equatable {
 
 private struct OutBuildCommands: Commands {
     let workspace: Workspace
-    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
@@ -119,15 +111,20 @@ private struct OutBuildCommands: Commands {
             }
             .keyboardShortcut("0", modifiers: .command)
 
-            Button("Command Palette…") {
-                Task { @MainActor in
-                    workspace.showCommandPalette.toggle()
-                }
+            Button("Search OutBuild…") {
+                Task { @MainActor in workspace.openGlobalSearch() }
             }
             .keyboardShortcut("k", modifiers: .command)
 
-            Button("CLI Commands…") { openWindow(id: "cli-commands") }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
+            Button("Find CLI Command…") {
+                Task { @MainActor in workspace.openGlobalSearch(.cli) }
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+
+            Button("Filter Current View…") {
+                Task { @MainActor in workspace.openGlobalSearch(.currentView) }
+            }
+            .keyboardShortcut("f", modifiers: .command)
 
             Button("Toggle Inspector") {
                 Task { @MainActor in workspace.showInspector.toggle() }
@@ -162,6 +159,8 @@ private struct OutBuildCommands: Commands {
                 .keyboardShortcut("6", modifiers: .command)
             Button("Project") { Task { @MainActor in workspace.jump(to: .section(.project)) } }
                 .keyboardShortcut("7", modifiers: .command)
+            Button("Overview") { Task { @MainActor in workspace.jump(to: .section(.overview)) } }
+                .keyboardShortcut("8", modifiers: .command)
         }
     }
 }
@@ -174,7 +173,7 @@ private extension Workspace {
         }
         switch section {
         case .inbox: activeSheet = .composeMessage()
-        case .work: activeSheet = .createTask
+        case .overview, .work: activeSheet = .createTask
         case .documents: activeSheet = .createDocument
         case .activity: Task { await verify() }
         case .agents: activeSheet = .registerAgent
@@ -216,13 +215,12 @@ struct WorkspaceRootView: View {
             .navigationTitle(windowTitle)
             .navigationSubtitle(subtitleText)
             .toolbarTitleMenu { titleProjectMenu }
-            .searchable(text: $workspace.searchQuery, placement: .toolbar, prompt: "Filter")
-            .outbuildSearchToolbar()
             .toolbar { toolbarContent }
             .accessibilityHidden(workspace.showCommandPalette)
 
             if workspace.showCommandPalette {
                 CommandPaletteView(workspace: workspace, isPresented: $workspace.showCommandPalette)
+                    .id(workspace.globalSearchSession)
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
                     .zIndex(20)
             }
@@ -230,6 +228,9 @@ struct WorkspaceRootView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: workspace.showCommandPalette)
         .sheet(item: $workspace.activeSheet) { sheet in
             WorkspaceSheetRouter(workspace: workspace, sheet: sheet)
+        }
+        .sheet(item: $workspace.selectedCLICommand) { command in
+            CommandDetailView(workspace: workspace, command: command)
         }
         .sheet(item: $workspace.elevatedRequest) { req in
             ElevatedConfirmationSheet(workspace: workspace, request: req)
@@ -266,6 +267,7 @@ struct WorkspaceRootView: View {
     private var sidebar: some View {
         List(selection: sectionBinding) {
             // Primary focus group — no header (Linear / Things 3 rhythm)
+            sidebarRow(.overview, badge: 0)
             sidebarRow(.inbox, badge: workspace.totalAttentionCount)
             sidebarRow(.work, badge: 0)
 
@@ -636,11 +638,20 @@ struct WorkspaceRootView: View {
 
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
-                workspace.showCommandPalette.toggle()
+                workspace.openGlobalSearch()
             } label: {
-                Label("Command Palette", systemImage: "command")
+                Label("Search OutBuild", systemImage: "magnifyingglass")
             }
-            .help("Command Palette (⌘K)")
+            .help("Search OutBuild (⌘K)")
+
+            if !workspace.searchQuery.isEmpty {
+                Button {
+                    workspace.searchQuery = ""
+                } label: {
+                    Label("Clear Filter", systemImage: "line.3.horizontal.decrease.circle.fill")
+                }
+                .help("Clear filter: \(workspace.searchQuery)")
+            }
 
             Button {
                 if workspace.showProjectsHub || workspace.project == nil {
@@ -680,7 +691,7 @@ struct WorkspaceRootView: View {
     private var primaryCreateLabel: String {
         switch workspace.section {
         case .inbox: return "Compose Message"
-        case .work: return "New Task"
+        case .overview, .work: return "New Task"
         case .documents: return "New Document"
         case .activity: return "Verify Signed History"
         case .agents: return "Register Principal"
@@ -692,7 +703,7 @@ struct WorkspaceRootView: View {
     private var primaryCreateSymbol: String {
         switch workspace.section {
         case .inbox: return "square.and.pencil"
-        case .work: return "plus"
+        case .overview, .work: return "plus"
         case .documents: return "doc.badge.plus"
         case .activity: return "checkmark.seal"
         case .agents: return "person.badge.plus"
@@ -798,6 +809,8 @@ struct WorkspaceRootView: View {
     @ViewBuilder
     private func activeView(_ status: ProjectStatus) -> some View {
         switch workspace.section {
+        case .overview:
+            WorkspaceOverviewView(workspace: workspace, status: status)
         case .inbox:
             InboxView(workspace: workspace)
         case .work:

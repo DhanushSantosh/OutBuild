@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
+    case overview = "Overview"
     case inbox = "Inbox"
     case work = "Work"
     case documents = "Documents"
@@ -14,6 +15,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
 
     var icon: String {
         switch self {
+        case .overview: return "square.grid.2x2"
         case .inbox: return "tray"
         case .work: return "checklist"
         case .documents: return "doc.text"
@@ -26,6 +28,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
 
     var shortcutKey: KeyEquivalent {
         switch self {
+        case .overview: return "8"
         case .inbox: return "1"
         case .work: return "2"
         case .documents: return "3"
@@ -117,15 +120,19 @@ final class Workspace: ObservableObject {
 
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
-    @Published var section: WorkspaceSection = .inbox
+    @Published var section: WorkspaceSection = .overview
     @Published var searchQuery = ""
     @Published var showInspector = false
     @Published var showCommandPalette = false
+    @Published var globalSearchScope: GlobalSearchScope = .all
+    @Published private(set) var globalSearchSession = UUID()
+    @Published var selectedCLICommand: CatalogCommand?
     @Published var activeSheet: WorkspaceSheet?
     @Published var elevatedRequest: ElevatedOperationRequest?
 
     @Published var selectedInboxID: String?
     @Published var selectedTaskID: String?
+    @Published private(set) var pendingTaskNavigation: String?
     @Published var selectedDocumentID: String?
     @Published var selectedDraftID: String?
     @Published var selectedArtifactID: String?
@@ -394,10 +401,15 @@ final class Workspace: ObservableObject {
         }
 
         // Live Entities
-        for task in allTasks.prefix(25) {
+        for entry in allInboxEntries {
+            items.append(CommandPaletteItem(id: "inbox:\(entry.id)", category: "Inbox", title: entry.title,
+                                            subtitle: entry.sender, icon: "tray", shortcut: nil,
+                                            destination: .inbox(entry.id)))
+        }
+        for task in allTasks {
             items.append(CommandPaletteItem(id: "task:\(task.id)", category: "Work", title: task.title, subtitle: "\(task.status) · \(task.owner ?? "Unassigned")", icon: "checklist", shortcut: nil, destination: .task(task.id)))
         }
-        for doc in allDocuments.prefix(20) {
+        for doc in allDocuments {
             items.append(CommandPaletteItem(id: "doc:\(doc.id)", category: "Documents", title: doc.title, subtitle: "v\(doc.version ?? 1) · \(doc.id)", icon: "doc.text", shortcut: nil, destination: .document(doc.id)))
         }
         for agent in allAgents {
@@ -1206,8 +1218,27 @@ final class Workspace: ObservableObject {
 
     // MARK: - Navigation & Utilities
 
+    func consumeTaskNavigation() -> String? {
+        defer { pendingTaskNavigation = nil }
+        return pendingTaskNavigation
+    }
+
+    var canFilterCurrentView: Bool {
+        showProjectsHub || project == nil || [.overview, .inbox, .work, .documents, .activity, .approvals].contains(section)
+    }
+
+    func openGlobalSearch(_ scope: GlobalSearchScope = .all) {
+        globalSearchScope = scope == .currentView && !canFilterCurrentView ? .all : scope
+        globalSearchSession = UUID()
+        showCommandPalette = true
+    }
+
     func jump(to destination: CommandDestination) {
         switch destination {
+        case .cliCommand(let command):
+            selectedCLICommand = command
+        case .filterCurrentView(let query):
+            searchQuery = query
         case .showProjectsHub:
             showProjectsHub = true
             Task { await refreshKnownProjects() }
@@ -1218,22 +1249,28 @@ final class Workspace: ObservableObject {
             section = sec
         case .inbox(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .inbox
             selectedInboxID = id
         case .task(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .work
             selectedTaskID = id
+            pendingTaskNavigation = id
         case .document(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .documents
             selectedDocumentID = id
         case .agent(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .agents
             selectedAgentID = id
         case .approval(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .approvals
             selectedApprovalID = id
         case .profile(let id):
@@ -1306,6 +1343,8 @@ final class Workspace: ObservableObject {
 
     private func resetProjectState(for standardized: URL) {
         project = standardized
+        section = .overview
+        searchQuery = ""
         selectedProfile = nil
         status = nil
         actions = [:]
@@ -1333,6 +1372,7 @@ final class Workspace: ObservableObject {
         elevatedRequest = nil
         selectedInboxID = nil
         selectedTaskID = nil
+        pendingTaskNavigation = nil
         selectedDocumentID = nil
         selectedDraftID = nil
         selectedArtifactID = nil

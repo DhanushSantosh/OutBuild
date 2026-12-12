@@ -139,6 +139,11 @@ struct WorkView: View {
                 }
             }
         }
+        .onChange(of: workspace.pendingTaskNavigation, initial: true) {
+            if let taskID = workspace.consumeTaskNavigation() {
+                navPath = [taskID]
+            }
+        }
         .sheet(item: Binding(
             get: { offerSheetTaskID.map(StringWrapper.init) },
             set: { offerSheetTaskID = $0?.value }

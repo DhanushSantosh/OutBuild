@@ -22,7 +22,7 @@ struct InspectorPanelView: View {
                     agentsInspector
                 case .approvals:
                     approvalInspector
-                case .project:
+                case .overview, .project:
                     projectInspector
                 }
             }

@@ -22,6 +22,8 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertEqual(try history.arguments(from: "--actor reviewer", useWorkspaceIdentity: true),
                        ["history", "--actor", "reviewer"])
         let task = try XCTUnwrap(catalog.first { $0.path == "outbuild task create" })
+        XCTAssertTrue(task.matchesSearch(["OUTBUILD", "create", "--resource"]))
+        XCTAssertFalse(task.matchesSearch(["task", "--body-file"]))
         XCTAssertThrowsError(try task.arguments(from: "--profile=other", useWorkspaceIdentity: true))
         let version = try XCTUnwrap(catalog.first { $0.path == "outbuild version" })
         let output = try await OutBuildSystemClient.runCatalogCommand(

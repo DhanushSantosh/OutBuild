@@ -32,6 +32,7 @@ enum OutBuildSnapshotHarness {
 
         let captures: [(String, Bool, WorkspaceSection, Bool, Bool)] = [
             ("00-projects-hub", true, .inbox, false, false),
+            ("00-overview", false, .overview, false, false),
             ("01-inbox", false, .inbox, false, false),
             ("02-work", false, .work, false, false),
             ("03-work-inspector", false, .work, true, false),

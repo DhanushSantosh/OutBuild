@@ -553,7 +553,15 @@ struct LiveStreamEvent: Identifiable, Hashable {
     let line: String
 }
 
+enum GlobalSearchScope: String, CaseIterable {
+    case all = "All"
+    case cli = "CLI Commands"
+    case currentView = "This View"
+}
+
 enum CommandDestination: Hashable {
+    case cliCommand(CatalogCommand)
+    case filterCurrentView(String)
     case showProjectsHub
     case switchProject(URL)
     case section(WorkspaceSection)

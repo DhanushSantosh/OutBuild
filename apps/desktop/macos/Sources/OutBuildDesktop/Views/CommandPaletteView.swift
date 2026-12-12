@@ -4,6 +4,8 @@ import SwiftUI
 struct CommandPaletteView: View {
     @ObservedObject var workspace: Workspace
     @Binding var isPresented: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var query = ""
     @State private var catalog: [CatalogCommand] = []
@@ -53,15 +55,8 @@ struct CommandPaletteView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            palette(resultHeight: min(330, max(90, geometry.size.height - 164)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func palette(resultHeight: CGFloat) -> some View {
         let results = filteredItems
-        return ZStack {
+        ZStack {
             Color.black.opacity(0.22)
                 .ignoresSafeArea()
                 .onTapGesture { dismiss() }
@@ -123,7 +118,7 @@ struct CommandPaletteView: View {
                             }
                             .padding(8)
                         }
-                        .frame(maxHeight: resultHeight)
+                        .frame(maxHeight: 330)
                         .onChange(of: selectedIndex) { _, idx in
                             if results.indices.contains(idx) {
                                 proxy.scrollTo(results[idx].id, anchor: .center)
@@ -154,11 +149,21 @@ struct CommandPaletteView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
-            .frame(maxWidth: 620)
-            .outbuildFloatingGlassPanel(cornerRadius: 20)
+            .frame(width: 640)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                if reduceTransparency {
+                    shape.fill(OutBuildTheme.windowCanvas)
+                } else {
+                    shape.fill(.ultraThickMaterial)
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.14), lineWidth: 1)
+            )
             .shadow(color: .black.opacity(0.32), radius: 36, y: 18)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+            .padding(.bottom, 70)
         }
         .task { await loadCatalog() }
         .onAppear {

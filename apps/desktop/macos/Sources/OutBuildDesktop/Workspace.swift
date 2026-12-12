@@ -131,7 +131,6 @@ final class Workspace: ObservableObject {
     @Published var elevatedRequest: ElevatedOperationRequest?
 
     @Published var selectedInboxID: String?
-    @Published var readerRequest: WorkspaceSection?
     @Published var selectedTaskID: String?
     @Published private(set) var pendingTaskNavigation: String?
     @Published var selectedDocumentID: String?
@@ -1228,8 +1227,7 @@ final class Workspace: ObservableObject {
         showProjectsHub || project == nil || [.overview, .inbox, .work, .documents, .activity, .approvals].contains(section)
     }
 
-    func openGlobalSearch(_ scope: GlobalSearchScope? = nil) {
-        let scope = scope ?? (UserDefaults.standard.bool(forKey: DesktopPreferences.preferCLI) ? .cli : .all)
+    func openGlobalSearch(_ scope: GlobalSearchScope = .all) {
         globalSearchScope = scope == .currentView && !canFilterCurrentView ? .all : scope
         globalSearchSession = UUID()
         showCommandPalette = true
@@ -1254,7 +1252,6 @@ final class Workspace: ObservableObject {
             searchQuery = ""
             section = .inbox
             selectedInboxID = id
-            readerRequest = .inbox
         case .task(let id):
             showProjectsHub = false
             searchQuery = ""
@@ -1266,7 +1263,6 @@ final class Workspace: ObservableObject {
             searchQuery = ""
             section = .documents
             selectedDocumentID = id
-            readerRequest = .documents
         case .agent(let id):
             showProjectsHub = false
             searchQuery = ""
@@ -1347,9 +1343,7 @@ final class Workspace: ObservableObject {
 
     private func resetProjectState(for standardized: URL) {
         project = standardized
-        let landing = UserDefaults.standard.string(forKey: DesktopPreferences.landing)
-        section = WorkspaceSection(rawValue: landing ?? "") ?? .overview
-        readerRequest = nil
+        section = .overview
         searchQuery = ""
         selectedProfile = nil
         status = nil

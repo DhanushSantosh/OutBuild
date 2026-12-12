@@ -126,31 +126,44 @@ struct HistoryView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(filteredEntries) { entry in
                         let selected = workspace.selectedHistoryID == entry.id
-                        Button {
+                        HStack(spacing: 12) {
+                            Text("#\(entry.event.sequence)")
+                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 48, alignment: .trailing)
+
+                            Text(entry.event.type)
+                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.primary)
+                                .frame(width: 175, alignment: .leading)
+                                .lineLimit(1)
+
+                            Text(entry.event.entity_id ?? "—")
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Text(entry.event.actor)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 100, alignment: .trailing)
+                                .lineLimit(1)
+
+                            Text(OutBuildDates.shortStamp(entry.date))
+                                .font(.system(size: 11).monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 38, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 28)
+                        .frame(height: 34)
+                        .background(selected ? OutBuildTheme.selectionFill : Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
                             workspace.selectedHistoryID = entry.id
                             workspace.showInspector = true
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text("#\(entry.event.sequence)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(entry.event.type).font(.body.monospaced())
-                                    Text([entry.event.entity_id, entry.event.actor, OutBuildDates.shortStamp(entry.date)]
-                                        .compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 9)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? OutBuildTheme.selectionFill : Color.clear)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
                         Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
                     }
                 }

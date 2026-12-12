@@ -10,7 +10,6 @@ struct InboxView: View {
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var reading = false
     @State private var filter: Filter = .all
 
     private var entries: [InboxEntry] {
@@ -38,17 +37,16 @@ struct InboxView: View {
     }
 
     var body: some View {
-        AdaptiveReader(returnLabel: "Back to Inbox", reading: $reading) {
+        HStack(spacing: 0) {
             listColumn
-        } detail: {
+                .frame(width: 305)
+
+            Divider().overlay(OutBuildTheme.hairline)
+
             detailCanvas
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onChange(of: workspace.readerRequest, initial: true) {
-            if workspace.readerRequest == .inbox {
-                reading = true
-                workspace.readerRequest = nil
-            }
-        }
+        .background(OutBuildTheme.editorialCanvas)
     }
 
     // MARK: - Middle Triage Column
@@ -105,7 +103,6 @@ struct InboxView: View {
     private func inboxRow(_ entry: InboxEntry, selected: Bool) -> some View {
         Button {
             workspace.selectedInboxID = entry.id
-            reading = true
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

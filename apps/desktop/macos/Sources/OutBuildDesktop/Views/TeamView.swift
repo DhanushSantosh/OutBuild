@@ -99,39 +99,67 @@ struct TeamView: View {
         let activeTasks = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived && $0.status != "COMPLETED" }.count
 
         return VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                Button {
-                    workspace.selectedAgentID = agent.id
-                    workspace.showInspector = true
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        StatusGlyph(status: agent.status)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(agent.display_name).font(.body.weight(.medium))
-                            Text("\(agent.roleLabel.capitalized) · \(activeTasks > 0 ? "\(activeTasks) active" : "Idle")")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 6)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+            HStack(spacing: 12) {
+                StatusGlyph(status: agent.status, size: 11)
+                    .frame(width: 16)
+
+                Image(systemName: agent.isHuman ? "person.crop.circle" : "cpu")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(agent.display_name)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Text(agent.id)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.tertiary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .frame(width: 190, alignment: .leading)
+
+                Text(agent.roleLabel.capitalized)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 100, alignment: .leading)
+
+                Text(activeTasks > 0 ? "\(activeTasks) active" : "Idle")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(activeTasks > 0 ? OutBuildTheme.signal : Color.secondary.opacity(0.65))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let key = agent.key_fingerprint {
+                    Text(String(key.prefix(12)))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 96, alignment: .trailing)
+                }
+
                 if let prof = localProfile, workspace.selectedProfile?.id != prof.id {
-                    Button("Act As") { Task { await workspace.selectProfile(prof.id) } }
-                        .accessibilityLabel("Act as \(agent.display_name)")
+                    Button("Act As") {
+                        Task { await workspace.selectProfile(prof.id) }
+                    }
+                    .controlSize(.small)
                 } else if localProfile != nil {
-                    Text("Current Profile").font(.caption).foregroundStyle(.secondary)
+                    Text("Active")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(OutBuildTheme.verified)
+                        .frame(width: 48, alignment: .trailing)
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 28)
+            .frame(height: 46)
             .background(selected ? OutBuildTheme.selectionFill : Color.clear)
-            .contextMenu { agentContextMenu(agent, localProfile: localProfile) }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                workspace.selectedAgentID = agent.id
+                workspace.showInspector = true
+            }
+            .contextMenu {
+                agentContextMenu(agent, localProfile: localProfile)
+            }
 
-            Divider().overlay(OutBuildTheme.hairline).padding(.leading, 24)
+            Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
         }
     }
 

@@ -32,7 +32,7 @@ struct DesktopApp: App {
     var body: some Scene {
         Window("OutBuild", id: "main") {
             WorkspaceRootView(workspace: workspace)
-                .frame(minWidth: 560, minHeight: 420)
+                .frame(minWidth: 920, minHeight: 600)
                 .preferredColorScheme(preferredScheme)
         }
         .defaultSize(width: 1280, height: 800)
@@ -186,12 +186,8 @@ private extension Workspace {
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var systemTextSize
-    @AppStorage(DesktopPreferences.largerText) private var largerText = false
     @State private var showProjectPopover = false
     @State private var showProfilePopover = false
-    @State private var columns: NavigationSplitViewVisibility = .all
-    @AppStorage(DesktopPreferences.restoreProject) private var restoreProject = false
 
     private var sectionBinding: Binding<WorkspaceSection?> {
         Binding(
@@ -207,37 +203,20 @@ struct WorkspaceRootView: View {
 
     var body: some View {
         ZStack {
-            GeometryReader { geometry in
-                let compact = geometry.size.width < 870
-                NavigationSplitView(columnVisibility: $columns) {
-                    sidebar
-                } detail: {
-                    mainStage
-                        .dynamicTypeSize(largerText && !systemTextSize.isAccessibilitySize ? .accessibility1 : systemTextSize)
-                        .inspector(isPresented: inspectorBinding(compact: compact, presentation: false)) {
-                            InspectorPanelView(workspace: workspace)
-                                .inspectorColumnWidth(min: 255, ideal: 280, max: 330)
-                        }
-                }
-                .sheet(isPresented: inspectorBinding(compact: compact, presentation: true)) {
-                    VStack(spacing: 0) {
+            NavigationSplitView {
+                sidebar
+            } detail: {
+                mainStage
+                    .inspector(isPresented: $workspace.showInspector) {
                         InspectorPanelView(workspace: workspace)
-                        Divider()
-                        Button("Done") { workspace.showInspector = false }
-                            .keyboardShortcut(.cancelAction)
-                            .padding()
+                            .inspectorColumnWidth(min: 260, ideal: 300, max: 360)
                     }
-                    .frame(minWidth: 320, idealWidth: 420, minHeight: 240, idealHeight: 420)
-                }
-                .onChange(of: compact, initial: true) {
-                    columns = compact ? .detailOnly : .all
-                }
-                .navigationTitle(windowTitle)
-                .navigationSubtitle(subtitleText)
-                .toolbarTitleMenu { titleProjectMenu }
-                .toolbar { toolbarContent }
-                .accessibilityHidden(workspace.showCommandPalette)
             }
+            .navigationTitle(windowTitle)
+            .navigationSubtitle(subtitleText)
+            .toolbarTitleMenu { titleProjectMenu }
+            .toolbar { toolbarContent }
+            .accessibilityHidden(workspace.showCommandPalette)
 
             if workspace.showCommandPalette {
                 CommandPaletteView(workspace: workspace, isPresented: $workspace.showCommandPalette)
@@ -260,19 +239,10 @@ struct WorkspaceRootView: View {
             if let directory = ProcessInfo.processInfo.environment["OUTBUILD_DESKTOP_PROJECT"],
                workspace.project == nil {
                 await workspace.openInteractive(URL(fileURLWithPath: directory, isDirectory: true))
-            } else if restoreProject, workspace.project == nil, let recent = workspace.recentProjects.first {
-                await workspace.openInteractive(recent)
             }
             await workspace.refreshKnownProjects()
             await OutBuildSnapshotHarness.runIfRequested(workspace: workspace)
         }
-    }
-
-    private func inspectorBinding(compact: Bool, presentation: Bool) -> Binding<Bool> {
-        Binding(
-            get: { workspace.showInspector && compact == presentation },
-            set: { if compact == presentation { workspace.showInspector = $0 } }
-        )
     }
 
     private var windowTitle: String {
@@ -651,31 +621,6 @@ struct WorkspaceRootView: View {
             ToolbarSpacer(.flexible, placement: .primaryAction)
         }
 
-        ToolbarItem(placement: .navigation) {
-            Menu {
-                Button("All Projects") { workspace.jump(to: .showProjectsHub) }
-                if workspace.project != nil {
-                    Divider()
-                    ForEach(WorkspaceSection.allCases) { section in
-                        Button {
-                            workspace.jump(to: .section(section))
-                        } label: {
-                            Label(section.rawValue, systemImage: section.icon)
-                        }
-                    }
-                }
-            } label: {
-                Label("Go to Workspace Section", systemImage: "rectangle.grid.1x2")
-            }
-        }
-
-        ToolbarItem(placement: .primaryAction) {
-            SettingsLink {
-                Label("App Settings", systemImage: "gearshape")
-            }
-            .help("App Settings (⌘,)")
-        }
-
         if workspace.project != nil && !workspace.showProjectsHub {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -820,7 +765,7 @@ struct WorkspaceRootView: View {
                         .foregroundStyle(OutBuildTheme.verified)
                     Text(notice)
                         .font(.system(size: 12.5, weight: .medium))
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
                     Button {
                         workspace.dismissNotice()
                     } label: {
@@ -847,7 +792,7 @@ struct WorkspaceRootView: View {
                 .foregroundStyle(OutBuildTheme.halted)
             Text(message)
                 .font(.system(size: 12.5))
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
             Spacer()
             Button("Retry") { Task { await workspace.refresh() } }
                 .controlSize(.small)

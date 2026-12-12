@@ -227,17 +227,6 @@ struct ProjectsHubView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .help("Select the moved or renamed project directory")
-
-                            Button(role: .destructive) {
-                                pendingRemoval = item
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 11.5))
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                            .help("Remove project profiles and credentials from this Mac")
-                            .accessibilityLabel("Remove \(item.name) from OutBuild")
                         }
                     }
                 } else if let probe {
@@ -304,12 +293,10 @@ struct ProjectsHubView: View {
                     .opacity(item.existsOnDisk ? 1 : 0)
             }
         }
-        .padding(.horizontal, 28)
-        .frame(height: 58)
-        .background(isCurrent ? OutBuildTheme.selectionFill : Color.clear)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
 
-        return Group {
+        return HStack(spacing: 12) {
             if item.existsOnDisk {
                 Button {
                     if isCurrent {
@@ -326,7 +313,27 @@ struct ProjectsHubView: View {
             } else {
                 row.accessibilityElement(children: .contain)
             }
+
+            if item.isRegistered && item.projectID != nil {
+                Button("Remove…", role: .destructive) {
+                    pendingRemoval = item
+                }
+                .controlSize(.small)
+                .help("Remove local project profiles and credentials")
+                .accessibilityLabel("Remove \(item.name) from OutBuild")
+            } else if !item.isRegistered {
+                Button("Remove") {
+                    workspace.removeRecentProject(item.url)
+                }
+                .controlSize(.small)
+                .help("Remove this folder from Recent")
+                .accessibilityLabel("Remove \(item.name) from Recent")
+            }
         }
+        .padding(.horizontal, 28)
+        .frame(height: 58)
+        .background(isCurrent ? OutBuildTheme.selectionFill : Color.clear)
+        .contentShape(Rectangle())
         .contextMenu {
             if item.existsOnDisk {
                 Button("Open Project") {

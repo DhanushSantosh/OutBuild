@@ -707,7 +707,12 @@ struct WorkspaceRootView: View {
         ZStack(alignment: .bottom) {
             Group {
                 if workspace.showProjectsHub || workspace.project == nil {
-                    ProjectsHubView(workspace: workspace)
+                    VStack(spacing: 0) {
+                        if let error = workspace.error {
+                            errorBanner(error)
+                        }
+                        ProjectsHubView(workspace: workspace)
+                    }
                 } else if let status = workspace.status {
                     VStack(spacing: 0) {
                         if let error = workspace.error {

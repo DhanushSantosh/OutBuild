@@ -93,6 +93,7 @@ struct WorkspaceApp: App {
     }
     .defaultSize(width: 1270, height: 760)
     .windowToolbarStyle(.unified)
+    .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandMenu("Workspace") {
         Button("Global Home & Needs You") { bridge.send(.home) }
@@ -185,15 +186,12 @@ private struct Workspace: View {
   }
 
   private var windowTitle: String {
-    if h.isGlobal { return "OutBuild" }
+    if h.isGlobal { return "" }
     return currentProject.name
   }
 
   private var windowSubtitle: String {
-    if h.isGlobal {
-      let activeCount = railProjects.count
-      return "\(activeCount) active \(activeCount == 1 ? "project" : "projects") · \(signingMode.rawValue)"
-    }
+    if h.isGlobal { return "" }
     if currentProject.isEmptyProject { return currentProject.modeLabel }
     return r.title
   }
@@ -267,53 +265,37 @@ private struct Workspace: View {
       }
       .navigationTitle(windowTitle)
       .navigationSubtitle(windowSubtitle)
+      .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .toolbar {
-        ToolbarItemGroup(placement: .navigation) {
-          Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(!h.canGoBack)
-          Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
-        }
+        if !h.isGlobal {
+          ToolbarItemGroup(placement: .navigation) {
+            Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(!h.canGoBack)
+            Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
+          }
 
-        if !h.isGlobal && !currentProject.isEmptyProject {
-          ToolbarItem(placement: .principal) {
-            if compact {
-              Menu(sectionName, systemImage: p.page.symbol) {
-                destinations
-              }.labelStyle(.titleAndIcon)
-            } else {
-              Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
-                Text("Discussion").tag(Page.discussion)
-                Text("Evidence").tag(Page.document)
-                Text("Timeline").tag(Page.task)
-                if p.page == .agent { Text("Agent").tag(Page.agent) }
-              }.pickerStyle(.segmented).labelsHidden().fixedSize()
+          if !currentProject.isEmptyProject {
+            ToolbarItem(placement: .principal) {
+              if compact {
+                Menu(sectionName, systemImage: p.page.symbol) {
+                  destinations
+                }.labelStyle(.titleAndIcon)
+              } else {
+                Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
+                  Text("Discussion").tag(Page.discussion)
+                  Text("Evidence").tag(Page.document)
+                  Text("Timeline").tag(Page.task)
+                  if p.page == .agent { Text("Agent").tag(Page.agent) }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+              }
             }
           }
-        }
 
-        if h.isGlobal {
-          ToolbarItemGroup {
-            Button("Open Folder", systemImage: "folder") {
-              openFolderPicker()
+          ToolbarItem {
+            Button("Search", systemImage: "magnifyingglass") {
+              openPalette(scope: .currentProject)
             }
-            .help("Open OutBuild Folder (⌘O)")
-
-            Button("New Project", systemImage: "folder.badge.plus") {
-              showNewProjectSheet = true
-            }
-            .disabled(!signingMode.canMutate)
-            .help("New Project (⌘⇧N)")
+            .help("Search OutBuild (⌘K)")
           }
-
-          if #available(macOS 26.0, *) {
-            ToolbarSpacer(.fixed)
-          }
-        }
-
-        ToolbarItem {
-          Button("Search", systemImage: "magnifyingglass") {
-            openPalette(scope: h.isGlobal ? .allProjects : .currentProject)
-          }
-          .help("Search OutBuild (⌘K)")
         }
       }
       .background {
@@ -459,7 +441,10 @@ private struct Workspace: View {
       onLocateProject: { proj in locateTarget = proj },
       onSimulateMove: { proj in simulateFolderMoved(proj) },
       onRemoveProject: { proj in removeProject(proj) },
-      onOpenCLICatalog: { openPalette(scope: .cli) }
+      onOpenCLICatalog: { openPalette(scope: .cli) },
+      onOpenFolder: { openFolderPicker() },
+      onNewProject: { showNewProjectSheet = true },
+      onOpenSearch: { openPalette(scope: .allProjects) }
     )
   }
 
@@ -474,6 +459,7 @@ private struct Workspace: View {
   private func scroll<Content: View>(@ViewBuilder content: () -> Content) -> some View {
     let key = p
     return ScrollView { content() }
+      .outbuildScrollEdge(.top)
       .scrollPosition(
         Binding(get: { positions[key] ?? ScrollPosition() }, set: { positions[key] = $0 })
       )
@@ -654,7 +640,7 @@ private struct Workspace: View {
       .padding(.bottom, 10)
     }
     .frame(width: 66)
-    .background(Color(nsColor: .windowBackgroundColor))
+    .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Projects")
   }

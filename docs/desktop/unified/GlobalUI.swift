@@ -249,6 +249,30 @@ struct RailIdentityButton: View {
   }
 }
 
+struct SidebarVibrantBackground: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let view = NSVisualEffectView()
+    view.material = .sidebar
+    view.blendingMode = .behindWindow
+    view.state = .followsWindowActiveState
+    return view
+  }
+
+  func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+struct RailGlassSurface: View {
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+  var body: some View {
+    if reduceTransparency {
+      OutBuildTheme.windowCanvas
+    } else {
+      SidebarVibrantBackground()
+    }
+  }
+}
+
 struct GlobalHomeView: View {
   enum AttentionFilter: String, CaseIterable, Identifiable {
     case all = "All"
@@ -271,6 +295,9 @@ struct GlobalHomeView: View {
   let onSimulateMove: (ProtoProject) -> Void
   let onRemoveProject: (ProtoProject) -> Void
   let onOpenCLICatalog: () -> Void
+  let onOpenFolder: () -> Void
+  let onNewProject: () -> Void
+  let onOpenSearch: () -> Void
 
   @State private var attentionFilter: AttentionFilter = .all
   @State private var projectQuery = ""
@@ -312,50 +339,46 @@ struct GlobalHomeView: View {
         : AnyLayout(VStackLayout(alignment: .leading, spacing: 32))
 
       ScrollView {
-        VStack(alignment: .leading, spacing: 28) {
-          VStack(alignment: .leading, spacing: 8) {
-            Text("OutBuild")
-              .font(.system(size: 32, weight: .bold))
-            Text(summarySubtitle)
-              .font(.callout)
-              .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 24) {
+          Group {
+            if twoColumn {
+              HStack(alignment: .center, spacing: 14) {
+                brandTitle
+                Spacer()
+                headerActions
+              }
+            } else {
+              VStack(alignment: .leading, spacing: 14) {
+                brandTitle
+                headerActions
+              }
+            }
           }
 
-          Divider()
+          Divider().overlay(OutBuildTheme.hairline)
 
           layout {
-            VStack(alignment: .leading, spacing: 34) {
-              if !missingProjects.isEmpty {
-                VStack(alignment: .leading, spacing: 14) {
-                  Text("Needs Attention")
-                    .font(.title2.bold())
-                  ForEach(missingProjects) { project in
-                    missingProjectBanner(project)
-                  }
-                }
-              }
-
-              needsYouSection
-
-              Divider()
-
+            VStack(alignment: .leading, spacing: 28) {
               workspacesSection
+              needsYouSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             identityAndCLICompanion
-              .frame(width: twoColumn ? 320 : nil, alignment: .leading)
-              .frame(maxWidth: twoColumn ? 320 : .infinity, alignment: .leading)
+              .frame(width: twoColumn ? 308 : nil, alignment: .leading)
+              .frame(maxWidth: twoColumn ? 308 : .infinity, alignment: .leading)
           }
         }
-        .frame(maxWidth: 1080, alignment: .leading)
-        .padding(.horizontal, 44)
-        .padding(.vertical, 36)
+        .frame(maxWidth: 1120, alignment: .leading)
+        .padding(.horizontal, 40)
+        .padding(.top, 36)
+        .padding(.bottom, 32)
         .frame(maxWidth: .infinity)
       }
       .outbuildScrollEdge(.top)
     }
-    .background(OutBuildTheme.editorialCanvas)
+    .ignoresSafeArea(.container, edges: .top)
+    .background { OutBuildTheme.windowCanvas.ignoresSafeArea(.container, edges: .top) }
     .alert(
       pendingAction?.1 == true ? "Approve governed request?" : "Reject governed request?",
       isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),
@@ -384,6 +407,58 @@ struct GlobalHomeView: View {
     }
   }
 
+  private var brandTitle: some View {
+    HStack(spacing: 14) {
+      OutwardFrameMark(size: 38, showTile: true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text("OutBuild")
+          .font(.system(size: 28, weight: .bold))
+        Text(summarySubtitle)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private var headerActions: some View {
+    HStack(spacing: 10) {
+      Button {
+        onOpenSearch()
+      } label: {
+        HStack(spacing: 8) {
+          Image(systemName: "magnifyingglass")
+            .font(.system(size: 12.5))
+            .foregroundStyle(.secondary)
+          Text("Search OutBuild…")
+            .font(.system(size: 12.5))
+            .foregroundStyle(.secondary)
+          Spacer(minLength: 8)
+          Text("⌘K")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .frame(width: 210)
+        .background(OutBuildTheme.editorialCanvas, in: Capsule())
+        .overlay(Capsule().strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75))
+        .contentShape(Capsule())
+      }
+      .buttonStyle(.plain)
+      .help("Search OutBuild (⌘K)")
+
+      Button("Open Folder…", systemImage: "folder") { onOpenFolder() }
+        .buttonStyle(.bordered)
+        .help("Open OutBuild Folder (⌘O)")
+
+      Button("New Project", systemImage: "folder.badge.plus") { onNewProject() }
+        .buttonStyle(.borderedProminent)
+        .tint(OutBuildTheme.signal)
+        .disabled(!signingMode.canMutate)
+        .help("Initialize New Project (⌘⇧N)")
+    }
+  }
+
   private var summarySubtitle: String {
     let activePart = "\(activeProjects.count) active \(activeProjects.count == 1 ? "workspace" : "workspaces")"
     let missingPart = missingProjects.isEmpty ? "" : " · \(missingProjects.count) missing"
@@ -391,49 +466,59 @@ struct GlobalHomeView: View {
     return "\(activePart)\(missingPart) · \(modePart)"
   }
 
-  private func missingProjectBanner(_ project: ProtoProject) -> some View {
-    HStack(alignment: .top, spacing: 14) {
-      Image(systemName: "folder.badge.questionmark")
-        .font(.title2)
-        .foregroundStyle(OutBuildTheme.halted)
-        .padding(.top, 2)
-      VStack(alignment: .leading, spacing: 5) {
-        Text("\(project.name) folder not found")
-          .font(.system(size: 16, weight: .semibold))
-        Text(project.path)
-          .font(.system(size: 12.5, design: .monospaced))
-          .foregroundStyle(.secondary)
-        if let candidate = project.suggestedPath {
-          Text("Detected matching project folder at \(candidate)")
-            .font(.callout)
-            .foregroundStyle(OutBuildTheme.signal)
+  private func missingWorkspaceTile(_ project: ProtoProject) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 10) {
+        Image(systemName: "folder.badge.questionmark")
+          .font(.system(size: 17))
+          .foregroundStyle(OutBuildTheme.halted)
+          .frame(width: 34, height: 34)
+          .background(OutBuildTheme.halted.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(project.name)
+            .font(.system(size: 14.5, weight: .semibold))
+          Text(project.path)
+            .font(.system(size: 11.5, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
         }
-        HStack(spacing: 10) {
-          if project.suggestedPath != nil {
-            Button("Relocate") { onRelocateSuggested(project) }
-              .buttonStyle(.borderedProminent)
-              .tint(OutBuildTheme.signal)
-          }
-          Button("Locate…") { onLocateProject(project) }
-            .buttonStyle(.bordered)
-          Button("Remove", role: .destructive) { pendingRemoval = project }
-            .buttonStyle(.plain)
-            .foregroundStyle(OutBuildTheme.halted)
-            .padding(.leading, 4)
-        }
-        .padding(.top, 4)
+        Spacer()
       }
-      Spacer()
+      if let candidate = project.suggestedPath {
+        Text("Detected: \(candidate)")
+          .font(.system(size: 12))
+          .foregroundStyle(OutBuildTheme.signal)
+          .lineLimit(1)
+          .truncationMode(.middle)
+      }
+      HStack(spacing: 8) {
+        if project.suggestedPath != nil {
+          Button("Relocate") { onRelocateSuggested(project) }
+            .buttonStyle(.borderedProminent)
+            .tint(OutBuildTheme.signal)
+            .controlSize(.small)
+        }
+        Button("Locate…") { onLocateProject(project) }
+          .buttonStyle(.bordered)
+          .controlSize(.small)
+        Spacer()
+        Button("Remove", role: .destructive) { pendingRemoval = project }
+          .buttonStyle(.plain)
+          .font(.system(size: 12))
+          .foregroundStyle(OutBuildTheme.halted)
+      }
     }
-    .padding(18)
-    .background(OutBuildTheme.halted.opacity(0.075), in: RoundedRectangle(cornerRadius: 12))
+    .padding(14)
+    .background(OutBuildTheme.halted.opacity(0.065), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(OutBuildTheme.halted.opacity(0.24), lineWidth: 0.75))
   }
 
   private var needsYouSection: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .center, spacing: 12) {
         Text("Needs You")
-          .font(.title2.bold())
+          .font(.title3.bold())
         Spacer()
         QuietFilterTabs(
           options: AttentionFilter.allCases,
@@ -449,187 +534,218 @@ struct GlobalHomeView: View {
         )
       }
 
-      if attentionFilter != .reviews && !approvals.isEmpty {
-        VStack(alignment: .leading, spacing: 14) {
+      VStack(spacing: 0) {
+        if attentionFilter != .reviews && !approvals.isEmpty {
           ForEach(Array(approvals.enumerated()), id: \.element.id) { index, approval in
-            VStack(alignment: .leading, spacing: 8) {
-              HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StatusGlyph(status: approval.status, size: 15)
+            VStack(alignment: .leading, spacing: 6) {
+              HStack(alignment: .firstTextBaseline, spacing: 8) {
+                StatusGlyph(status: approval.status, size: 13.5)
                 Text(approval.title)
-                  .font(.system(size: 16, weight: .semibold))
+                  .font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Text("\(approval.projectName) · \(approval.tier)")
-                  .font(.callout)
+                  .font(.caption)
                   .foregroundStyle(.secondary)
               }
 
-              Text(approval.reason)
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
-                .lineSpacing(4)
-
-              HStack(spacing: 10) {
-                Text("\(approval.requester) · \(approval.action)")
-                  .font(.system(size: 12.5, design: .monospaced))
-                  .foregroundStyle(.tertiary)
+              HStack(alignment: .center, spacing: 12) {
+                Text(approval.reason)
+                  .font(.system(size: 12.5))
+                  .foregroundStyle(.secondary)
+                  .lineLimit(1)
                 Spacer()
                 if approval.status == "PENDING" {
                   Button("Reject") { pendingAction = (approval, false) }
                     .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .disabled(!signingMode.canMutate)
                   Button("Approve") { pendingAction = (approval, true) }
                     .buttonStyle(.borderedProminent)
                     .tint(OutBuildTheme.signal)
+                    .controlSize(.small)
                     .disabled(!signingMode.canMutate)
                 } else {
                   Text(approval.status.capitalized)
-                    .font(.callout.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(OutBuildTheme.statusColor(approval.status))
                 }
               }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+
             if index + 1 < approvals.count || (attentionFilter == .all && totalReviewsCount > 0) {
-              Divider()
+              Divider().overlay(OutBuildTheme.hairline)
             }
           }
         }
-      }
 
-      if attentionFilter != .approvals {
-        let allReviews = reviewProjects.flatMap { proj in
-          requestsFor(proj.id).map { (proj, $0) }
-        }
-        ForEach(Array(allReviews.enumerated()), id: \.element.1.id) { index, pair in
-          let project = pair.0
-          let req = pair.1
-          Button {
-            onOpenRequest(project.id, req.id, .discussion)
-          } label: {
-            HStack(alignment: .top, spacing: 14) {
-              providerMark(req.author, 24)
-                .padding(.top, 2)
-              VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                  Text(req.title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.primary)
-                  Text("· \(project.name) · \(req.author)")
-                    .font(.callout)
+        if attentionFilter != .approvals {
+          let allReviews = reviewProjects.flatMap { proj in
+            requestsFor(proj.id).map { (proj, $0) }
+          }
+          ForEach(Array(allReviews.enumerated()), id: \.element.1.id) { index, pair in
+            let project = pair.0
+            let req = pair.1
+            Button {
+              onOpenRequest(project.id, req.id, .discussion)
+            } label: {
+              HStack(alignment: .center, spacing: 12) {
+                providerMark(req.author, 22)
+                VStack(alignment: .leading, spacing: 2) {
+                  HStack(spacing: 6) {
+                    Text(req.title)
+                      .font(.system(size: 14, weight: .semibold))
+                      .foregroundStyle(.primary)
+                    Text("· \(project.name) · \(req.author)")
+                      .font(.caption)
+                      .foregroundStyle(.secondary)
+                  }
+                  Text(req.question)
+                    .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
-                Text(req.question)
-                  .font(.system(size: 15))
-                  .foregroundStyle(.secondary)
-                  .lineSpacing(4)
-                  .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Image(systemName: "chevron.right")
+                  .font(.caption)
+                  .foregroundStyle(.tertiary)
               }
-              Spacer()
-              Image(systemName: "chevron.right")
-                .font(.callout)
-                .foregroundStyle(.tertiary)
-                .padding(.top, 4)
+              .padding(.horizontal, 16)
+              .padding(.vertical, 11)
+              .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
+            .buttonStyle(.plain)
 
-          if index + 1 < allReviews.count {
-            Divider()
+            if index + 1 < allReviews.count {
+              Divider().overlay(OutBuildTheme.hairline)
+            }
           }
         }
       }
+      .background(OutBuildTheme.editorialCanvas, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75))
     }
   }
 
   private var workspacesSection: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    let filteredMissing = missingProjects.filter { proj in
+      let q = projectQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+      return q.isEmpty || proj.name.localizedCaseInsensitiveContains(q) || proj.path.localizedCaseInsensitiveContains(q)
+    }
+
+    return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 12) {
         Text("Workspaces")
-          .font(.title2.bold())
+          .font(.title3.bold())
         Spacer()
         TextField("Filter…", text: $projectQuery)
           .textFieldStyle(.roundedBorder)
-          .frame(width: 165)
+          .frame(width: 155)
       }
 
-      if filteredWorkspaces.isEmpty {
+      if filteredWorkspaces.isEmpty && filteredMissing.isEmpty {
         Text("No matching workspaces. Use Open Folder (⌘O) or New Project (⌘⇧N) in the toolbar.")
           .font(.callout)
           .foregroundStyle(.secondary)
           .padding(.vertical, 12)
       } else {
-        ForEach(Array(filteredWorkspaces.enumerated()), id: \.element.id) { index, project in
-          let selected = !isInGlobalMode && project.id == currentProjectID && !project.isMissing
-          HStack(spacing: 14) {
-            Button {
-              onOpenProject(project.id)
-            } label: {
-              HStack(spacing: 14) {
-                ProjectMonogramTile(monogram: project.monogram, selected: selected, hovered: false, size: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                  HStack(spacing: 8) {
-                    Text(project.name)
-                      .font(.system(size: 16, weight: .semibold))
-                      .foregroundStyle(.primary)
-                    Text(project.modeLabel)
-                      .font(.callout)
-                      .foregroundStyle(.secondary)
-                  }
-                  Text("\(project.path) · \(project.eventCount) verified events")
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                }
-                Spacer()
-              }
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Menu {
-              Button("Open Project") { onOpenProject(project.id) }
-              Button("Simulate Folder Moved") { onSimulateMove(project) }
-              Divider()
-              Button("Remove from OutBuild…", role: .destructive) { pendingRemoval = project }
-            } label: {
-              Image(systemName: "ellipsis.circle")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-
-            Button {
-              onOpenProject(project.id)
-            } label: {
-              Image(systemName: "chevron.right")
-                .font(.callout)
-                .foregroundStyle(.tertiary)
-            }
-            .buttonStyle(.plain)
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 255), spacing: 12)], spacing: 12) {
+          ForEach(filteredWorkspaces) { project in
+            activeWorkspaceTile(project)
           }
-          .padding(.vertical, 6)
-
-          if index + 1 < filteredWorkspaces.count {
-            Divider()
+          ForEach(filteredMissing) { project in
+            missingWorkspaceTile(project)
           }
         }
       }
     }
   }
 
+  private func activeWorkspaceTile(_ project: ProtoProject) -> some View {
+    let selected = !isInGlobalMode && project.id == currentProjectID && !project.isMissing
+    let reviewCount = project.isEmptyProject ? 0 : requestsFor(project.id).count
+
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 10) {
+        Button {
+          onOpenProject(project.id)
+        } label: {
+          HStack(spacing: 10) {
+            ProjectMonogramTile(monogram: project.monogram, selected: selected, hovered: false, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(project.name)
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+              Text(project.modeLabel)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        Menu {
+          Button("Open Project") { onOpenProject(project.id) }
+          Button("Simulate Folder Moved") { onSimulateMove(project) }
+          Divider()
+          Button("Remove from OutBuild…", role: .destructive) { pendingRemoval = project }
+        } label: {
+          Image(systemName: "ellipsis.circle")
+            .font(.system(size: 15))
+            .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+      }
+
+      HStack {
+        Text(project.path)
+          .font(.system(size: 11.5, design: .monospaced))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .truncationMode(.middle)
+        Spacer()
+        if reviewCount > 0 {
+          Text("\(reviewCount) open")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(OutBuildTheme.signal)
+        } else {
+          Text("\(project.eventCount) events")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+        }
+      }
+    }
+    .padding(14)
+    .background(OutBuildTheme.editorialCanvas, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .strokeBorder(selected ? OutBuildTheme.signal.opacity(0.45) : OutBuildTheme.hairline, lineWidth: 0.75)
+    )
+  }
+
   private var identityAndCLICompanion: some View {
-    VStack(alignment: .leading, spacing: 20) {
+    VStack(alignment: .leading, spacing: 18) {
       HStack(spacing: 12) {
         Image(systemName: signingMode == .owner ? "person.crop.circle.badge.checkmark" : "eye.circle")
-          .font(.system(size: 32))
+          .font(.system(size: 30))
           .foregroundStyle(signingMode.canMutate ? OutBuildTheme.signal : .secondary)
         VStack(alignment: .leading, spacing: 2) {
           Text(signingMode.rawValue)
-            .font(.title3.bold())
-          Text(signingMode.canMutate ? "Owner · Keys ready" : "Read-Only View")
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            .font(.system(size: 17, weight: .semibold))
+          HStack(spacing: 5) {
+            Circle()
+              .fill(signingMode.canMutate ? OutBuildTheme.verified : .secondary)
+              .frame(width: 6, height: 6)
+            Text(signingMode.canMutate ? "Owner · Keys ready" : "Read-Only View")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
       }
 
@@ -640,17 +756,18 @@ struct GlobalHomeView: View {
       .pickerStyle(.segmented)
       .labelsHidden()
 
-      Divider()
+      Divider().overlay(OutBuildTheme.hairline)
 
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 10) {
         Text("Registered Principals")
-          .font(.headline)
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(.secondary)
 
         ForEach(["Claude", "Codex", "OpenCode"], id: \.self) { name in
           HStack(spacing: 10) {
             providerMark(name, 20)
             Text(name)
-              .font(.system(size: 14, weight: .medium))
+              .font(.system(size: 13.5, weight: .medium))
             Spacer()
             Label("Active", systemImage: "circle.fill")
               .font(.caption)
@@ -659,25 +776,30 @@ struct GlobalHomeView: View {
         }
       }
 
-      Divider()
+      Divider().overlay(OutBuildTheme.hairline)
 
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 8) {
         Text("OutBuild Core CLI")
-          .font(.headline)
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(.secondary)
 
         cliLine("Build", "1.1.1-rc.1.dev · dfc631c")
         cliLine("Path", "~/.local/bin/outbuild")
         cliLine("Catalog", "99 CLI · 46 MCP tools")
 
-        Button("Browse CLI Catalog (⌘⇧K)", systemImage: "terminal") {
+        Button {
           onOpenCLICatalog()
+        } label: {
+          Label("Browse CLI Catalog (⌘⇧K)", systemImage: "terminal")
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .padding(.top, 4)
       }
     }
-    .padding(24)
-    .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
+    .padding(22)
+    .background(OutBuildTheme.editorialCanvas, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75))
   }
 
   private func cliLine(_ label: String, _ value: String) -> some View {

@@ -204,15 +204,17 @@ private struct Workspace: View {
   var body: some View {
     ZStack {
       HStack(spacing: 0) {
-        projectRail
-        Divider().opacity(0.35)
+        HStack(spacing: 0) {
+          projectRail
 
-        if !h.isGlobal && showProjectSidebar {
-          library
-            .frame(width: 244)
-            .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
-          Divider().opacity(0.35)
+          if !h.isGlobal && showProjectSidebar {
+            library
+              .frame(width: 244)
+          }
         }
+        .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
+
+        Divider().opacity(0.35)
 
         VStack(spacing: 0) {
           Group {
@@ -749,7 +751,6 @@ private struct Workspace: View {
       .padding(.bottom, 10)
     }
     .frame(width: 76)
-    .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Projects")
   }

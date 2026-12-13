@@ -71,3 +71,55 @@ struct PendingReply: Identifiable {
     let task: String?
     let body: String
 }
+
+struct SidebarVibrantBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+struct RailGlassSurface: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if reduceTransparency {
+            OutBuildTheme.windowCanvas
+        } else {
+            SidebarVibrantBackground()
+        }
+    }
+}
+
+struct ProjectMonogramTile: View {
+    let monogram: String
+    let selected: Bool
+    let hovered: Bool
+    let size: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: selected || hovered ? size * 0.32 : size * 0.5, style: .continuous)
+        Text(monogram)
+            .font(.system(size: size * 0.34, weight: .semibold, design: .rounded))
+            .foregroundStyle(selected ? OutBuildTheme.signal : .primary)
+            .frame(width: size, height: size)
+            .background(
+                selected || hovered
+                    ? OutBuildTheme.signal.opacity(selected ? 0.16 : 0.09)
+                    : Color(nsColor: .controlBackgroundColor),
+                in: shape
+            )
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(
+                    selected ? OutBuildTheme.signal.opacity(0.45) : OutBuildTheme.hairline,
+                    lineWidth: 1
+                )
+            )
+    }
+}

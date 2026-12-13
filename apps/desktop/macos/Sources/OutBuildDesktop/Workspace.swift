@@ -105,6 +105,7 @@ final class Workspace: ObservableObject {
     @Published private(set) var upgradePlanJSON: String?
     @Published private(set) var agentInstructionsText: String?
     @Published private(set) var cliVersionString: String = ""
+    @Published private(set) var cliCatalog: [CatalogCommand] = []
     @Published private(set) var hydratingDetails = false
     @Published private(set) var lastRefreshedAt: Date?
     @Published private(set) var lastReceipt: Receipt?
@@ -120,9 +121,18 @@ final class Workspace: ObservableObject {
 
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
+    @Published var showProjectSidebar = true
+    @Published private(set) var navBackStack: [WorkspaceSection] = []
+    @Published private(set) var navForwardStack: [WorkspaceSection] = []
+    private var isNavigatingHistory = false
     @Published var section: WorkspaceSection = .inbox {
         didSet {
             if oldValue != section {
+                if !isNavigatingHistory {
+                    navBackStack.append(oldValue)
+                    if navBackStack.count > 30 { navBackStack.removeFirst(navBackStack.count - 30) }
+                    navForwardStack.removeAll()
+                }
                 searchQuery = ""
                 showInspector = false
                 expandedEvidence = false
@@ -214,6 +224,41 @@ final class Workspace: ObservableObject {
 
     var totalAttentionCount: Int {
         allInboxEntries.filter(\.needsAttention).count
+    }
+
+    var globalAttentionBadgeCount: Int {
+        let missing = knownProjects.filter { !$0.existsOnDisk }.count
+        return (project != nil ? totalAttentionCount : 0) + missing
+    }
+
+    var canGoBack: Bool { !navBackStack.isEmpty }
+    var canGoForward: Bool { !navForwardStack.isEmpty }
+
+    func goBack() {
+        guard let target = navBackStack.popLast() else { return }
+        showProjectsHub = false
+        navForwardStack.append(section)
+        isNavigatingHistory = true
+        section = target
+        isNavigatingHistory = false
+    }
+
+    func goForward() {
+        guard let target = navForwardStack.popLast() else { return }
+        showProjectsHub = false
+        navBackStack.append(section)
+        isNavigatingHistory = true
+        section = target
+        isNavigatingHistory = false
+    }
+
+    func loadGlobalSystemInfo() async {
+        if cliVersionString.isEmpty {
+            cliVersionString = await OutBuildSystemClient.fetchVersion()
+        }
+        if cliCatalog.isEmpty, let fetched = try? await OutBuildSystemClient.commandCatalog() {
+            cliCatalog = fetched
+        }
     }
 
     var awaitingReplies: [InboxEntry] {
@@ -1389,6 +1434,8 @@ final class Workspace: ObservableObject {
     private func resetProjectState(for standardized: URL) {
         project = standardized
         section = WorkspaceSection(rawValue: UserDefaults.standard.string(forKey: "dev.outbuild.desktop.landing") ?? "") ?? .inbox
+        navBackStack = []
+        navForwardStack = []
         projectTab = .overview
         selectedCLICommand = nil
         activeSheet = nil

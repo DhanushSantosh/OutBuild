@@ -472,6 +472,21 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
         }
         return host
     }
+
+    var monogram: String { Self.makeMonogram(from: name) }
+
+    static func makeMonogram(from name: String) -> String {
+        let words = name.split { !$0.isLetter && !$0.isNumber }
+        if words.count >= 2 {
+            return String(words[0].prefix(1) + words[1].prefix(1)).uppercased()
+        }
+        let clean = words.first.map(String.init) ?? name
+        if let first = clean.first,
+           let interiorUpper = clean.dropFirst().first(where: { $0.isUppercase }) {
+            return String([first, interiorUpper]).uppercased()
+        }
+        return String(clean.prefix(2)).uppercased()
+    }
 }
 
 /// Cached live telemetry populated strictly when a project is explicitly opened by the user.

@@ -204,6 +204,26 @@ struct OutBuildFloatingGlassCapsuleModifier: ViewModifier {
     }
 }
 
+struct OutBuildGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    init(spacing: CGFloat = 10, @ViewBuilder content: @escaping () -> Content) {
+        self.spacing = spacing
+        self.content = content
+    }
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
 // MARK: - Quiet Flat Content-Layer Filter Tabs (Linear / Things 3 Standard — Zero Liquid Glass in Content)
 
 struct QuietFilterTabs<Option: Hashable & Identifiable>: View {

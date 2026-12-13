@@ -189,4 +189,36 @@ final class NativeWorkspaceTests: XCTestCase {
         let launchedAfterSwitch = await workspace.launchElevatedInTerminal(humanRequest)
         XCTAssertFalse(launchedAfterSwitch)
     }
+
+    func testProjectMonogramGeneration() {
+        XCTAssertEqual(DiscoveredProject.makeMonogram(from: "OutBuild"), "OB")
+        XCTAssertEqual(DiscoveredProject.makeMonogram(from: "Little Systems"), "LS")
+        XCTAssertEqual(DiscoveredProject.makeMonogram(from: "my-app"), "MA")
+        XCTAssertEqual(DiscoveredProject.makeMonogram(from: "backend"), "BA")
+    }
+
+    @MainActor
+    func testNavigationHistoryBackAndForward() async {
+        let workspace = Workspace()
+        XCTAssertFalse(workspace.canGoBack)
+        XCTAssertFalse(workspace.canGoForward)
+
+        workspace.jump(to: .section(.work))
+        workspace.jump(to: .section(.documents))
+        XCTAssertEqual(workspace.section, .documents)
+        XCTAssertEqual(workspace.navBackStack, [.inbox, .work])
+        XCTAssertTrue(workspace.canGoBack)
+
+        workspace.goBack()
+        XCTAssertEqual(workspace.section, .work)
+        XCTAssertTrue(workspace.canGoForward)
+
+        workspace.goForward()
+        XCTAssertEqual(workspace.section, .documents)
+        XCTAssertFalse(workspace.canGoForward)
+
+        await workspace.open(URL(fileURLWithPath: "/tmp/outbuild-missing-dir-\(UUID().uuidString)", isDirectory: true))
+        XCTAssertTrue(workspace.navBackStack.isEmpty)
+        XCTAssertTrue(workspace.navForwardStack.isEmpty)
+    }
 }

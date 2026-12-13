@@ -106,13 +106,13 @@ struct TeamView: View {
 
                 ProviderMark(actor: agent.id, size: 28, human: agent.isHuman)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(agent.display_name.isEmpty ? agent.id : agent.display_name).font(.headline)
+                    Text(agent.displayLabel).font(.headline)
                     Text("\(agent.id)  ·  \(agent.roleLabel.capitalized)").font(.callout).foregroundStyle(.secondary)
                     Text("\(activeTasks) active tasks").font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Button("Message", systemImage: "bubble.left") {
                     workspace.activeSheet = .composeMessage(replyTo: agent.id)
-                }.labelStyle(.iconOnly).help("Message \(agent.display_name)")
+                }.labelStyle(.iconOnly).help("Message \(agent.displayLabel)")
                 Menu("Agent actions", systemImage: "ellipsis.circle") {
                     agentContextMenu(agent, localProfile: localProfile)
                 }.labelStyle(.iconOnly).fixedSize()
@@ -156,7 +156,7 @@ struct TeamView: View {
         }
         Button("Send Message…") { workspace.activeSheet = .composeMessage(replyTo: agent.id) }
         if let prof = localProfile {
-            Button("Act as \(agent.display_name)") { Task { await workspace.selectProfile(prof.id) } }
+            Button("Act as \(agent.displayLabel)") { Task { await workspace.selectProfile(prof.id) } }
         }
         Divider()
         Button("Rename…") { renamingAgent = agent }
@@ -186,7 +186,7 @@ struct TeamView: View {
         Divider()
         Button("Revoke Principal (Privileged)…", role: .destructive) {
             workspace.promptElevated(
-                title: "Revoke \(agent.display_name)",
+                title: "Revoke \(agent.displayLabel)",
                 summary: "Permanently revoke \(agent.id)'s access to this project.",
                 impact: "Blocks all future signatures from \(agent.id).",
                 command: ["agent", "revoke", "--id", agent.id, "--reason", "Revoked via OutBuild Desktop"],
@@ -195,7 +195,7 @@ struct TeamView: View {
         }
         Button("Delete Principal (Privileged)…", role: .destructive) {
             workspace.promptElevated(
-                title: "Delete \(agent.display_name)",
+                title: "Delete \(agent.displayLabel)",
                 summary: "Delete unactivated/candidate principal \(agent.id).",
                 impact: "Removes principal record from active state.",
                 command: ["agent", "delete", "--id", agent.id, "--reason", "Deleted via OutBuild Desktop"],
@@ -341,7 +341,7 @@ private struct SwitchRoleSheet: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Agent", value: change.agent.display_name)
+                LabeledContent("Agent", value: change.agent.displayLabel)
                 TextField("Role", text: $role)
                 if change.activate {
                     TextField("Scopes (comma separated)", text: $scopes)
@@ -364,7 +364,7 @@ private struct SwitchRoleSheet: View {
                     dismiss()
                     workspace.promptElevated(
                         title: title,
-                        summary: "\(agent.display_name) will use the role \(role).",
+                        summary: "\(agent.displayLabel) will use the role \(role).",
                         impact: "Changes authorization for future signed events.",
                         command: args
                     )

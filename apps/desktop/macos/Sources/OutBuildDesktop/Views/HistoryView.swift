@@ -47,7 +47,7 @@ struct HistoryView: View {
                     Picker("Actor", selection: $actorFilter) {
                         Text("All Actors").tag("")
                         ForEach(workspace.allAgents) { agent in
-                            Text(agent.display_name).tag(agent.id)
+                            Text(agent.displayLabel).tag(agent.id)
                         }
                     }
                     .labelsHidden()

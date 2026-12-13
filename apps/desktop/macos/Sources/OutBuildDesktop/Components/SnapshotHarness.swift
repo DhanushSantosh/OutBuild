@@ -36,6 +36,8 @@ enum OutBuildSnapshotHarness {
             ("00-projects-hub", true, .inbox, false, false),
             ("00-overview", false, .overview, false, false),
             ("01-inbox", false, .inbox, false, false),
+            ("01-evidence", false, .inbox, false, false),
+            ("01-timeline", false, .inbox, false, false),
             ("02-work", false, .work, false, false),
             ("03-work-inspector", false, .work, true, false),
             ("05-documents", false, .documents, false, false),
@@ -59,6 +61,13 @@ enum OutBuildSnapshotHarness {
             for (slug, showHub, sec, inspector, palette) in captures {
                 workspace.showProjectsHub = showHub
                 workspace.section = sec
+                if slug == "01-evidence" || slug == "01-timeline" {
+                    guard let linked = workspace.allInboxEntries.first(where: { entry in
+                        entry.taskID.flatMap { workspace.detailedTasks[$0] } != nil
+                    }) else { continue }
+                    workspace.jump(to: .inbox(linked.id))
+                    workspace.inboxSurface = slug == "01-evidence" ? .evidence : .timeline
+                }
                 workspace.showInspector = inspector
                 workspace.showCommandPalette = palette
                 try? await Task.sleep(for: .milliseconds(280))

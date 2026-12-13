@@ -173,8 +173,8 @@ struct InspectorPanelView: View {
                     HStack { ProviderMark(actor: entry.event.actor); Text(entry.event.actor) }
                 }.buttonStyle(.plain)
                 if let id = entry.event.entity_id {
-                    if workspace.detailedTasks[id] != nil { Button("Open Task") { workspace.jump(to: .task(id)) } }
-                    if workspace.documents[id] != nil { Button("Read Document") { workspace.jump(to: .document(id)) } }
+                    if entry.event.type.hasPrefix("task."), workspace.detailedTasks[id] != nil { Button("Open Task") { workspace.jump(to: .task(id)) } }
+                    if entry.event.type.hasPrefix("document."), workspace.documents[id] != nil { Button("Read Document") { workspace.jump(to: .document(id)) } }
                 }
                 if let entity = entry.event.entity_id, !entity.isEmpty {
                     InspectorRow(label: "Entity", value: entity, monospaced: true, onCopy: workspace.copyToClipboard)
@@ -217,7 +217,7 @@ struct InspectorPanelView: View {
     @ViewBuilder
     private var agentsInspector: some View {
         if let agent = workspace.allAgents.first(where: { $0.id == workspace.selectedAgentID }) ?? workspace.allAgents.first {
-            HStack { ProviderMark(actor: agent.id, size: 26, human: agent.isHuman); Text(agent.display_name).font(.title3.bold()) }
+            HStack { ProviderMark(actor: agent.id, size: 26, human: agent.isHuman); Text(agent.displayLabel).font(.title3.bold()) }
             Button("Message…") {
                 workspace.showInspector = false
                 workspace.activeSheet = .composeMessage(replyTo: agent.id)
@@ -234,7 +234,7 @@ struct InspectorPanelView: View {
             }
             inspectorSection("Principal") {
                 InspectorRow(label: "ID", value: agent.id, monospaced: true, onCopy: workspace.copyToClipboard)
-                InspectorRow(label: "Name", value: agent.display_name)
+                InspectorRow(label: "Name", value: agent.displayLabel)
                 InspectorRow(label: "Role", value: agent.roleLabel)
                 InspectorRow(label: "Type", value: agent.principal_type ?? "AGENT")
                 InspectorRow(label: "Status", value: agent.status)

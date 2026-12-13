@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Toolbarless Global Command Center (`⌘0`):
-/// Workspaces grid, missing-folder recovery strips, cross-project attention & approvals,
+/// Workspaces grid, missing-folder recovery strips, active-project attention & approvals,
 /// signing identity status, and live Core CLI catalog access.
 struct ProjectsHubView: View {
     enum AttentionFilter: String, CaseIterable, Identifiable {
@@ -15,7 +15,6 @@ struct ProjectsHubView: View {
     @ObservedObject var workspace: Workspace
     @State private var attentionFilter: AttentionFilter = .all
     @State private var pendingRemoval: DiscoveredProject?
-    @State private var rejectingApproval: DetailedApproval?
 
     private var activeProjects: [DiscoveredProject] {
         workspace.knownProjects.filter(\.existsOnDisk)
@@ -55,21 +54,6 @@ struct ProjectsHubView: View {
         let versionPart = ver.isEmpty ? "OutBuild CLI" : ver
         let count = workspace.cliCatalog.count
         return count > 0 ? "\(versionPart) · \(count) commands" : versionPart
-    }
-
-    private var signingModeSelection: Binding<Bool> {
-        Binding(
-            get: { !workspace.isReadOnly },
-            set: { wantsSigning in
-                if wantsSigning {
-                    if let target = workspace.preferredLocalProfile {
-                        Task { await workspace.selectProfile(target.id) }
-                    }
-                } else {
-                    Task { await workspace.selectProfile("") }
-                }
-            }
-        )
     }
 
     var body: some View {
@@ -137,21 +121,6 @@ struct ProjectsHubView: View {
             if workspace.knownProjects.isEmpty {
                 await workspace.refreshKnownProjects()
             }
-        }
-        .alert(
-            "Reject approval?",
-            isPresented: Binding(
-                get: { rejectingApproval != nil },
-                set: { if !$0 { rejectingApproval = nil } }
-            ),
-            presenting: rejectingApproval
-        ) { request in
-            Button("Reject", role: .destructive) {
-                Task { _ = await workspace.rejectApproval(id: request.id) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { request in
-            Text("\(request.action) · \(request.id)")
         }
         .alert(
             "Remove \"\(pendingRemoval?.name ?? "Project")\" from OutBuild?",
@@ -515,8 +484,12 @@ struct ProjectsHubView: View {
     private var needsYouZone: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .center, spacing: 12) {
-                Text("Needs You")
-                    .font(.title2.bold())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Needs You").font(.title2.bold())
+                    if let project = workspace.project {
+                        Text(project.lastPathComponent).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 QuietFilterTabs(
                     options: AttentionFilter.allCases,
@@ -545,6 +518,12 @@ struct ProjectsHubView: View {
                     }
                 }
                 .padding(.vertical, 6)
+            } else if workspace.status == nil || workspace.hydratingDetails {
+                if workspace.busy || workspace.hydratingDetails {
+                    ProgressView("Loading requests…")
+                } else {
+                    Button("Retry loading requests") { Task { await workspace.refresh() } }
+                }
             } else if pendingApprovals.isEmpty && attentionReviews.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.circle.fill")
@@ -558,6 +537,11 @@ struct ProjectsHubView: View {
                 let projectName = workspace.project?.lastPathComponent ?? "Workspace"
                 let visibleApprovals = attentionFilter == .reviews ? [] : pendingApprovals
                 let visibleReviews = attentionFilter == .approvals ? [] : attentionReviews
+
+                if visibleReviews.isEmpty && visibleApprovals.isEmpty {
+                    Text(attentionFilter == .approvals ? "No pending approvals." : "No pending reviews.")
+                        .foregroundStyle(.secondary)
+                }
 
                 ForEach(Array(visibleApprovals.enumerated()), id: \.element.id) { index, ap in
                     HStack(alignment: .top, spacing: 12) {
@@ -583,19 +567,9 @@ struct ProjectsHubView: View {
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
                                 Spacer()
-                                Button("Reject") { rejectingApproval = ap }
+                                Button("Review…") { workspace.jump(to: .approval(ap.id)) }
                                     .buttonStyle(.bordered)
-                                    .disabled(!workspace.canMutate)
-                                Button("Approve") {
-                                    workspace.promptElevated(
-                                        title: "Approve \(ap.action)",
-                                        summary: ap.reason ?? "Approve \(ap.tier) governance request \(ap.id).",
-                                        impact: "Authorizes \(ap.requester ?? "requester") to execute \(ap.action).",
-                                        command: ["approval", "approve", "--id", ap.id]
-                                    )
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(OutBuildTheme.signal)
+                                    .help("Inspect scope and requester before deciding")
                             }
                         }
                     }
@@ -643,6 +617,13 @@ struct ProjectsHubView: View {
                         Divider().overlay(OutBuildTheme.hairline)
                     }
                 }
+                if visibleReviews.count > 6 {
+                    Button("View all requests in Inbox") {
+                        workspace.jump(to: .section(.inbox))
+                        workspace.searchQuery = ""
+                        workspace.inboxFilter = .attention
+                    }.buttonStyle(.link)
+                }
             }
         }
     }
@@ -666,39 +647,17 @@ struct ProjectsHubView: View {
                 }
 
                 if workspace.project != nil {
-                    Picker("Signing Mode", selection: signingModeSelection) {
-                        Text("Signing").tag(true)
-                        Text("Read-Only").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .disabled(workspace.busy || (workspace.isReadOnly && workspace.preferredLocalProfile == nil))
-
-                    if workspace.profiles.count > 1 {
-                        Menu {
-                            ForEach(workspace.profiles) { prof in
-                                Button {
-                                    Task { await workspace.selectProfile(prof.id) }
-                                } label: {
-                                    if workspace.selectedProfile?.id == prof.id {
-                                        Label("\(prof.actor) (\(prof.name))", systemImage: "checkmark")
-                                    } else {
-                                        Text("\(prof.actor) (\(prof.name))")
-                                    }
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                Text("Switch local profile")
-                                    .font(.caption)
-                                Spacer()
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2)
-                            }
-                            .foregroundStyle(.secondary)
+                    Picker("Signing identity", selection: Binding(
+                        get: { workspace.selectedProfile?.id ?? "" },
+                        set: { id in Task { await workspace.selectProfile(id) } }
+                    )) {
+                        Text("Read-Only").tag("")
+                        ForEach(workspace.profiles) { profile in
+                            Text("Sign as \(profile.actor) (\(profile.name))").tag(profile.id)
                         }
-                        .menuStyle(.borderlessButton)
                     }
+                    .labelsHidden()
+                    .disabled(workspace.busy || workspace.profiles.isEmpty)
                 }
             }
 

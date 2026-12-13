@@ -142,7 +142,7 @@ struct DocumentsView: View {
                     ForEach(filteredDocs) { doc in
                         let selected = selectedDoc?.id == doc.id
                         Button {
-                            workspace.selectedDocumentID = doc.id
+                            workspace.jump(to: .document(doc.id))
                             browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {

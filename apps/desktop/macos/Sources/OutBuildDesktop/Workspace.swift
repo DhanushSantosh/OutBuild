@@ -122,16 +122,32 @@ final class Workspace: ObservableObject {
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
     @Published var showProjectSidebar = true
-    @Published private(set) var navBackStack: [WorkspaceSection] = []
-    @Published private(set) var navForwardStack: [WorkspaceSection] = []
+    // Restore navigation only. Opening a project always starts without a signer.
+    private struct Stop {
+        let section: WorkspaceSection
+        let item: String?
+        let surface: InboxSurface
+        let filter: InboxView.Filter
+        let openTask: String?
+    }
+    private struct ProjectNavigation {
+        let current: Stop
+        let back: [Stop]
+        let forward: [Stop]
+    }
+    private var savedNavigation: [String: ProjectNavigation] = [:]
+    @Published private var back: [Stop] = []
+    @Published private var forward: [Stop] = []
+    var navBackStack: [WorkspaceSection] { back.map(\.section) }
+    var navForwardStack: [WorkspaceSection] { forward.map(\.section) }
     private var isNavigatingHistory = false
     @Published var section: WorkspaceSection = .inbox {
         didSet {
             if oldValue != section {
-                if !isNavigatingHistory {
-                    navBackStack.append(oldValue)
-                    if navBackStack.count > 30 { navBackStack.removeFirst(navBackStack.count - 30) }
-                    navForwardStack.removeAll()
+                if !isNavigatingHistory { recordVisit(stop(for: oldValue)) }
+                if oldValue == .work {
+                    workPath = []
+                    pendingTaskNavigation = nil
                 }
                 searchQuery = ""
                 showInspector = false
@@ -140,8 +156,18 @@ final class Workspace: ObservableObject {
         }
     }
     @Published var projectTab = ProjectOpsView.Tab.overview
-    @Published var expandedEvidence = false
+    enum InboxSurface: String, CaseIterable {
+        case discussion = "Discussion"
+        case evidence = "Evidence"
+        case timeline = "Timeline"
+    }
+    @Published var inboxSurface = InboxSurface.discussion
+    var expandedEvidence: Bool {
+        get { inboxSurface == .evidence }
+        set { inboxSurface = newValue ? .evidence : .discussion }
+    }
     @Published var replyDrafts: [ReplyKey: String] = [:]
+    @Published var browsingInbox = false
     @Published var inboxFilter = InboxView.Filter.all
     @Published var searchQuery = ""
     @Published var showInspector = false
@@ -154,6 +180,7 @@ final class Workspace: ObservableObject {
 
     @Published var selectedInboxID: String?
     @Published var selectedTaskID: String?
+    @Published var workPath: [String] = []
     @Published private(set) var pendingTaskNavigation: String?
     @Published var selectedDocumentID: String?
     @Published var selectedDraftID: String?
@@ -166,6 +193,7 @@ final class Workspace: ObservableObject {
     private static let recentProjectsKey = "dev.outbuild.desktop.recentProjects"
     private static let rememberedProfilesKey = "dev.outbuild.desktop.rememberedProfiles"
     private var hydrationGeneration = 0
+    private var discoveryGeneration = 0
     private var watchTask: Task<Void, Never>?
 
     init() {
@@ -231,25 +259,62 @@ final class Workspace: ObservableObject {
         return (project != nil ? totalAttentionCount : 0) + missing
     }
 
-    var canGoBack: Bool { !navBackStack.isEmpty }
-    var canGoForward: Bool { !navForwardStack.isEmpty }
+    var canGoBack: Bool { !back.isEmpty }
+    var canGoForward: Bool { !forward.isEmpty }
+
+    private func stop(for section: WorkspaceSection) -> Stop {
+        let item: String? = switch section {
+        case .inbox: selectedInboxID
+        case .documents: selectedDocumentID
+        case .work: selectedTaskID
+        case .agents: selectedAgentID
+        case .activity: selectedHistoryID
+        case .approvals: selectedApprovalID
+        default: nil
+        }
+        return Stop(section: section, item: item, surface: inboxSurface, filter: inboxFilter,
+                    openTask: section == .work ? pendingTaskNavigation ?? workPath.last : nil)
+    }
+
+    private func recordVisit(_ previous: Stop) {
+        back.append(previous)
+        if back.count > 30 { back.removeFirst() }
+        forward.removeAll()
+    }
+
+    private func restore(_ target: Stop) {
+        isNavigatingHistory = true
+        defer { isNavigatingHistory = false }
+        section = target.section
+        searchQuery = ""
+        switch section {
+        case .inbox:
+            selectedInboxID = target.item
+            inboxFilter = target.filter
+            inboxSurface = target.surface
+        case .documents: selectedDocumentID = target.item
+        case .work:
+            selectedTaskID = target.item
+            workPath = target.openTask.map { [$0] } ?? []
+        case .agents: selectedAgentID = target.item
+        case .activity: selectedHistoryID = target.item
+        case .approvals: selectedApprovalID = target.item
+        default: break
+        }
+    }
 
     func goBack() {
-        guard let target = navBackStack.popLast() else { return }
+        guard let target = back.popLast() else { return }
         showProjectsHub = false
-        navForwardStack.append(section)
-        isNavigatingHistory = true
-        section = target
-        isNavigatingHistory = false
+        forward.append(stop(for: section))
+        restore(target)
     }
 
     func goForward() {
-        guard let target = navForwardStack.popLast() else { return }
+        guard let target = forward.popLast() else { return }
         showProjectsHub = false
-        navBackStack.append(section)
-        isNavigatingHistory = true
-        section = target
-        isNavigatingHistory = false
+        back.append(stop(for: section))
+        restore(target)
     }
 
     func loadGlobalSystemInfo() async {
@@ -490,7 +555,7 @@ final class Workspace: ObservableObject {
             items.append(CommandPaletteItem(id: "doc:\(doc.id)", category: "Documents", title: doc.title, subtitle: "v\(doc.version ?? 1) · \(doc.id)", icon: "doc.text", shortcut: nil, destination: .document(doc.id)))
         }
         for agent in allAgents {
-            items.append(CommandPaletteItem(id: "agent:\(agent.id)", category: "Team", title: agent.display_name, subtitle: "\(agent.roleLabel) · \(agent.status)", icon: agent.isHuman ? "person.crop.circle" : "cpu", shortcut: nil, destination: .agent(agent.id)))
+            items.append(CommandPaletteItem(id: "agent:\(agent.id)", category: "Team", title: agent.displayLabel, subtitle: "\(agent.roleLabel) · \(agent.status)", icon: agent.isHuman ? "person.crop.circle" : "cpu", shortcut: nil, destination: .agent(agent.id)))
         }
 
         // Appearance
@@ -519,6 +584,9 @@ final class Workspace: ObservableObject {
     func open(_ selection: URL) async {
         guard !busy else { return }
         stopStreams()
+        if let project {
+            savedNavigation[project.path] = ProjectNavigation(current: stop(for: section), back: back, forward: forward)
+        }
         showProjectsHub = false
         let standardized = selection.standardizedFileURL.resolvingSymlinksInPath()
         resetProjectState(for: standardized)
@@ -536,13 +604,18 @@ final class Workspace: ObservableObject {
     /// Strictly passive: inspects only static `.outbuild/config.json` metadata on disk and never
     /// launches, opens, or migrates unopened projects.
     func refreshKnownProjects() async {
+        discoveryGeneration += 1
+        let generation = discoveryGeneration
         loadingProjects = true
-        defer { loadingProjects = false }
+        defer { if discoveryGeneration == generation { loadingProjects = false } }
 
         var globalResult = await OutBuildSystemClient.fetchGlobalProfiles()
+        guard discoveryGeneration == generation else { return }
         let autoRelocated = await autoRelocateMovedProjects(from: globalResult)
+        guard discoveryGeneration == generation else { return }
         if !autoRelocated.isEmpty {
             globalResult = await OutBuildSystemClient.fetchGlobalProfiles() ?? globalResult
+            guard discoveryGeneration == generation else { return }
             notice = "Updated folder for \(autoRelocated.joined(separator: ", "))."
         }
 
@@ -668,6 +741,7 @@ final class Workspace: ObservableObject {
         let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
         let updated = recentProjects.filter { $0.standardizedFileURL.resolvingSymlinksInPath().path != standardized.path }
         recentProjects = updated
+        savedNavigation.removeValue(forKey: standardized.path)
         projectProbes.removeValue(forKey: standardized.path)
         clearRememberedProfile(for: url)
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
@@ -714,6 +788,12 @@ final class Workspace: ObservableObject {
     }
 
     func removeProject(_ item: DiscoveredProject) async {
+        guard !busy else {
+            error = "Wait for the current operation to finish before removing a project."
+            return
+        }
+        busy = true
+        defer { busy = false }
         error = nil
         notice = nil
         guard item.isRegistered, let projectID = item.projectID, !projectID.isEmpty else {
@@ -729,13 +809,7 @@ final class Workspace: ObservableObject {
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             if wasOpen {
                 stopStreams()
-                elevatedRequest = nil
-                project = nil
-                selectedProfile = nil
-                profiles = []
-                status = nil
-                actions = [:]
-                verification = nil
+                resetProjectState(for: nil)
                 showProjectsHub = true
             }
             await refreshKnownProjects()
@@ -749,6 +823,8 @@ final class Workspace: ObservableObject {
     func selectProfile(_ id: String) async {
         guard !busy else { return }
         stopStreams()
+        hydrationGeneration += 1
+        hydratingDetails = false
         elevatedRequest = nil
         selectedInboxID = nil
         expandedEvidence = false
@@ -770,6 +846,8 @@ final class Workspace: ObservableObject {
         guard let client, !busy else { return }
         busy = true
         error = nil
+        hydrationGeneration += 1
+        hydratingDetails = false
         defer { busy = false }
         do {
             async let view = client.workspace()
@@ -1175,7 +1253,7 @@ final class Workspace: ObservableObject {
     // MARK: - Doctor, Config, Upgrade, Export, Archive, Profiles, Init
 
     func runDoctor(fix: Bool = false) async {
-        guard let client else { return }
+        guard let client, !busy else { return }
         busy = true
         error = nil
         defer { busy = false }
@@ -1196,6 +1274,7 @@ final class Workspace: ObservableObject {
         async let ver = OutBuildSystemClient.fetchVersion()
 
         let (d, c, u, i, v) = await (doc, cfg, upg, inst, ver)
+        guard !Task.isCancelled, project == client.project, selectedProfile?.id == client.profile?.id else { return }
         doctorReport = d
         resolvedConfigJSON = c?.prettyPrinted
         upgradePlanJSON = u?.prettyPrinted
@@ -1255,11 +1334,13 @@ final class Workspace: ObservableObject {
 
     func filterHistory(actor: String, grep: String, keyFingerprint: String) async {
         guard let client else { return }
-        hydratingDetails = true
-        defer { hydratingDetails = false }
+        let generation = hydrationGeneration
         do {
-            historyEntries = try await client.searchHistory(actor: actor, keyFingerprint: keyFingerprint, grep: grep)
+            let results = try await client.searchHistory(actor: actor, keyFingerprint: keyFingerprint, grep: grep)
+            guard generation == hydrationGeneration, !Task.isCancelled else { return }
+            historyEntries = results
         } catch {
+            guard generation == hydrationGeneration, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }
@@ -1328,11 +1409,18 @@ final class Workspace: ObservableObject {
             showProjectsHub = true
             Task { await refreshKnownProjects() }
         case .switchProject(let url):
-            Task { await openInteractive(url) }
+            if project?.path == url.standardizedFileURL.resolvingSymlinksInPath().path {
+                showProjectsHub = false
+            } else {
+                Task { await openInteractive(url) }
+            }
         case .section(let sec):
             showProjectsHub = false
             section = sec
         case .inbox(let id):
+            if section == .inbox, let previous = selectedInboxID, previous != id {
+                recordVisit(stop(for: section))
+            }
             showProjectsHub = false
             searchQuery = ""
             section = .inbox
@@ -1348,6 +1436,9 @@ final class Workspace: ObservableObject {
         case .document(let id):
             showProjectsHub = false
             searchQuery = ""
+            if section == .documents, let previous = selectedDocumentID, previous != id {
+                recordVisit(stop(for: section))
+            }
             section = .documents
             selectedDocumentID = id
         case .agent(let id):
@@ -1431,11 +1522,15 @@ final class Workspace: ObservableObject {
 
     // MARK: - Persistence & Reset
 
-    private func resetProjectState(for standardized: URL) {
+    private func resetProjectState(for standardized: URL?) {
+        hydrationGeneration += 1
+        hydratingDetails = false
+        lastRefreshedAt = nil
         project = standardized
+        browsingInbox = false
         section = WorkspaceSection(rawValue: UserDefaults.standard.string(forKey: "dev.outbuild.desktop.landing") ?? "") ?? .inbox
-        navBackStack = []
-        navForwardStack = []
+        back = []
+        forward = []
         projectTab = .overview
         selectedCLICommand = nil
         activeSheet = nil
@@ -1470,6 +1565,7 @@ final class Workspace: ObservableObject {
         elevatedRequest = nil
         selectedInboxID = nil
         selectedTaskID = nil
+        workPath = []
         pendingTaskNavigation = nil
         selectedDocumentID = nil
         selectedDraftID = nil
@@ -1478,6 +1574,11 @@ final class Workspace: ObservableObject {
         selectedProviderID = nil
         selectedApprovalID = nil
         selectedHistoryID = nil
+        if let standardized, let saved = savedNavigation.removeValue(forKey: standardized.path) {
+            back = saved.back
+            forward = saved.forward
+            restore(saved.current)
+        }
         notice = nil
         error = nil
     }
@@ -1567,6 +1668,11 @@ final class Workspace: ObservableObject {
 }
 
 extension Workspace {
+    func timeline(for task: String) -> [HistoryEntry] {
+        let linked = Set(messages(for: task).map(\.id))
+        return historyEntries.filter { $0.belongs(to: task, messages: linked) }
+    }
+
     func messages(for task: String) -> [InboxMessage] {
         guard !task.isEmpty else { return [] }
         return allMessagesMap.merging(inboxMessages) { _, inbox in inbox }.values

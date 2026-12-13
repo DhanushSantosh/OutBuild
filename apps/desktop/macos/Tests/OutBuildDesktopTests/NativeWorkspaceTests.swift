@@ -96,6 +96,7 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.section, .work)
         XCTAssertEqual(workspace.consumeTaskNavigation(), "native-fixture-task")
         XCTAssertNil(workspace.consumeTaskNavigation())
+        workspace.workPath = ["native-fixture-task"]
 
         workspace.toggleWatchStream()
         defer { workspace.stopStreams() }
@@ -113,6 +114,22 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.canAcknowledge)
         XCTAssertFalse(workspace.watchActive)
         XCTAssertTrue(workspace.liveStreamEvents.isEmpty)
+        XCTAssertFalse(workspace.canGoBack)
+        workspace.jump(to: .section(.agents))
+        await workspace.open(URL(fileURLWithPath: path, isDirectory: true))
+        XCTAssertNil(workspace.error)
+        XCTAssertEqual(workspace.section, .work)
+        XCTAssertEqual(workspace.selectedTaskID, "native-fixture-task")
+        XCTAssertEqual(workspace.workPath, ["native-fixture-task"])
+        XCTAssertNil(workspace.selectedProfile, "Navigation must never re-enable signing")
+        workspace.goBack()
+        XCTAssertEqual(workspace.section, .overview)
+        XCTAssertTrue(workspace.workPath.isEmpty)
+        await workspace.open(URL(fileURLWithPath: secondPath, isDirectory: true))
+        XCTAssertEqual(workspace.section, .agents)
+        XCTAssertFalse(workspace.canGoForward)
+        workspace.goBack()
+        XCTAssertEqual(workspace.section, .inbox)
     }
 
     @MainActor
@@ -188,6 +205,58 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertNil(workspace.selectedProfile)
         let launchedAfterSwitch = await workspace.launchElevatedInTerminal(humanRequest)
         XCTAssertFalse(launchedAfterSwitch)
+    }
+
+    func testToolbarAccountsForBothSidebars() {
+        let narrow = WorkspaceLayout(window: 920, sidebar: true)
+        XCTAssertTrue(narrow.inspectorAsSheet)
+        XCTAssertTrue(narrow.useSectionMenu(inspecting: true))
+        let standard = WorkspaceLayout(window: 1280, sidebar: true)
+        XCTAssertFalse(standard.inspectorAsSheet)
+        XCTAssertFalse(standard.useSectionMenu(inspecting: false))
+        XCTAssertTrue(standard.useSectionMenu(inspecting: true))
+        XCTAssertFalse(WorkspaceLayout(window: 1280, sidebar: false).useSectionMenu(inspecting: true))
+    }
+
+    func testTimelineRequiresEntityTypeAndExplicitLink() throws {
+        func event(_ type: String, _ id: String) throws -> HistoryEntry {
+            let data = Data(#"{"event":{"id":"e","sequence":1,"actor":"a","type":"\#(type)","entity_id":"\#(id)"}}"#.utf8)
+            return try JSONDecoder().decode(HistoryEntry.self, from: data)
+        }
+        XCTAssertTrue(try event("task.review", "task").belongs(to: "task", messages: []))
+        XCTAssertTrue(try event("message.post", "note").belongs(to: "task", messages: ["note"]))
+        XCTAssertFalse(try event("message.post", "task").belongs(to: "task", messages: []))
+        XCTAssertFalse(try event("document.update", "task").belongs(to: "task", messages: ["task"]))
+    }
+
+    @MainActor
+    func testTimelineReturnFromSignedActivity() {
+        let workspace = Workspace()
+        workspace.jump(to: .inbox("review:task"))
+        workspace.inboxSurface = .timeline
+        workspace.jump(to: .section(.activity))
+        workspace.goBack()
+        XCTAssertEqual(workspace.selectedInboxID, "review:task")
+        XCTAssertEqual(workspace.inboxSurface, .timeline)
+    }
+
+    func testMissingAgentNameUsesIdentifier() throws {
+        let data = Data(#"{"id":"codex","display_name":"   ","status":"ACTIVE"}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(DetailedAgent.self, from: data).displayLabel, "codex")
+    }
+
+    @MainActor
+    func testBackRestoresDocumentSelectionAndForwardBranch() {
+        let workspace = Workspace()
+        workspace.jump(to: .document("first"))
+        workspace.jump(to: .document("second"))
+        workspace.goBack()
+        XCTAssertEqual(workspace.selectedDocumentID, "first")
+        workspace.goForward()
+        XCTAssertEqual(workspace.selectedDocumentID, "second")
+        workspace.goBack()
+        workspace.jump(to: .document("third"))
+        XCTAssertFalse(workspace.canGoForward)
     }
 
     func testProjectMonogramGeneration() {

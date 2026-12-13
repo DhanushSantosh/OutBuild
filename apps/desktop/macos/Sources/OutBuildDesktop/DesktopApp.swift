@@ -209,10 +209,29 @@ private extension Workspace {
     }
 }
 
+struct WorkspaceLayout {
+    let availableWidth: CGFloat
+
+    init(window: CGFloat, sidebar: Bool) {
+        availableWidth = window - 76 - 1 - (sidebar ? 244 : 0)
+    }
+
+    var inspectorAsSheet: Bool { availableWidth < 900 }
+
+    func useSectionMenu(inspecting: Bool) -> Bool {
+        let inspectorWidth: CGFloat = inspecting && !inspectorAsSheet ? 301 : 0
+        return availableWidth - inspectorWidth < 880
+    }
+}
+
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var compactWindow = false
+    @State private var windowWidth: CGFloat = 920
+    private var layout: WorkspaceLayout {
+        WorkspaceLayout(window: windowWidth, sidebar: workspace.showProjectSidebar)
+    }
+    private var compactToolbar: Bool { layout.useSectionMenu(inspecting: workspace.showInspector) }
     @State private var hoveredHome = false
     @State private var hoveredProjectID: String?
     @State private var hoveredAdd = false
@@ -251,10 +270,10 @@ struct WorkspaceRootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .tint(OutBuildTheme.signal)
-            .onGeometryChange(for: Bool.self) { $0.size.width < 1120 } action: { compactWindow = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
             .sheet(isPresented: Binding(
-                get: { compactWindow && workspace.showInspector && !isGlobalMode },
-                set: { if compactWindow { workspace.showInspector = $0 } }
+                get: { layout.inspectorAsSheet && workspace.showInspector && !isGlobalMode },
+                set: { if layout.inspectorAsSheet { workspace.showInspector = $0 } }
             )) {
                 VStack(spacing: 0) {
                     HStack {
@@ -270,28 +289,32 @@ struct WorkspaceRootView: View {
             }
             .accessibilityHidden(workspace.showCommandPalette)
 
-            if let notice = workspace.notice {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(OutBuildTheme.verified)
-                    Text(notice)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .lineLimit(1)
-                    Button {
-                        workspace.dismissNotice()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let notice = workspace.notice {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(OutBuildTheme.verified)
+                        Text(notice)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .lineLimit(3)
+                            .help(notice)
+                        Button {
+                            workspace.dismissNotice()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss Notification")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss Notification")
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .outbuildFloatingGlassCapsule()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                    .transition(.opacity)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .outbuildFloatingGlassCapsule()
-                .padding(.bottom, 14)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
             if workspace.showCommandPalette {
@@ -336,7 +359,7 @@ struct WorkspaceRootView: View {
         .task {
             if let directory = ProcessInfo.processInfo.environment["OUTBUILD_DESKTOP_PROJECT"],
                workspace.project == nil {
-                await workspace.openInteractive(URL(fileURLWithPath: directory, isDirectory: true))
+                await workspace.open(URL(fileURLWithPath: directory, isDirectory: true))
             }
             await workspace.refreshKnownProjects()
             await workspace.loadGlobalSystemInfo()
@@ -764,6 +787,10 @@ struct WorkspaceRootView: View {
                         if workspace.allInboxEntries.count > 5 {
                             Button("All Discussions (\(workspace.allInboxEntries.count))") {
                                 workspace.jump(to: .section(.inbox))
+                                workspace.inboxFilter = .all
+                                workspace.searchQuery = ""
+                                workspace.inboxSurface = .discussion
+                                workspace.browsingInbox = true
                             }
                             .font(.caption.weight(.medium))
                             .foregroundStyle(OutBuildTheme.signal)
@@ -822,7 +849,7 @@ struct WorkspaceRootView: View {
                         } label: {
                             HStack(spacing: 10) {
                                 ProviderMark(actor: agent.id, size: 18, human: agent.isHuman)
-                                Text(agent.display_name)
+                                Text(agent.displayLabel)
                                     .font(.system(size: 13))
                                     .lineLimit(1)
                                 Spacer()
@@ -952,7 +979,7 @@ struct WorkspaceRootView: View {
                 .outbuildFloatingGlassCapsule()
             }
 
-            if !compactWindow {
+            if !compactToolbar || !workspace.showProjectSidebar {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(workspace.project?.lastPathComponent ?? "OutBuild")
                         .font(.system(size: 13, weight: .semibold))
@@ -966,7 +993,7 @@ struct WorkspaceRootView: View {
 
             Spacer(minLength: 8)
 
-            if compactWindow {
+            if compactToolbar {
                 Menu(
                     workspace.section == .project ? "Project Settings" : workspace.section.rawValue,
                     systemImage: workspace.section.icon
@@ -991,6 +1018,7 @@ struct WorkspaceRootView: View {
                             workspace.jump(to: .section(tab))
                         } label: {
                             Text(tab == .project ? "Settings" : tab.rawValue)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .font(.system(size: 12.5, weight: active ? .semibold : .regular))
                                 .foregroundStyle(active ? .primary : .secondary)
                                 .padding(.horizontal, 12)
@@ -1178,7 +1206,7 @@ struct WorkspaceRootView: View {
                         .ignoresSafeArea(.container, edges: .top)
                 }
 
-                if workspace.showInspector && !compactWindow {
+                if workspace.showInspector && !layout.inspectorAsSheet {
                     Divider().opacity(0.35)
                     InspectorPanelView(workspace: workspace)
                         .frame(width: 300)

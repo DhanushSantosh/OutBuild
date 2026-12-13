@@ -152,6 +152,7 @@ struct ApprovalsView: View {
                         )
                     }
                     .outbuildGlassButton(prominent: true)
+                    .disabled(!workspace.canMutate)
                     .controlSize(.small)
                 }
             } else {

@@ -303,6 +303,11 @@ struct DetailedAgent: Decodable, Identifiable, Hashable, Sendable {
     let created_at: String?
     let updated_at: String?
 
+    var displayLabel: String {
+        let name = display_name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? id : name
+    }
+
     var isHuman: Bool { (principal_type ?? "").uppercased() == "HUMAN" }
     var scopeList: [String] { scopes ?? [] }
     var capabilityList: [String] { capabilities ?? [] }
@@ -358,6 +363,12 @@ struct HistoryEntry: Decodable, Identifiable, Hashable, Sendable {
 
     let event: Event
     let receipt: AuthorityReceipt?
+
+    func belongs(to task: String, messages: Set<String>) -> Bool {
+        guard !task.isEmpty, let id = event.entity_id else { return false }
+        return (event.type.hasPrefix("task.") && id == task)
+            || (event.type.hasPrefix("message.") && messages.contains(id))
+    }
 
     var id: String { event.id }
     var date: Date? { event.time.flatMap(OutBuildDates.parse) }

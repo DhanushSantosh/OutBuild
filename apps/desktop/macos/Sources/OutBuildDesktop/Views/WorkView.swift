@@ -13,7 +13,6 @@ struct WorkView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var filter: Filter = .active
-    @State private var navPath: [String] = []
     @State private var offerSheetTaskID: String?
     @State private var handoffSheetTaskID: String?
     @State private var reviewSheetTaskID: String?
@@ -65,7 +64,7 @@ struct WorkView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $navPath) {
+        NavigationStack(path: $workspace.workPath) {
             VStack(spacing: 0) {
                 PageHeading("Work", "Follow tasks from assignment through review.")
                 // Clean Linear-style header bar
@@ -137,12 +136,20 @@ struct WorkView: View {
                         onHandoff: { handoffSheetTaskID = task.id },
                         onReview: { reviewSheetTaskID = task.id }
                     )
+                } else if workspace.hydratingDetails {
+                    ProgressView("Loading task…")
+                } else {
+                    ContentUnavailableView {
+                        Label("Task unavailable", systemImage: "checklist")
+                    } actions: {
+                        Button("All Work") { workspace.workPath = [] }
+                    }
                 }
             }
         }
         .onChange(of: workspace.pendingTaskNavigation, initial: true) {
             if let taskID = workspace.consumeTaskNavigation() {
-                navPath = [taskID]
+                workspace.workPath = [taskID]
             }
         }
         .sheet(item: Binding(
@@ -169,7 +176,7 @@ struct WorkView: View {
         let selected = workspace.selectedTaskID == task.id
         return Button {
             workspace.selectedTaskID = task.id
-            navPath = [task.id]
+            workspace.workPath = [task.id]
         } label: {
             HStack(spacing: 12) {
                 StatusGlyph(status: task.status)
@@ -200,7 +207,7 @@ struct WorkView: View {
     private func taskContextMenu(_ task: DetailedTask) -> some View {
         Button("Open Details") {
             workspace.selectedTaskID = task.id
-            navPath = [task.id]
+            workspace.workPath = [task.id]
         }
         Button("Inspect Metadata") {
             workspace.selectedTaskID = task.id
@@ -392,7 +399,7 @@ private struct TaskOfferSheet: View {
                 .font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Recipient", selection: $target) {
-                ForEach(workspace.allAgents) { Text($0.display_name).tag($0.id) }
+                ForEach(workspace.allAgents) { Text($0.displayLabel).tag($0.id) }
             }
             HStack {
                 Button("Cancel") { dismiss() }
@@ -433,7 +440,7 @@ private struct TaskReviewSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Reviewer", selection: $reviewer) {
                 ForEach(candidates) { agent in
-                    Text(agent.role.map { "\(agent.display_name) (\($0.lowercased()))" } ?? agent.display_name).tag(agent.id)
+                    Text(agent.role.map { "\(agent.displayLabel) (\($0.lowercased()))" } ?? agent.displayLabel).tag(agent.id)
                 }
             }
             Text("High-risk tasks, and projects that require review, need an owner or orchestrator.")
@@ -473,7 +480,7 @@ private struct TaskHandoffSheet: View {
                 .font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Handoff To", selection: $target) {
-                ForEach(workspace.allAgents) { Text($0.display_name).tag($0.id) }
+                ForEach(workspace.allAgents) { Text($0.displayLabel).tag($0.id) }
             }
             TextField("Handoff summary", text: $summary)
                 .textFieldStyle(.roundedBorder)

@@ -128,7 +128,7 @@ struct ProjectsHubView: View {
         let layout = welcome ? AnyLayout(VStackLayout(spacing: 22)) : AnyLayout(HStackLayout(spacing: 16))
         return layout {
             HStack(spacing: 14) {
-                BrandSlot.home
+                OutwardFrameMark(size: 44, showTile: true)
                     .scaleEffect(welcome ? 1.23 : 1)
                     .padding(welcome ? 5 : 0)
                 Text("OutBuild")

@@ -263,6 +263,7 @@ struct WorkspaceRootView: View {
                 }
             }
             .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: isGlobalMode)
+            .background { WorkspaceBackdrop() }
             .modifier(TravelingBrand(home: isGlobalMode))
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
@@ -1046,19 +1047,21 @@ struct WorkspaceRootView: View {
             Spacer(minLength: 8)
 
             OutBuildGlassContainer(spacing: 8) {
-                HStack(spacing: 2) {
-                    Button {
-                        workspace.triggerPrimaryCreate()
-                    } label: {
-                        Image(systemName: primaryCreateSymbol)
-                            .font(.system(size: 13, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("\(primaryCreateLabel) (⌘N)")
-                    .accessibilityLabel(primaryCreateLabel)
+                Button {
+                    workspace.triggerPrimaryCreate()
+                } label: {
+                    Image(systemName: primaryCreateSymbol)
+                        .frame(minWidth: 18, minHeight: 22)
+                        .contentShape(Circle())
+                }
+                .outbuildGlassButton()
+                .tint(OutBuildTheme.actionTint)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .help("\(primaryCreateLabel) (⌘N)")
+                .accessibilityLabel(primaryCreateLabel)
 
+                HStack(spacing: 2) {
                     Button {
                         Task { await workspace.refresh() }
                     } label: {
@@ -1105,24 +1108,30 @@ struct WorkspaceRootView: View {
                     .buttonStyle(.plain)
                     .help("Toggle Inspector (⌘I)")
                     .accessibilityLabel("Toggle Inspector")
-
-                    Divider().frame(height: 14).padding(.horizontal, 2)
-
-                    Button {
-                        workspace.openGlobalSearch()
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Search OutBuild (⌘K)")
-                    .accessibilityLabel("Search OutBuild")
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
                 .outbuildFloatingGlassCapsule()
+
+                Button {
+                    workspace.openGlobalSearch()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                        if !compactToolbar && layout.availableWidth > 1080 && !workspace.showInspector {
+                            Text("Search")
+                            Text("⌘K").font(.callout.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(minWidth: 18, minHeight: 22)
+                    .contentShape(Capsule())
+                }
+                .outbuildGlassButton()
+                .tint(nil)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .help("Search OutBuild (⌘K)")
+                .accessibilityLabel("Search OutBuild")
             }
         }
         .padding(.horizontal, 20)
@@ -1172,7 +1181,7 @@ struct WorkspaceRootView: View {
                         .transition(PanelMotion.transition(reduceMotion: reduceMotion, offset: -12))
                 }
             }
-            .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
+            .background(Color.primary.opacity(0.035).ignoresSafeArea(.container, edges: .top))
             Divider().opacity(0.35)
 
             PanelSwap(selection: workspace.project?.path) {
@@ -1215,16 +1224,13 @@ struct WorkspaceRootView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 projectFloatingTopBar
             }
-            .background {
-                (workspace.section == .documents ? OutBuildTheme.editorialCanvas : OutBuildTheme.windowCanvas)
-                    .ignoresSafeArea(.container, edges: .top)
-            }
 
             if workspace.showInspector && !layout.inspectorAsSheet {
                 HStack(spacing: 0) {
                     Divider().opacity(0.35)
                     InspectorPanelView(workspace: workspace)
                         .frame(width: 300)
+                        .background(OutBuildTheme.subtleFill)
                 }
                 .transition(PanelMotion.transition(reduceMotion: reduceMotion))
             }

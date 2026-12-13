@@ -257,7 +257,7 @@ struct InboxView: View {
                 ForEach(task.declaredResources, id: \.self) { Text($0).font(.body.monospaced()) }
                 Button("Open Task") { workspace.jump(to: .task(task.id)) }
             }.textSelection(.enabled).frame(maxWidth: 650, alignment: .leading).padding(28).frame(maxWidth: .infinity)
-        }.background(OutBuildTheme.editorialCanvas)
+        }.background(OutBuildTheme.subtleFill)
     }
 
     @ViewBuilder
@@ -354,7 +354,7 @@ struct InboxView: View {
                         }.labelStyle(.iconOnly).outbuildGlassButton(prominent: true).keyboardShortcut(.return, modifiers: .command)
                         .disabled(!workspace.canMutate || draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                }.padding(16).background(OutBuildTheme.windowCanvas)
+                }.padding(16).background(OutBuildTheme.subtleFill)
             }
         }
     }

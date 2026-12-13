@@ -7,6 +7,8 @@ import SwiftUI
 enum OutBuildTheme {
     // MARK: - Brand & Semantic Status Accents (Used Sparingly)
 
+    static let actionTint = Color(red: 0.02, green: 0.36, blue: 0.64)
+
     static let signal = Color(nsColor: dynamicColor(
         dark: NSColor(srgbRed: 0.220, green: 0.741, blue: 0.973, alpha: 1.0),  // #38BDF8
         light: NSColor(srgbRed: 0.008, green: 0.518, blue: 0.780, alpha: 1.0)  // #0284C7

@@ -84,7 +84,6 @@ struct ApprovalsView: View {
                 }
             }
         }
-        .background(OutBuildTheme.windowCanvas)
         .onChange(of: workspace.selectedApprovalID, initial: true) {
             if let id = workspace.selectedApprovalID, workspace.allApprovals.contains(where: { $0.id == id && $0.status != "PENDING" }) { filter = .all }
         }

@@ -57,7 +57,6 @@ struct WorkspaceOverviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .outbuildScrollEdge(.top)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var header: some View {

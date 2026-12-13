@@ -49,7 +49,6 @@ struct TeamView: View {
                 }
             }
         }
-        .background(OutBuildTheme.windowCanvas)
         .sheet(item: $renamingAgent) { agent in
             RenameAgentSheet(workspace: workspace, agent: agent)
         }

@@ -84,15 +84,27 @@ struct SidebarVibrantBackground: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
-struct RailGlassSurface: View {
+/// A single material behind both Home and project navigation. The foreground
+/// controls provide the glass, so reading and scrolling never stack glass panes.
+struct WorkspaceBackdrop: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        if reduceTransparency {
-            OutBuildTheme.windowCanvas
-        } else {
-            SidebarVibrantBackground()
+        ZStack {
+            if reduceTransparency || contrast == .increased {
+                OutBuildTheme.windowCanvas
+            } else {
+                SidebarVibrantBackground()
+                RadialGradient(colors: [OutBuildTheme.signal.opacity(0.15), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 580)
+                RadialGradient(colors: [OutBuildTheme.auroraIndigo.opacity(0.12), .clear],
+                               center: .bottomTrailing, startRadius: 0, endRadius: 620)
+            }
         }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

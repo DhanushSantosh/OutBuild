@@ -12,8 +12,6 @@ struct ProjectsHubView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var attentionFilter: AttentionFilter = .all
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hoveredProject: String?
     @State private var showIdentity = false
     @State private var pendingRemoval: DiscoveredProject?
@@ -91,19 +89,6 @@ struct ProjectsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background {
-            ZStack {
-                RailGlassSurface()
-                if !reduceTransparency && contrast != .increased {
-                    RadialGradient(colors: [OutBuildTheme.signal.opacity(0.15), .clear],
-                                   center: .topLeading, startRadius: 0, endRadius: 580)
-                    RadialGradient(colors: [OutBuildTheme.auroraIndigo.opacity(0.12), .clear],
-                                   center: .bottomTrailing, startRadius: 0, endRadius: 620)
-                }
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-        }
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {
@@ -199,7 +184,7 @@ struct ProjectsHubView: View {
                             workspace.activeSheet = .initProject
                         }
                         .outbuildGlassButton()
-                        .tint(Color(red: 0.02, green: 0.36, blue: 0.64))
+                        .tint(OutBuildTheme.actionTint)
                         .help("Initialize a project (⌘⇧N)")
                     }
                     .buttonBorderShape(.capsule)

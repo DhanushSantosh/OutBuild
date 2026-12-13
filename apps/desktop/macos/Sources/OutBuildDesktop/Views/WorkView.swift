@@ -126,7 +126,6 @@ struct WorkView: View {
                     .outbuildScrollEdge(.top)
                 }
             }
-            .background(OutBuildTheme.windowCanvas)
             .navigationDestination(for: String.self) { taskID in
                 if let task = workspace.allTasks.first(where: { $0.id == taskID }) {
                     TaskDetailView(

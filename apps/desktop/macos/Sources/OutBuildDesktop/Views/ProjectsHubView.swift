@@ -12,9 +12,15 @@ struct ProjectsHubView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var attentionFilter: AttentionFilter = .all
+    @State private var isWelcomeLayout: Bool
     @State private var hoveredProject: String?
     @State private var showIdentity = false
     @State private var pendingRemoval: DiscoveredProject?
+
+    init(workspace: Workspace) {
+        self.workspace = workspace
+        _isWelcomeLayout = State(initialValue: workspace.project == nil)
+    }
 
     private var activeProjects: [DiscoveredProject] {
         workspace.knownProjects.filter(\.existsOnDisk)
@@ -58,17 +64,18 @@ struct ProjectsHubView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let inset = min(88, max(40, geo.size.height * 0.09))
+            let welcome = isWelcomeLayout
+            let inset = min(welcome ? 152 : 88, max(40, geo.size.height * (welcome ? 0.15 : 0.09)))
             VStack(spacing: 0) {
-                header
+                header(welcome: welcome)
                     .padding(.top, inset)
-                    .padding(.bottom, 26)
+                    .padding(.bottom, welcome ? 34 : 26)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         if let error = workspace.error { errorStrip(error) }
                         workspacesZone
-                        if workspace.project != nil {
+                        if !welcome && workspace.project != nil {
                             Divider()
                             needsYouZone
                         }
@@ -88,6 +95,9 @@ struct ProjectsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
+        .onChange(of: workspace.project == nil) { _, isNil in
+            if isNil { isWelcomeLayout = true }
+        }
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {
@@ -123,15 +133,22 @@ struct ProjectsHubView: View {
 
     // MARK: - Global navigation
 
-    private var header: some View {
-        HStack(spacing: 16) {
+    private func header(welcome: Bool) -> some View {
+        let layout = welcome ? AnyLayout(VStackLayout(spacing: 22)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             HStack(spacing: 14) {
-                OutwardFrameMark(size: 44, showTile: true)
+                if welcome {
+                    OutwardFrameMark(size: 44, showTile: true)
+                        .scaleEffect(1.23)
+                        .padding(5)
+                } else {
+                    BrandSlot.home
+                }
                 Text("OutBuild")
-                    .font(.system(size: 32, weight: .bold))
+                    .font(.system(size: welcome ? 39 : 32, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
             }
-            Spacer()
+            if !welcome { Spacer() }
             Button {
                 workspace.openGlobalSearch(.all)
             } label: {
@@ -143,7 +160,7 @@ struct ProjectsHubView: View {
                 }
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
-                .frame(width: 300, height: 28)
+                .frame(width: welcome ? 420 : 300, height: welcome ? 34 : 28)
                 .contentShape(Capsule())
             }
             .outbuildGlassButton()

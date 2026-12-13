@@ -213,3 +213,57 @@ struct GroupHeaderRow: View {
         .padding(.bottom, 5)
     }
 }
+
+/// Home (when a project is active) and the project rail each reserve a landing point
+/// for the persistent mark, creating a short-distance spring bounce between them.
+struct BrandAnchor: PreferenceKey {
+    static var defaultValue: [BrandSlot: Anchor<CGRect>] { [:] }
+    static func reduce(value: inout [BrandSlot: Anchor<CGRect>], nextValue: () -> [BrandSlot: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+enum BrandSlot: View, Hashable {
+    case home, rail
+
+    var body: some View {
+        let size: CGFloat = self == .home ? 44 : 28
+        Color.clear.frame(width: size, height: size)
+            .anchorPreference(key: BrandAnchor.self, value: .bounds) { [self: $0] }
+    }
+}
+
+struct TravelingBrand: ViewModifier {
+    let home: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let dark = colorScheme == .dark
+        content.overlayPreferenceValue(BrandAnchor.self) { anchors in
+            GeometryReader { proxy in
+                if let anchor = anchors[home ? .home : .rail] {
+                    let slot = proxy[anchor]
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 44 * 0.23, style: .continuous)
+                            .fill(dark ? Color(red: 0.09, green: 0.09, blue: 0.105) : Color.white)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 44 * 0.23, style: .continuous)
+                                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+                            )
+                            .opacity(home ? 1 : 0)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: home)
+
+                        OutwardFrameMark(size: 44, showTile: false)
+                    }
+                    .frame(width: 44, height: 44)
+                    .scaleEffect(slot.width / 44)
+                    .position(x: slot.midX, y: slot.midY)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.44, bounce: 0.22), value: home)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}

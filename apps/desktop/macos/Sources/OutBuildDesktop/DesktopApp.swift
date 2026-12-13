@@ -263,6 +263,7 @@ struct WorkspaceRootView: View {
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isGlobalMode)
             .background { WorkspaceBackdrop() }
+            .modifier(TravelingBrand(home: isGlobalMode))
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
             .sheet(isPresented: Binding(
@@ -375,7 +376,7 @@ struct WorkspaceRootView: View {
                 } label: {
                     ZStack(alignment: .leading) {
                         ZStack(alignment: .topTrailing) {
-                            OutwardFrameMark(size: 28, showTile: false)
+                            BrandSlot.rail
                                 .frame(width: 44, height: 44)
                                 .background(
                                     hoveredHome

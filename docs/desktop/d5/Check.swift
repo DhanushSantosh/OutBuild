@@ -1,6 +1,7 @@
 @main
 struct Check {
     static func main() {
+        precondition(Set(Request.samples.map { $0.author }) == ["Claude", "Codex", "OpenCode"])
         var s = Session()
         s.drafts[0] = "Keep the original key."
         s.current = 1

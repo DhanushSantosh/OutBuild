@@ -12,12 +12,9 @@ swiftc -warnings-as-errors -target arm64-apple-macosx26.0 Session.swift Review.s
 cp "$base/Resources/AppIcon.icns" "$app/Contents/Resources/"
 logos="$app/Contents/Resources/Agents"
 mkdir -p "$logos"
-cp ../../../sites/landing/public/agents/*.svg "$logos/"
-# Use the local product artwork when available without checking vendor files into Git.
-google="/Applications/Antigravity IDE.app/Contents/Resources/app/out/media/antigravity-gradient-logo.svg"
-if [ -f "$google" ]; then
-    cp "$google" "$logos/antigravity.svg"
-fi
+for provider in claude codex opencode; do
+    cp "../../../sites/landing/public/agents/$provider.svg" "$logos/"
+done
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

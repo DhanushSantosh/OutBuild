@@ -17,7 +17,7 @@ struct Request: Identifiable {
             report: "Returning work to its owner",
             finding: "The revised guide names the recipient and keeps the task history intact. It now distinguishes a direct handoff from returning work to the queue.",
             next: "Read the example from the recipient’s perspective. Check what happens if the offer expires."),
-        Request(id: 2, title: "Project permissions", author: "Antigravity",
+        Request(id: 2, title: "Project permissions", author: "OpenCode",
             question: "Would you know which files this grant covers?",
             context: "The confirmation showed a role without the affected paths.",
             update: "I added the file paths to the confirmation. Here’s the revised wording.",

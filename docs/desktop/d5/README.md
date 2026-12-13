@@ -25,4 +25,4 @@ This checkpoint covers the review workflow. Work, Documents and Agents are links
 
 ### Provider identity
 
-The request list, exchange, search, library, evidence attribution and send confirmation pair provider artwork with readable names. Claude and OpenAI (Codex) use the existing landing assets. The monochrome OpenAI mark follows system foreground color. Antigravity uses the local app icon with the installed IDE artwork as a fallback. Unknown providers use a neutral symbol. Sample names identify providers only in this prototype. Production should use registered provider IDs.
+The request list, exchange, search, library, evidence attribution and send confirmation pair provider artwork with readable names. Only the [built-in providers](../../../internal/model/provider.go) appear in this prototype. Claude, Codex and OpenCode use the existing landing assets. The OpenAI mark follows the system foreground color. The build packages only those three logos and never searches installed apps.

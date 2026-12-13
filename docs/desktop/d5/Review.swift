@@ -11,14 +11,11 @@ private struct ProviderMark: View {
 
     private static let artwork: [String: NSImage] = {
         var images = [String: NSImage]()
-        for provider in ["claude", "codex", "antigravity", "opencode"] {
+        for provider in Set(requests.map { $0.author.lowercased() }) {
             if let url = Bundle.main.url(forResource: provider, withExtension: "svg", subdirectory: "Agents"),
                let image = NSImage(contentsOf: url), image.isValid {
                 images[provider] = image
             }
-        }
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") {
-            images["antigravity"] = NSWorkspace.shared.icon(forFile: app.path)
         }
         return images
     }()
@@ -29,6 +26,12 @@ private struct ProviderMark: View {
                 Image(nsImage: image)
                     .renderingMode(name.lowercased() == "codex" ? .template : .original)
                     .resizable().scaledToFit().foregroundStyle(.primary)
+                    .padding(name == "OpenCode" ? size * 0.14 : 0)
+                    .background {
+                        if name == "OpenCode" {
+                            RoundedRectangle(cornerRadius: size * 0.2).fill(.black)
+                        }
+                    }
             } else {
                 Image(systemName: name == "You" ? "person.fill" : "person.crop.circle")
                     .foregroundStyle(signal)

@@ -58,12 +58,11 @@ struct ProjectsHubView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let welcome = workspace.project == nil
-            let inset = min(welcome ? 152 : 88, max(40, geo.size.height * (welcome ? 0.15 : 0.09)))
+            let inset = min(88, max(40, geo.size.height * 0.09))
             VStack(spacing: 0) {
-                header(welcome: welcome)
+                header
                     .padding(.top, inset)
-                    .padding(.bottom, welcome ? 34 : 26)
+                    .padding(.bottom, 26)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
@@ -124,18 +123,15 @@ struct ProjectsHubView: View {
 
     // MARK: - Global navigation
 
-    private func header(welcome: Bool) -> some View {
-        let layout = welcome ? AnyLayout(VStackLayout(spacing: 22)) : AnyLayout(HStackLayout(spacing: 16))
-        return layout {
+    private var header: some View {
+        HStack(spacing: 16) {
             HStack(spacing: 14) {
                 OutwardFrameMark(size: 44, showTile: true)
-                    .scaleEffect(welcome ? 1.23 : 1)
-                    .padding(welcome ? 5 : 0)
                 Text("OutBuild")
-                    .font(.system(size: welcome ? 39 : 32, weight: .bold))
+                    .font(.system(size: 32, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
             }
-            if !welcome { Spacer() }
+            Spacer()
             Button {
                 workspace.openGlobalSearch(.all)
             } label: {
@@ -147,7 +143,7 @@ struct ProjectsHubView: View {
                 }
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
-                .frame(width: welcome ? 420 : 300, height: welcome ? 34 : 28)
+                .frame(width: 300, height: 28)
                 .contentShape(Capsule())
             }
             .outbuildGlassButton()

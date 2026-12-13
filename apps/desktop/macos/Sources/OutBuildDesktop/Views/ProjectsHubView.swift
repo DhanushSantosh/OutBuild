@@ -153,7 +153,7 @@ struct ProjectsHubView: View {
 
     private var headerBrand: some View {
         HStack(spacing: 14) {
-            BrandSlot(size: 44)
+            BrandSlot.home
             VStack(alignment: .leading, spacing: 3) {
                 Text("OutBuild")
                     .font(.system(size: 30, weight: .bold))

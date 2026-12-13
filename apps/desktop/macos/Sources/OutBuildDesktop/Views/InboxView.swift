@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct InboxView: View {
+    private struct ReadingPanel: Hashable {
+        let entry: String?
+        let surface: Workspace.InboxSurface
+    }
+
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All"
         case attention = "Needs You"
@@ -73,45 +78,47 @@ struct InboxView: View {
                 }
             }.padding(.horizontal, 22).padding(.vertical, 10)
             Divider()
-            if let entry = selected {
-                GeometryReader { geo in
-                    let wide = geo.size.width >= 795
-                    let task = linkedTask
-                    HStack(spacing: 0) {
-                        if workspace.inboxSurface == .timeline, let task {
-                            timeline(task)
-                            if wide {
-                                Divider()
-                                discussion(entry, compact: true).frame(width: 355)
-                            }
-                        } else if workspace.expandedEvidence, let task {
-                            evidence(task, expanded: true)
-                            if wide {
-                                Divider()
-                                discussion(entry, compact: true).frame(width: 355)
-                            }
-                        } else {
-                            discussion(entry, compact: false)
-                            if wide, showEvidence, let task {
-                                Divider()
-                                evidence(task, expanded: false).frame(width: min(420, geo.size.width * 0.41))
+            PanelSwap(selection: ReadingPanel(entry: selected?.id, surface: workspace.inboxSurface)) {
+                if let entry = selected {
+                    GeometryReader { geo in
+                        let wide = geo.size.width >= 795
+                        let task = linkedTask
+                        HStack(spacing: 0) {
+                            if workspace.inboxSurface == .timeline, let task {
+                                timeline(task)
+                                if wide {
+                                    Divider()
+                                    discussion(entry, compact: true).frame(width: 355)
+                                }
+                            } else if workspace.expandedEvidence, let task {
+                                evidence(task, expanded: true)
+                                if wide {
+                                    Divider()
+                                    discussion(entry, compact: true).frame(width: 355)
+                                }
+                            } else {
+                                discussion(entry, compact: false)
+                                if wide, showEvidence, let task {
+                                    Divider()
+                                    evidence(task, expanded: false).frame(width: min(420, geo.size.width * 0.41))
+                                }
                             }
                         }
                     }
-                }
-                .onChange(of: entry.id, initial: true) {
-                    if workspace.selectedInboxID != entry.id { workspace.expandedEvidence = false }
-                    workspace.selectedInboxID = entry.id
-                }
-            } else {
-                ContentUnavailableView {
-                    Label(workspace.hydratingDetails ? "Loading Inbox…" : "No messages here", systemImage: "tray")
-                } description: {
-                    Text("Choose another filter, write a message or open your work.")
-                } actions: {
-                    Button("Show All") { workspace.searchQuery = ""; workspace.inboxFilter = .all }
-                    Button("Open Work") { workspace.jump(to: .section(.work)) }
-                    Button("New Message…") { workspace.activeSheet = .composeMessage() }
+                    .onChange(of: entry.id, initial: true) {
+                        if workspace.selectedInboxID != entry.id { workspace.expandedEvidence = false }
+                        workspace.selectedInboxID = entry.id
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label(workspace.hydratingDetails ? "Loading Inbox…" : "No messages here", systemImage: "tray")
+                    } description: {
+                        Text("Choose another filter, write a message or open your work.")
+                    } actions: {
+                        Button("Show All") { workspace.searchQuery = ""; workspace.inboxFilter = .all }
+                        Button("Open Work") { workspace.jump(to: .section(.work)) }
+                        Button("New Message…") { workspace.activeSheet = .composeMessage() }
+                    }
                 }
             }
         }

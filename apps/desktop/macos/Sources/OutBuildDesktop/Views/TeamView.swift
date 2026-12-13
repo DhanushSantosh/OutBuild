@@ -38,13 +38,15 @@ struct TeamView: View {
 
             Divider().overlay(OutBuildTheme.hairline)
 
-            switch tab {
-            case .team:
-                teamList
-            case .providers:
-                providersList
-            case .launchers:
-                launchersView
+            PanelSwap(selection: tab) {
+                switch tab {
+                case .team:
+                    teamList
+                case .providers:
+                    providersList
+                case .launchers:
+                    launchersView
+                }
             }
         }
         .background(OutBuildTheme.windowCanvas)

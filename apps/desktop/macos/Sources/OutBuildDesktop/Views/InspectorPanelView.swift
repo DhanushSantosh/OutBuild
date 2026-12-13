@@ -8,22 +8,24 @@ struct InspectorPanelView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                switch workspace.section {
-                case .inbox:
-                    inboxInspector
-                case .work:
-                    taskInspector
-                case .documents:
-                    documentInspector
-                case .activity:
-                    historyInspector
-                case .agents:
-                    agentsInspector
-                case .approvals:
-                    approvalInspector
-                case .overview, .project:
-                    projectInspector
+            PanelSwap(selection: workspace.selectedItemID) {
+                VStack(alignment: .leading, spacing: 18) {
+                    switch workspace.section {
+                    case .inbox:
+                        inboxInspector
+                    case .work:
+                        taskInspector
+                    case .documents:
+                        documentInspector
+                    case .activity:
+                        historyInspector
+                    case .agents:
+                        agentsInspector
+                    case .approvals:
+                        approvalInspector
+                    case .overview, .project:
+                        projectInspector
+                    }
                 }
             }
             .padding(16)

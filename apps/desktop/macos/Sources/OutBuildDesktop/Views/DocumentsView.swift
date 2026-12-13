@@ -47,6 +47,18 @@ struct DocumentsView: View {
         return workspace.allArtifacts.first
     }
 
+    private enum ReadingPanel: Hashable {
+        case document(String?), draft(String?), artifact(String?)
+    }
+
+    private var readingPanel: ReadingPanel {
+        switch mode {
+        case .docs: .document(selectedDoc?.id)
+        case .drafts: .draft(selectedDraft?.id)
+        case .artifacts: .artifact(selectedArtifact?.id)
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             let narrow = geo.size.width < 760
@@ -61,7 +73,9 @@ struct DocumentsView: View {
                             .padding(12)
                             .popover(isPresented: $browsing) { listColumn.frame(width: 340, height: 420) }
                     }
-                    detailCanvas.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    PanelSwap(selection: readingPanel) {
+                        detailCanvas.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
         }

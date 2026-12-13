@@ -262,6 +262,8 @@ final class Workspace: ObservableObject {
     var canGoBack: Bool { !back.isEmpty }
     var canGoForward: Bool { !forward.isEmpty }
 
+    var selectedItemID: String? { stop(for: section).item }
+
     private func stop(for section: WorkspaceSection) -> Stop {
         let item: String? = switch section {
         case .inbox: selectedInboxID

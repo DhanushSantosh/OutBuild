@@ -215,18 +215,21 @@ struct GroupHeaderRow: View {
 }
 
 /// Home and the rail each reserve a landing point for the same persistent mark.
+// Both slots can exist during the crossfade. Always target the incoming one.
 struct BrandAnchor: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? { nil }
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = nextValue() ?? value
+    static var defaultValue: [BrandSlot: Anchor<CGRect>] { [:] }
+    static func reduce(value: inout [BrandSlot: Anchor<CGRect>], nextValue: () -> [BrandSlot: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
-struct BrandSlot: View {
-    let size: CGFloat
+enum BrandSlot: View, Hashable {
+    case home, rail
+
     var body: some View {
+        let size: CGFloat = self == .home ? 44 : 28
         Color.clear.frame(width: size, height: size)
-            .anchorPreference(key: BrandAnchor.self, value: .bounds) { $0 }
+            .anchorPreference(key: BrandAnchor.self, value: .bounds) { [self: $0] }
     }
 }
 
@@ -235,9 +238,9 @@ struct TravelingBrand: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.overlayPreferenceValue(BrandAnchor.self) { anchor in
+        content.overlayPreferenceValue(BrandAnchor.self) { anchors in
             GeometryReader { proxy in
-                if let anchor {
+                if let anchor = anchors[home ? .home : .rail] {
                     let slot = proxy[anchor]
                     OutwardFrameMark(size: 44, showTile: home)
                         .scaleEffect(slot.width / 44)

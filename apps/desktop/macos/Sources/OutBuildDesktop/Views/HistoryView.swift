@@ -104,10 +104,12 @@ struct HistoryView: View {
                 Divider().overlay(OutBuildTheme.hairline)
             }
 
-            if mode == .signed {
-                signedHistoryList
-            } else {
-                liveWatchConsole
+            PanelSwap(selection: mode) {
+                if mode == .signed {
+                    signedHistoryList
+                } else {
+                    liveWatchConsole
+                }
             }
         }
         .background(OutBuildTheme.windowCanvas)

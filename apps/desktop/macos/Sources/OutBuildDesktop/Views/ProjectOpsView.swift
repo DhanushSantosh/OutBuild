@@ -43,7 +43,7 @@ struct ProjectOpsView: View {
 
             Divider().overlay(OutBuildTheme.hairline)
 
-            Group {
+            PanelSwap(selection: tab) {
                 switch tab {
                 case .overview: overviewForm
                 case .doctor: doctorForm

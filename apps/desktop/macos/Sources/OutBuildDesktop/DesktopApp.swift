@@ -253,24 +253,16 @@ struct WorkspaceRootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            HStack(spacing: 0) {
-                if !isGlobalMode {
-                    HStack(spacing: 0) {
-                        projectRail
-
-                        if workspace.showProjectSidebar {
-                            projectSidebar
-                                .frame(width: 244)
-                        }
-                    }
-                    .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
-
-                    Divider().opacity(0.35)
+            ZStack {
+                if isGlobalMode {
+                    ProjectsHubView(workspace: workspace)
+                        .transition(PanelMotion.transition(reduceMotion: reduceMotion, offset: -12))
+                } else {
+                    projectShell
+                        .transition(PanelMotion.transition(reduceMotion: reduceMotion))
                 }
-
-                mainStage
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: isGlobalMode)
             .modifier(TravelingBrand(home: isGlobalMode))
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
@@ -384,7 +376,7 @@ struct WorkspaceRootView: View {
                 } label: {
                     ZStack(alignment: .leading) {
                         ZStack(alignment: .topTrailing) {
-                            BrandSlot(size: 28)
+                            BrandSlot.rail
                                 .frame(width: 44, height: 44)
                                 .background(
                                     hoveredHome
@@ -733,9 +725,7 @@ struct WorkspaceRootView: View {
                 }
                 Spacer()
                 Button {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                        workspace.showProjectSidebar = false
-                    }
+                    workspace.showProjectSidebar = false
                 } label: {
                     Image(systemName: "sidebar.left")
                         .font(.system(size: 14))
@@ -955,9 +945,7 @@ struct WorkspaceRootView: View {
                 HStack(spacing: 2) {
                     if !workspace.showProjectSidebar {
                         Button {
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                                workspace.showProjectSidebar = true
-                            }
+                            workspace.showProjectSidebar = true
                         } label: {
                             Image(systemName: "sidebar.left")
                                 .font(.system(size: 13.5, weight: .medium))
@@ -1172,16 +1160,24 @@ struct WorkspaceRootView: View {
         }
     }
 
-    // MARK: - Main Stage (Zero-Shift Between Global Command Center and Project Mode)
+    // MARK: - Project navigation
 
-    @ViewBuilder
-    private var mainStage: some View {
-        if isGlobalMode {
-            ProjectsHubView(workspace: workspace)
-        } else {
+    private var projectShell: some View {
+        HStack(spacing: 0) {
             HStack(spacing: 0) {
+                projectRail
+                if workspace.showProjectSidebar {
+                    projectSidebar
+                        .frame(width: 244)
+                        .transition(PanelMotion.transition(reduceMotion: reduceMotion, offset: -12))
+                }
+            }
+            .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
+            Divider().opacity(0.35)
+
+            PanelSwap(selection: workspace.project?.path) {
                 GeometryReader { bounds in
-                    Group {
+                    PanelSwap(selection: workspace.status == nil ? nil : workspace.section) {
                         if let status = workspace.status {
                             VStack(spacing: 0) {
                                 if let error = workspace.error {
@@ -1207,8 +1203,7 @@ struct WorkspaceRootView: View {
                                             .tint(OutBuildTheme.signal)
                                     }
                                 } else {
-                                    ProgressView("Loading workspace…")
-                                        .foregroundStyle(.secondary)
+                                    WorkspaceLoading()
                                 }
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1216,22 +1211,26 @@ struct WorkspaceRootView: View {
                     }
                     .frame(width: bounds.size.width, height: bounds.size.height)
                 }
-                .id(workspace.project?.path)
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    projectFloatingTopBar
-                }
-                .background {
-                    (workspace.section == .documents ? OutBuildTheme.editorialCanvas : OutBuildTheme.windowCanvas)
-                        .ignoresSafeArea(.container, edges: .top)
-                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                projectFloatingTopBar
+            }
+            .background {
+                (workspace.section == .documents ? OutBuildTheme.editorialCanvas : OutBuildTheme.windowCanvas)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
 
-                if workspace.showInspector && !layout.inspectorAsSheet {
+            if workspace.showInspector && !layout.inspectorAsSheet {
+                HStack(spacing: 0) {
                     Divider().opacity(0.35)
                     InspectorPanelView(workspace: workspace)
                         .frame(width: 300)
                 }
+                .transition(PanelMotion.transition(reduceMotion: reduceMotion))
             }
         }
+        .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showProjectSidebar)
+        .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showInspector)
     }
 
     private func errorBanner(_ message: String) -> some View {

@@ -135,6 +135,7 @@ private struct Workspace: View {
   @AppStorage("dev.outbuild.proto.startup") private var startupGlobal = false
 
   @State private var compact = false
+  @State private var showProjectSidebar = true
   @State private var positions = [Place: ScrollPosition]()
   @State private var h = History()
   @State private var projects = ProtoProject.initial
@@ -186,12 +187,15 @@ private struct Workspace: View {
   }
 
   private var windowTitle: String {
-    if h.isGlobal { return "" }
+    if h.isGlobal { return "OutBuild" }
     return currentProject.name
   }
 
   private var windowSubtitle: String {
-    if h.isGlobal { return "" }
+    if h.isGlobal {
+      let activeCount = railProjects.count
+      return "\(activeCount) \(activeCount == 1 ? "workspace" : "workspaces")"
+    }
     if currentProject.isEmptyProject { return currentProject.modeLabel }
     return r.title
   }
@@ -200,39 +204,42 @@ private struct Workspace: View {
     ZStack {
       HStack(spacing: 0) {
         projectRail
-        Divider()
+        Divider().opacity(0.45)
+
+        if !h.isGlobal && showProjectSidebar {
+          library
+            .frame(width: 244)
+            .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
+          Divider().opacity(0.45)
+        }
+
         VStack(spacing: 0) {
           Group {
             if h.isGlobal {
               globalStage
             } else {
-              NavigationSplitView {
-                library.navigationSplitViewColumnWidth(min: 215, ideal: 245, max: 300)
-              } detail: {
-                GeometryReader { geo in
-                  Group {
-                    if currentProject.isEmptyProject {
-                      EmptyProjectWelcomeView(
-                        project: currentProject,
-                        canMutate: signingMode.canMutate,
-                        onActionNotice: { showToast($0) }
-                      )
-                    } else {
-                      switch p.page {
-                      case .discussion:
-                        VStack(spacing: 0) {
-                          scroll { conversation.frame(maxWidth: 660).padding(38).frame(maxWidth: .infinity) }
-                          composer
-                        }
-                      case .document: notebook(geo.size.width)
-                      case .task: timeline(geo.size.width)
-                      case .agent: profile
+              GeometryReader { geo in
+                Group {
+                  if currentProject.isEmptyProject {
+                    EmptyProjectWelcomeView(
+                      project: currentProject,
+                      canMutate: signingMode.canMutate,
+                      onActionNotice: { showToast($0) }
+                    )
+                  } else {
+                    switch p.page {
+                    case .discussion:
+                      VStack(spacing: 0) {
+                        scroll { conversation.frame(maxWidth: 660).padding(38).frame(maxWidth: .infinity) }
+                        composer
                       }
+                    case .document: notebook(geo.size.width)
+                    case .task: timeline(geo.size.width)
+                    case .agent: profile
                     }
-                  }.frame(width: geo.size.width, height: geo.size.height)
-                }.background(paper)
-              }
-              .navigationSplitViewStyle(.balanced)
+                  }
+                }.frame(width: geo.size.width, height: geo.size.height)
+              }.background(paper)
             }
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -267,35 +274,41 @@ private struct Workspace: View {
       .navigationSubtitle(windowSubtitle)
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
       .toolbar {
-        if !h.isGlobal {
-          ToolbarItemGroup(placement: .navigation) {
-            Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(!h.canGoBack)
-            Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
-          }
-
-          if !currentProject.isEmptyProject {
-            ToolbarItem(placement: .principal) {
-              if compact {
-                Menu(sectionName, systemImage: p.page.symbol) {
-                  destinations
-                }.labelStyle(.titleAndIcon)
-              } else {
-                Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
-                  Text("Discussion").tag(Page.discussion)
-                  Text("Evidence").tag(Page.document)
-                  Text("Timeline").tag(Page.task)
-                  if p.page == .agent { Text("Agent").tag(Page.agent) }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        ToolbarItemGroup(placement: .navigation) {
+          if !h.isGlobal {
+            Button("Toggle Sidebar", systemImage: "sidebar.left") {
+              withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                showProjectSidebar.toggle()
               }
             }
+            .help("Toggle Project Sidebar")
           }
+          Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(!h.canGoBack)
+          Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
+        }
 
-          ToolbarItem {
-            Button("Search", systemImage: "magnifyingglass") {
-              openPalette(scope: .currentProject)
+        if !h.isGlobal && !currentProject.isEmptyProject {
+          ToolbarItem(placement: .principal) {
+            if compact {
+              Menu(sectionName, systemImage: p.page.symbol) {
+                destinations
+              }.labelStyle(.titleAndIcon)
+            } else {
+              Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
+                Text("Discussion").tag(Page.discussion)
+                Text("Evidence").tag(Page.document)
+                Text("Timeline").tag(Page.task)
+                if p.page == .agent { Text("Agent").tag(Page.agent) }
+              }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            .help("Search OutBuild (⌘K)")
           }
+        }
+
+        ToolbarItem {
+          Button("Search", systemImage: "magnifyingglass") {
+            openPalette(scope: h.isGlobal ? .allProjects : .currentProject)
+          }
+          .help("Search OutBuild (⌘K)")
         }
       }
       .background {
@@ -443,8 +456,7 @@ private struct Workspace: View {
       onRemoveProject: { proj in removeProject(proj) },
       onOpenCLICatalog: { openPalette(scope: .cli) },
       onOpenFolder: { openFolderPicker() },
-      onNewProject: { showNewProjectSheet = true },
-      onOpenSearch: { openPalette(scope: .allProjects) }
+      onNewProject: { showNewProjectSheet = true }
     )
   }
 
@@ -716,7 +728,9 @@ private struct Workspace: View {
             }
           }
         }.padding(16)
-      }.id(p.project)
+      }
+      .outbuildScrollEdge(.top)
+      .id(p.project)
     }
   }
 

@@ -384,18 +384,7 @@ struct GlobalHomeView: View {
       .outbuildScrollEdge(.top)
     }
     .ignoresSafeArea(.container, edges: .top)
-    .background {
-      ZStack(alignment: .topLeading) {
-        OutBuildTheme.editorialCanvas
-        RadialGradient(
-          colors: [OutBuildTheme.signal.opacity(0.055), .clear],
-          center: .topLeading,
-          startRadius: 10,
-          endRadius: 540
-        )
-      }
-      .ignoresSafeArea(.container, edges: .top)
-    }
+    .background { OutBuildTheme.editorialCanvas.ignoresSafeArea(.container, edges: .top) }
     .alert(
       pendingAction?.1 == true ? "Approve governed request?" : "Reject governed request?",
       isPresented: Binding(get: { pendingAction != nil }, set: { if !$0 { pendingAction = nil } }),

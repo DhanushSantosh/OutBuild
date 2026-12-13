@@ -238,10 +238,6 @@ struct TravelingBrand: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var glide: Animation? {
-        reduceMotion ? nil : .timingCurve(0.22, 0.85, 0.25, 1.0, duration: 0.26)
-    }
-
     func body(content: Content) -> some View {
         let dark = colorScheme == .dark
         content.overlayPreferenceValue(BrandAnchor.self) { anchors in
@@ -256,13 +252,15 @@ struct TravelingBrand: ViewModifier {
                                     .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
                             )
                             .opacity(home ? 1 : 0)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: home)
 
                         OutwardFrameMark(size: 44, showTile: false)
                     }
                     .frame(width: 44, height: 44)
                     .scaleEffect(slot.width / 44)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.44, bounce: 0.30), value: home)
                     .position(x: slot.midX, y: slot.midY)
-                    .animation(glide, value: home)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.04), value: home)
                 }
             }
             .allowsHitTesting(false)

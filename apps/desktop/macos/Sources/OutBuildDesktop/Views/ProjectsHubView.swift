@@ -39,6 +39,7 @@ struct ProjectsHubView: View {
                 WelcomeView(workspace: workspace)
             } else {
                 VStack(spacing: 0) {
+                    PageHeading("Projects", "Open a workspace or locate a folder that moved.")
                     // Serene top bar matching Linear / Things 3 proportions
                     HStack(spacing: 12) {
                         QuietFilterTabs(
@@ -188,7 +189,7 @@ struct ProjectsHubView: View {
                         .lineLimit(1)
 
                     if isCurrent {
-                        Text("Open")
+                        Text("Current")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(OutBuildTheme.signal)
                             .padding(.horizontal, 6)
@@ -200,97 +201,26 @@ struct ProjectsHubView: View {
                 Text(item.compactPath)
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Project state telemetry:
-            // - Opened projects show live/cached status (Verified, Offline/Unreachable, active tasks, attention).
-            // - Unopened projects stay strictly passive (static .outbuild/config.json mode, Uninitialized, or Missing).
-            HStack(spacing: 16) {
+            VStack(alignment: .trailing, spacing: 5) {
                 if !item.existsOnDisk {
-                    HStack(spacing: 10) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "folder.badge.questionmark")
-                                .font(.system(size: 11))
-                                .foregroundStyle(OutBuildTheme.halted)
-                            Text("Missing")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(OutBuildTheme.halted)
-                        }
-
-                        if item.isRegistered && item.projectID != nil {
-                            Button("Locate…") {
-                                workspace.relocateProject(item)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .help("Select the moved or renamed project directory")
-                        }
+                    Label("Missing", systemImage: "folder.badge.questionmark").foregroundStyle(OutBuildTheme.halted)
+                    if item.isRegistered && item.projectID != nil {
+                        Button("Locate…") { workspace.relocateProject(item) }
                     }
                 } else if let probe {
-                    if probe.isOffline {
-                        HStack(spacing: 5) {
-                            StatusGlyph(status: "OFFLINE", size: 10)
-                            Text("Offline")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(OutBuildTheme.halted)
-                        }
-                    } else {
-                        if probe.attentionCount > 0 {
-                            HStack(spacing: 5) {
-                                Circle()
-                                    .fill(OutBuildTheme.signal)
-                                    .frame(width: 6, height: 6)
-                                Text("\(probe.attentionCount) attention")
-                                    .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(.primary)
-                            }
-                        }
-
-                        Text("\(probe.activeTaskCount) active")
-                            .font(.system(size: 11.5).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 58, alignment: .trailing)
-
-                        HStack(spacing: 4) {
-                            StatusGlyph(status: probe.verified ? "VERIFIED" : "PENDING", size: 11)
-                            Text("\(probe.eventCount)")
-                                .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(width: 56, alignment: .trailing)
-                    }
-                } else if !item.hasOutBuildConfig {
-                    Text("Uninitialized")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.tertiary)
+                    Text(probe.isOffline ? "Offline" : probe.verified ? "Verified" : "Unverified")
+                    Text("\(probe.activeTaskCount) active · \(probe.attentionCount) need attention · \(probe.eventCount) events")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    HStack(spacing: 6) {
-                        if let mode = item.runtimeModeLabel {
-                            Text(item.authorityHost.map { "\(mode) · \($0)" } ?? mode)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        if let version = item.schemaVersion, !version.isEmpty {
-                            Text("v\(version)")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
+                    Text(item.hasOutBuildConfig ? item.runtimeModeLabel ?? "Project" : "Uninitialized")
+                    if let host = item.authorityHost { Text(host).font(.caption).foregroundStyle(.secondary) }
                 }
-
                 Text("\(item.profiles.count) \(item.profiles.count == 1 ? "profile" : "profiles")")
-                    .font(.system(size: 11.5).monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 68, alignment: .trailing)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.quaternary)
-                    .opacity(item.existsOnDisk ? 1 : 0)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity)
@@ -331,7 +261,7 @@ struct ProjectsHubView: View {
             }
         }
         .padding(.horizontal, 28)
-        .frame(height: 58)
+        .padding(.vertical, 12).frame(minHeight: 58)
         .background(isCurrent ? OutBuildTheme.selectionFill : Color.clear)
         .contentShape(Rectangle())
         .contextMenu {

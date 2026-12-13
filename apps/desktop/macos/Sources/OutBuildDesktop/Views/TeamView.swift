@@ -16,6 +16,7 @@ struct TeamView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            PageHeading("Agents", "Select a participant to see their work, permissions and signing keys.")
             HStack(spacing: 12) {
                 QuietFilterTabs(
                     options: Tab.allCases,
@@ -59,7 +60,7 @@ struct TeamView: View {
     private var tabPrimaryAction: some View {
         switch tab {
         case .team:
-            Button("Register Principal") { workspace.activeSheet = .registerAgent }
+            Button("Add Agent or Person…") { workspace.activeSheet = .registerAgent }
                 .controlSize(.small)
         case .providers:
             Button("Add Provider") { workspace.activeSheet = .addProvider }
@@ -96,45 +97,25 @@ struct TeamView: View {
     private func agentRow(_ agent: DetailedAgent) -> some View {
         let selected = workspace.selectedAgentID == agent.id
         let localProfile = workspace.profiles.first { $0.actor == agent.id }
-        let activeTasks = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived && $0.status != "COMPLETED" }.count
+        let activeTasks = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived && !["COMPLETED", "CANCELLED"].contains($0.status) }.count
 
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
                 StatusGlyph(status: agent.status, size: 11)
                     .frame(width: 16)
 
-                Image(systemName: agent.isHuman ? "person.crop.circle" : "cpu")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(agent.display_name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                    Text(agent.id)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(width: 190, alignment: .leading)
-
-                Text(agent.roleLabel.capitalized)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 100, alignment: .leading)
-
-                Text(activeTasks > 0 ? "\(activeTasks) active" : "Idle")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(activeTasks > 0 ? OutBuildTheme.signal : Color.secondary.opacity(0.65))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let key = agent.key_fingerprint {
-                    Text(String(key.prefix(12)))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 96, alignment: .trailing)
-                }
-
+                ProviderMark(actor: agent.id, size: 28, human: agent.isHuman)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(agent.display_name.isEmpty ? agent.id : agent.display_name).font(.headline)
+                    Text("\(agent.id)  ·  \(agent.roleLabel.capitalized)").font(.callout).foregroundStyle(.secondary)
+                    Text("\(activeTasks) active tasks").font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button("Message", systemImage: "bubble.left") {
+                    workspace.activeSheet = .composeMessage(replyTo: agent.id)
+                }.labelStyle(.iconOnly).help("Message \(agent.display_name)")
+                Menu("Agent actions", systemImage: "ellipsis.circle") {
+                    agentContextMenu(agent, localProfile: localProfile)
+                }.labelStyle(.iconOnly).fixedSize()
                 if let prof = localProfile, workspace.selectedProfile?.id != prof.id {
                     Button("Act As") {
                         Task { await workspace.selectProfile(prof.id) }
@@ -148,10 +129,14 @@ struct TeamView: View {
                 }
             }
             .padding(.horizontal, 28)
-            .frame(height: 46)
+            .padding(.vertical, 12)
             .background(selected ? OutBuildTheme.selectionFill : Color.clear)
             .contentShape(Rectangle())
             .onTapGesture {
+                workspace.selectedAgentID = agent.id
+                workspace.showInspector = true
+            }
+            .accessibilityAction(named: "Inspect") {
                 workspace.selectedAgentID = agent.id
                 workspace.showInspector = true
             }
@@ -227,8 +212,8 @@ struct TeamView: View {
             LazyVStack(spacing: 0) {
                 ForEach(workspace.allProviders) { provider in
                     HStack(spacing: 12) {
+                        ProviderMark(actor: provider.name, size: 18)
                         StatusGlyph(status: provider.status, size: 11)
-                            .frame(width: 16)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
                                 Text(provider.display_name ?? provider.name)
@@ -241,7 +226,7 @@ struct TeamView: View {
                                 Text(desc)
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +249,7 @@ struct TeamView: View {
                         }
                     }
                     .padding(.horizontal, 28)
-                    .frame(height: 46)
+                    .padding(.vertical, 12)
                     Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
                 }
             }

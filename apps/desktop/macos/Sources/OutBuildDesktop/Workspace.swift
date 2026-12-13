@@ -20,7 +20,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         case .work: return "checklist"
         case .documents: return "doc.text"
         case .activity: return "waveform.path.ecg"
-        case .agents: return "cpu"
+        case .agents: return "person.2"
         case .approvals: return "checkmark.shield"
         case .project: return "slider.horizontal.3"
         }
@@ -120,7 +120,19 @@ final class Workspace: ObservableObject {
 
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
-    @Published var section: WorkspaceSection = .overview
+    @Published var section: WorkspaceSection = .inbox {
+        didSet {
+            if oldValue != section {
+                searchQuery = ""
+                showInspector = false
+                expandedEvidence = false
+            }
+        }
+    }
+    @Published var projectTab = ProjectOpsView.Tab.overview
+    @Published var expandedEvidence = false
+    @Published var replyDrafts: [ReplyKey: String] = [:]
+    @Published var inboxFilter = InboxView.Filter.all
     @Published var searchQuery = ""
     @Published var showInspector = false
     @Published var showCommandPalette = false
@@ -201,12 +213,32 @@ final class Workspace: ObservableObject {
     }
 
     var totalAttentionCount: Int {
-        pendingActionCount + pendingApprovals.count
+        allInboxEntries.filter(\.needsAttention).count
+    }
+
+    var awaitingReplies: [InboxEntry] {
+        allMessagesMap.values.filter { $0.kind == "ACTION" && $0.from == currentActor }.flatMap { msg in
+            msg.recipientList.filter { $0.principal != currentActor && ["PENDING", "ACCEPTED"].contains($0.status) }.map { recipient in
+                InboxEntry(id: "waiting:\(msg.id):\(recipient.principal)", target: .message(id: msg.id),
+                           kind: "Sent action", title: msg.subject, sender: recipient.principal,
+                           preview: msg.cleanBody, status: recipient.status, needsAttention: false,
+                           isUnread: false, date: msg.createdDate, taskID: msg.task_id)
+            }
+        }.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
     var allInboxEntries: [InboxEntry] {
         var entries: [InboxEntry] = []
         var seenIDs = Set<String>()
+
+        for task in detailedTasks.values where task.requiresReview(by: currentActor) {
+            entries.append(InboxEntry(
+                id: "review:\(task.id)", target: .review(id: task.id), kind: "Review",
+                title: task.title, sender: task.owner ?? "Unassigned", preview: task.cleanSummary,
+                status: task.status, needsAttention: true, isUnread: false, date: task.updatedDate,
+                taskID: task.id
+            ))
+        }
 
         for approval in pendingApprovals {
             entries.append(InboxEntry(
@@ -236,10 +268,10 @@ final class Workspace: ObservableObject {
                 sender: action.from,
                 preview: full?.cleanBody.isEmpty == false ? full!.cleanBody : "Open action addressed to \(currentActor).",
                 status: action.status,
-                needsAttention: pending,
+                needsAttention: pending || action.status == "ACCEPTED",
                 isUnread: pending,
                 date: full?.createdDate,
-                taskID: full?.task_id
+                taskID: full?.task_id ?? action.task_id
             ))
         }
 
@@ -280,7 +312,7 @@ final class Workspace: ObservableObject {
             DetailedTask(
                 id: item.id, title: item.title, summary: nil, status: item.status, owner: item.owner,
                 repository: nil, branch: nil, worktree: nil, resources: nil, external_ref: nil,
-                risk: nil, lease_until: nil, stale_until: nil, handoff_to: nil, offers: nil,
+                risk: nil, lease_until: nil, stale_until: nil, reviewer: nil, handoff_to: nil, offers: nil,
                 completed_at: nil, created_at: nil, updated_at: nil, created_sequence: nil,
                 updated_sequence: nil, archived: item.archived
             )
@@ -648,6 +680,7 @@ final class Workspace: ObservableObject {
             let result = try await OutBuildSystemClient.removeProjectRegistration(projectID: projectID)
             removeRecentProject(item.url)
             clearRememberedProfiles(forProjectID: projectID)
+            replyDrafts = replyDrafts.filter { $0.key.project.path != item.id }
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             if wasOpen {
                 stopStreams()
@@ -672,6 +705,11 @@ final class Workspace: ObservableObject {
         guard !busy else { return }
         stopStreams()
         elevatedRequest = nil
+        selectedInboxID = nil
+        expandedEvidence = false
+        inboxFilter = .all
+        inboxMessages = [:]
+        allMessagesMap = [:]
         selectedProfile = profiles.first { $0.id == id }
         if let project {
             rememberProfileID(selectedProfile?.id, for: project)
@@ -1240,6 +1278,8 @@ final class Workspace: ObservableObject {
         case .filterCurrentView(let query):
             searchQuery = query
         case .showProjectsHub:
+            searchQuery = ""
+            showInspector = false
             showProjectsHub = true
             Task { await refreshKnownProjects() }
         case .switchProject(let url):
@@ -1251,6 +1291,8 @@ final class Workspace: ObservableObject {
             showProjectsHub = false
             searchQuery = ""
             section = .inbox
+            inboxFilter = .all
+            expandedEvidence = false
             selectedInboxID = id
         case .task(let id):
             showProjectsHub = false
@@ -1268,11 +1310,13 @@ final class Workspace: ObservableObject {
             searchQuery = ""
             section = .agents
             selectedAgentID = id
+            showInspector = true
         case .approval(let id):
             showProjectsHub = false
             searchQuery = ""
             section = .approvals
             selectedApprovalID = id
+            showInspector = false
         case .profile(let id):
             Task { await selectProfile(id) }
         case .composeMessage:
@@ -1302,6 +1346,7 @@ final class Workspace: ObservableObject {
         case .runDoctor:
             showProjectsHub = false
             section = .project
+            projectTab = .doctor
             Task { await runDoctor(fix: false) }
         case .toggleInspector:
             showInspector.toggle()
@@ -1343,7 +1388,13 @@ final class Workspace: ObservableObject {
 
     private func resetProjectState(for standardized: URL) {
         project = standardized
-        section = .overview
+        section = WorkspaceSection(rawValue: UserDefaults.standard.string(forKey: "dev.outbuild.desktop.landing") ?? "") ?? .inbox
+        projectTab = .overview
+        selectedCLICommand = nil
+        activeSheet = nil
+        showInspector = false
+        expandedEvidence = false
+        inboxFilter = .all
         searchQuery = ""
         selectedProfile = nil
         status = nil
@@ -1465,5 +1516,24 @@ final class Workspace: ObservableObject {
             dict.removeValue(forKey: url.path)
         }
         UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
+    }
+}
+
+extension Workspace {
+    func messages(for task: String) -> [InboxMessage] {
+        guard !task.isEmpty else { return [] }
+        return allMessagesMap.merging(inboxMessages) { _, inbox in inbox }.values
+            .filter { $0.task_id == task }
+            .sorted { ($0.created_sequence ?? 0) < ($1.created_sequence ?? 0) }
+    }
+
+    func sendReply(_ reply: PendingReply) async -> Bool {
+        guard canMutate, project == reply.key.project, currentActor == reply.key.actor,
+              replyDrafts[reply.key] == reply.body,
+              !reply.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard await postMessage(kind: "FYI", to: [reply.recipient], subject: reply.subject,
+                                body: reply.body, taskID: reply.task) else { return false }
+        if replyDrafts[reply.key] == reply.body { replyDrafts[reply.key] = nil }
+        return true
     }
 }

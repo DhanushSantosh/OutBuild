@@ -3,6 +3,7 @@ import SwiftUI
 /// Clean editorial SwiftUI Markdown renderer (Apple Notes / Craft / Linear reading rhythm).
 struct MarkdownDocumentView: View {
     let markdown: String
+    @AppStorage("dev.outbuild.desktop.readingSize") var readingSize = 15.0
     var onCopyCode: ((String) -> Void)? = nil
 
     var body: some View {
@@ -36,7 +37,7 @@ struct MarkdownDocumentView: View {
 
         case .paragraph(let text):
             inlineText(text)
-                .font(.system(size: 13.5))
+                .font(.system(size: readingSize))
                 .lineSpacing(4.5)
                 .foregroundStyle(.primary.opacity(0.92))
 
@@ -46,7 +47,7 @@ struct MarkdownDocumentView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.tertiary)
                 inlineText(text)
-                    .font(.system(size: 13.5))
+                    .font(.system(size: readingSize))
                     .lineSpacing(4)
                     .foregroundStyle(.primary.opacity(0.92))
             }
@@ -60,7 +61,7 @@ struct MarkdownDocumentView: View {
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 20, alignment: .trailing)
                 inlineText(text)
-                    .font(.system(size: 13.5))
+                    .font(.system(size: readingSize))
                     .lineSpacing(4)
                     .foregroundStyle(.primary.opacity(0.92))
             }
@@ -71,7 +72,7 @@ struct MarkdownDocumentView: View {
                     .fill(OutBuildTheme.hairlineStrong)
                     .frame(width: 2.5)
                 inlineText(text)
-                    .font(.system(size: 13.5))
+                    .font(.system(size: readingSize))
                     .lineSpacing(4)
                     .foregroundStyle(.secondary)
             }
@@ -127,7 +128,7 @@ struct MarkdownDocumentView: View {
         case 1: return .system(size: 20, weight: .semibold)
         case 2: return .system(size: 16.5, weight: .semibold)
         case 3: return .system(size: 14.5, weight: .semibold)
-        default: return .system(size: 13.5, weight: .semibold)
+        default: return .system(size: readingSize, weight: .semibold)
         }
     }
 

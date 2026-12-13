@@ -5,6 +5,7 @@ struct MenuBarPopoverView: View {
     @ObservedObject var workspace: Workspace
     let openMainWindow: () -> Void
 
+    @AppStorage("dev.outbuild.desktop.menuPreview") private var menuPreview = true
     private var pendingEntries: [InboxEntry] {
         workspace.allInboxEntries.filter(\.needsAttention)
     }
@@ -137,17 +138,18 @@ struct MenuBarPopoverView: View {
                 .padding(14)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Needs Action (\(pendingEntries.count))")
+                    Text("Needs You (\(pendingEntries.count))")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 14)
                         .padding(.top, 10)
 
-                    ForEach(pendingEntries.prefix(5)) { entry in
+                    if !menuPreview {
+                        Button("Open Inbox") { workspace.jump(to: .section(.inbox)); openMainWindow() }.padding(.horizontal, 14)
+                    }
+                    ForEach(pendingEntries.prefix(menuPreview ? 5 : 0)) { entry in
                         HStack(spacing: 8) {
-                            Circle()
-                                .fill(OutBuildTheme.signal)
-                                .frame(width: 6, height: 6)
+                            ProviderMark(actor: entry.sender, size: 18)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(entry.title)
                                     .font(.system(size: 12.5, weight: .medium))
@@ -159,7 +161,7 @@ struct MenuBarPopoverView: View {
                             }
                             Spacer(minLength: 6)
                             if case .action(let actionID) = entry.target,
-                               workspace.canAcknowledge {
+                               entry.status == "PENDING", workspace.canAcknowledge {
                                 Button("Ack") {
                                     Task { await workspace.acknowledge(actionID) }
                                 }

@@ -52,7 +52,7 @@ struct CommandDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(command.label).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(command.label).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                     Text(command.summary).foregroundStyle(.secondary)
                     Text(command.use).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                     if let required = command.required_flags, !required.isEmpty {
@@ -121,7 +121,7 @@ struct CommandDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent("Folder") {
                 HStack {
-                    Text(folder?.lastPathComponent ?? "None")
+                    Text(folder?.path ?? "Choose a project folder").textSelection(.enabled)
                         .help(folder?.path ?? "No project folder selected")
                     Button("Choose…", action: chooseFolder)
                     if directory != nil {

@@ -126,6 +126,14 @@ private struct OutBuildCommands: Commands {
             }
             .keyboardShortcut("f", modifiers: .command)
 
+            Button("Toggle Evidence") {
+                Task { @MainActor in
+                    if workspace.section == .inbox, !workspace.showProjectsHub,
+                       let entry = workspace.allInboxEntries.first(where: { $0.id == workspace.selectedInboxID }),
+                       let id = entry.taskID, workspace.detailedTasks[id] != nil { workspace.expandedEvidence.toggle() }
+                }
+            }.keyboardShortcut("e", modifiers: .command)
+
             Button("Toggle Inspector") {
                 Task { @MainActor in workspace.showInspector.toggle() }
             }
@@ -178,7 +186,7 @@ private extension Workspace {
         case .activity: Task { await verify() }
         case .agents: activeSheet = .registerAgent
         case .approvals: activeSheet = .requestApproval
-        case .project: Task { await runDoctor(fix: false) }
+        case .project: jump(to: .runDoctor)
         }
     }
 }
@@ -186,6 +194,7 @@ private extension Workspace {
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var compactWindow = false
     @State private var showProjectPopover = false
     @State private var showProfilePopover = false
 
@@ -194,8 +203,7 @@ struct WorkspaceRootView: View {
             get: { workspace.showProjectsHub ? nil : workspace.section },
             set: { newValue in
                 if let sec = newValue {
-                    workspace.showProjectsHub = false
-                    workspace.section = sec
+                    workspace.jump(to: .section(sec))
                 }
             }
         )
@@ -206,12 +214,35 @@ struct WorkspaceRootView: View {
             NavigationSplitView {
                 sidebar
             } detail: {
-                mainStage
-                    .inspector(isPresented: $workspace.showInspector) {
+                // Keep the intrinsic height of the active list from resizing the entire split view.
+                GeometryReader { bounds in
+                    mainStage.frame(width: bounds.size.width, height: bounds.size.height)
+                }
+                    .id(workspace.project?.path)
+                    .inspector(isPresented: Binding(
+                        get: { workspace.showInspector && !compactWindow },
+                        set: { if !compactWindow { workspace.showInspector = $0 } }
+                    )) {
                         InspectorPanelView(workspace: workspace)
                             .inspectorColumnWidth(min: 260, ideal: 300, max: 360)
                     }
             }
+            .onGeometryChange(for: Bool.self) { $0.size.width < 1160 } action: { compactWindow = $0 }
+            .sheet(isPresented: Binding(
+                get: { compactWindow && workspace.showInspector },
+                set: { if compactWindow { workspace.showInspector = $0 } }
+            )) {
+                VStack {
+                    HStack {
+                        Text("Details").font(.title2.bold())
+                        Spacer()
+                        Button("Done") { workspace.showInspector = false }.keyboardShortcut(.cancelAction)
+                    }.padding()
+                    Divider()
+                    InspectorPanelView(workspace: workspace)
+                }.frame(width: 440, height: 450)
+            }
+            .navigationSplitViewStyle(.balanced)
             .navigationTitle(windowTitle)
             .navigationSubtitle(subtitleText)
             .toolbarTitleMenu { titleProjectMenu }
@@ -266,24 +297,57 @@ struct WorkspaceRootView: View {
 
     private var sidebar: some View {
         List(selection: sectionBinding) {
-            // Primary focus group — no header (Linear / Things 3 rhythm)
-            sidebarRow(.overview, badge: 0)
-            sidebarRow(.inbox, badge: workspace.totalAttentionCount)
-            sidebarRow(.work, badge: 0)
-
-            Section("Knowledge") {
+            if workspace.project != nil {
+                sidebarRow(.inbox, badge: workspace.totalAttentionCount)
+                sidebarRow(.work, badge: 0)
                 sidebarRow(.documents, badge: 0)
-                sidebarRow(.activity, badge: 0)
-            }
-
-            Section("Control Plane") {
                 sidebarRow(.agents, badge: 0)
-                sidebarRow(.approvals, badge: workspace.pendingApprovals.count)
-                sidebarRow(.project, badge: 0)
+
+                let entries = workspace.allInboxEntries
+                let pending = entries.filter(\.needsAttention)
+                let items = pending.isEmpty ? entries : pending
+                if !items.isEmpty {
+                    Section(pending.isEmpty ? "Recent" : "Needs You") {
+                        ForEach(items.prefix(5)) { entry in
+                            Button { workspace.jump(to: .inbox(entry.id)) } label: {
+                                HStack(spacing: 9) {
+                                    ProviderMark(actor: entry.sender, size: 19)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.title).lineLimit(2)
+                                        Text(entry.sender).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.vertical, 5).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).help(entry.title)
+                            .listRowBackground(workspace.section == .inbox && workspace.selectedInboxID == entry.id
+                                ? OutBuildTheme.signal.opacity(0.13) : Color.clear)
+                        }
+                        if items.count > 5 {
+                            Button("Show all in Inbox") {
+                                workspace.jump(to: .section(.inbox))
+                                workspace.inboxFilter = pending.isEmpty ? .all : .attention
+                                workspace.selectedInboxID = nil
+                                workspace.searchQuery = ""
+                            }
+                        }
+                    }
+                }
+                Section("Project") {
+                    sidebarRow(.approvals, badge: workspace.pendingApprovals.count)
+                    sidebarRow(.activity, badge: 0)
+                    sidebarRow(.overview, badge: 0)
+                    sidebarRow(.project, badge: 0)
+                }
+            } else {
+                Button("Open Project…", systemImage: "folder") { workspace.chooseProject() }
+                Button("New Project…", systemImage: "folder.badge.plus") { workspace.activeSheet = .initProject }
             }
+            SettingsLink { Label("App Settings…", systemImage: "gearshape") }.buttonStyle(.plain)
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 195, ideal: 220, max: 260)
+        .navigationSplitViewColumnWidth(min: 195, ideal: 232, max: 290)
         .safeAreaInset(edge: .top) {
             sidebarProjectHeader
         }
@@ -301,7 +365,7 @@ struct WorkspaceRootView: View {
                     Task { await workspace.refreshKnownProjects() }
                 } label: {
                     HStack(spacing: 8) {
-                        OutwardFrameMark(size: 18, showTile: true)
+                        OutwardFrameMark(size: 29, showTile: true)
                         Text(workspace.project?.lastPathComponent ?? "All Projects")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
@@ -317,7 +381,7 @@ struct WorkspaceRootView: View {
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $showProjectPopover, arrowEdge: .bottom) {
-                    projectSwitcherPopover
+                    ScrollView { projectSwitcherPopover }.frame(width: 286, height: 350)
                 }
                 .help("Switch OutBuild Project")
 
@@ -459,7 +523,8 @@ struct WorkspaceRootView: View {
     }
 
     private func sidebarRow(_ item: WorkspaceSection, badge: Int) -> some View {
-        Label(item.rawValue, systemImage: item.icon)
+        Label(item == .project ? "Project Settings" : item.rawValue, systemImage: item.icon)
+            .tint(OutBuildTheme.signal)
             .badge(badge)
             .tag(item)
     }
@@ -481,9 +546,9 @@ struct WorkspaceRootView: View {
                                     .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                Text(workspace.isReadOnly ? "Read-only" : "Signing active")
+                                Text(workspace.isReadOnly ? "Read-only" : workspace.canMutate ? "Signing active" : "Writes unavailable")
                                     .font(.system(size: 10.5))
-                                    .foregroundStyle(workspace.isReadOnly ? Color.secondary : OutBuildTheme.verified)
+                                    .foregroundStyle(workspace.canMutate ? OutBuildTheme.verified : Color.secondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
@@ -715,7 +780,7 @@ struct WorkspaceRootView: View {
     // MARK: - Main Workspace Stage
 
     private var mainStage: some View {
-        ZStack(alignment: .bottom) {
+        VStack(spacing: 0) {
             Group {
                 if workspace.showProjectsHub || workspace.project == nil {
                     VStack(spacing: 0) {
@@ -778,8 +843,7 @@ struct WorkspaceRootView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .outbuildFloatingGlassCapsule()
-                .padding(.bottom, 16)
+                .padding(.bottom, 4)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -792,7 +856,7 @@ struct WorkspaceRootView: View {
                 .foregroundStyle(OutBuildTheme.halted)
             Text(message)
                 .font(.system(size: 12.5))
-                .lineLimit(2)
+                .textSelection(.enabled)
             Spacer()
             Button("Retry") { Task { await workspace.refresh() } }
                 .controlSize(.small)

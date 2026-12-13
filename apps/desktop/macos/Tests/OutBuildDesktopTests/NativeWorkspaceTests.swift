@@ -3,6 +3,41 @@ import XCTest
 @testable import OutBuildDesktop
 
 final class NativeWorkspaceTests: XCTestCase {
+    func testReviewBelongsToReviewerEvenAfterLeaseExpires() throws {
+        let json = #"{"id":"review","title":"Recovery","status":"REVIEW","owner":"claude","reviewer":"codex","lease_until":"2020-01-01T00:00:00Z"}"#
+        let task = try JSONDecoder().decode(DetailedTask.self, from: Data(json.utf8))
+        XCTAssertTrue(task.requiresReview(by: "codex"))
+        XCTAssertFalse(task.requiresReview(by: "claude"))
+    }
+
+    func testBrandingUsesBuiltInActorPrefixesOnly() {
+        XCTAssertEqual(ProviderMark.builtIn("codex-review"), "codex")
+        XCTAssertEqual(ProviderMark.builtIn("Claude"), "claude")
+        XCTAssertEqual(ProviderMark.builtIn("opencode-2"), "opencode")
+        XCTAssertNil(ProviderMark.builtIn("codexclone"))
+        XCTAssertNil(ProviderMark.builtIn("custom"))
+    }
+
+    @MainActor
+    func testInboxNavigationAndDraftIsolation() async {
+        let workspace = Workspace()
+        let project = URL(fileURLWithPath: "/tmp/test-project")
+        let key = ReplyKey(project: project, actor: "codex", message: "first")
+        workspace.replyDrafts[key] = "Keep this draft"
+        workspace.expandedEvidence = true
+        workspace.inboxFilter = .unread
+        workspace.jump(to: .inbox("action:first"))
+        XCTAssertEqual(workspace.inboxFilter, .all)
+        XCTAssertFalse(workspace.expandedEvidence)
+        workspace.jump(to: .task("linked"))
+        XCTAssertEqual(workspace.replyDrafts[key], "Keep this draft")
+        XCTAssertNil(workspace.replyDrafts[ReplyKey(project: project, actor: "claude", message: "first")])
+        let reply = PendingReply(key: key, recipient: "claude", subject: "Test", task: nil, body: "Keep this draft")
+        let sent = await workspace.sendReply(reply)
+        XCTAssertFalse(sent)
+        XCTAssertEqual(workspace.replyDrafts[key], reply.body)
+    }
+
     @MainActor
     func testAcknowledgementAndProjectSwitch() async throws {
         let env = ProcessInfo.processInfo.environment
@@ -16,7 +51,7 @@ final class NativeWorkspaceTests: XCTestCase {
 
         await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
         XCTAssertNil(workspace.error)
-        XCTAssertEqual(workspace.section, .overview)
+        XCTAssertEqual(workspace.section, .inbox)
         XCTAssertFalse(workspace.canAcknowledge)
         await workspace.selectProfile(profile)
         XCTAssertNil(workspace.error)
@@ -33,9 +68,22 @@ final class NativeWorkspaceTests: XCTestCase {
         await workspace.acknowledge(id)
         XCTAssertNil(workspace.error)
         XCTAssertEqual(workspace.actions[id]?.status, "ACCEPTED")
+        XCTAssertTrue(workspace.allInboxEntries.contains { $0.target == .action(id: id) && $0.needsAttention && !$0.isUnread })
         await workspace.acknowledge(id)
         await workspace.verify()
         XCTAssertEqual(workspace.verification?.events, original.events + 1)
+        let key = ReplyKey(project: try XCTUnwrap(workspace.project), actor: workspace.currentActor, message: id)
+        let reply = PendingReply(key: key, recipient: entry.sender, subject: "Re: " + entry.title,
+                                 task: nil, body: "Reviewed in the desktop fixture.")
+        workspace.replyDrafts[key] = reply.body
+        let sent = await workspace.sendReply(reply)
+        XCTAssertTrue(sent, workspace.error ?? "Reply failed")
+        XCTAssertNil(workspace.replyDrafts[key])
+        let duplicate = await workspace.sendReply(reply)
+        XCTAssertFalse(duplicate)
+        XCTAssertEqual(workspace.actions[id]?.status, "ACCEPTED")
+        await workspace.verify()
+        XCTAssertEqual(workspace.verification?.events, original.events + 2)
         let created = await workspace.createTask(
             id: "native-fixture-task", title: "Review notes", summary: "Desktop contract fixture",
             branch: "dev", repository: "fixture-repo", worktree: "", resources: ["docs"],
@@ -60,7 +108,7 @@ final class NativeWorkspaceTests: XCTestCase {
 
         await workspace.openInteractive(URL(fileURLWithPath: secondPath, isDirectory: true))
         XCTAssertNil(workspace.error)
-        XCTAssertEqual(workspace.section, .overview)
+        XCTAssertEqual(workspace.section, .inbox)
         XCTAssertNil(workspace.selectedProfile)
         XCTAssertFalse(workspace.canAcknowledge)
         XCTAssertFalse(workspace.watchActive)

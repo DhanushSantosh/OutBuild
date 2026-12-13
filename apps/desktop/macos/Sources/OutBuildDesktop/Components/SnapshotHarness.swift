@@ -27,7 +27,9 @@ enum OutBuildSnapshotHarness {
 
         let requestedWidth = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_WIDTH"].flatMap(Int.init)
         let width = requestedWidth.map { min(max($0, 920), 1600) } ?? 1280
-        window.setContentSize(NSSize(width: width, height: 800))
+        let requestedHeight = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_HEIGHT"].flatMap(Int.init)
+        let height = requestedHeight.map { min(max($0, 600), 1200) } ?? 800
+        window.setContentSize(NSSize(width: width, height: height))
         window.displayIfNeeded()
 
         let captures: [(String, Bool, WorkspaceSection, Bool, Bool)] = [

@@ -214,6 +214,15 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tabs.fixedSize(horizontal: true, vertical: false)
+            Picker("Filter", selection: $selection) {
+                ForEach(options) { Text(label($0)).tag($0) }
+            }.labelsHidden().pickerStyle(.menu)
+        }
+    }
+
+    private var tabs: some View {
         HStack(spacing: 4) {
             ForEach(options) { option in
                 let active = option == selection
@@ -235,12 +244,13 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .background(
-                        active ? OutBuildTheme.selectionFill : Color.clear,
+                        active ? OutBuildTheme.signal.opacity(0.14) : Color.clear,
                         in: Capsule()
                     )
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
     }

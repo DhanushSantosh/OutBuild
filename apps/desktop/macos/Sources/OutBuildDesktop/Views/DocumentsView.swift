@@ -12,6 +12,7 @@ struct DocumentsView: View {
 
     @ObservedObject var workspace: Workspace
     @State private var mode: Mode = .docs
+    @State private var browsing = false
     @State private var notifyDocID: String?
     @State private var supersedeDocID: String?
 
@@ -47,15 +48,24 @@ struct DocumentsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            listColumn
-                .frame(width: 295)
-
-            Divider().overlay(OutBuildTheme.hairline)
-
-            detailCanvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { geo in
+            let narrow = geo.size.width < 760
+            HStack(spacing: 0) {
+                if !narrow {
+                    listColumn.frame(width: 285)
+                    Divider()
+                }
+                VStack(spacing: 0) {
+                    if narrow {
+                        Button("Browse documents, drafts and artifacts", systemImage: "sidebar.left") { browsing = true }
+                            .padding(12)
+                            .popover(isPresented: $browsing) { listColumn.frame(width: 340, height: 420) }
+                    }
+                    detailCanvas.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
+        .onChange(of: workspace.selectedDocumentID) { mode = .docs; browsing = false }
         .background(OutBuildTheme.editorialCanvas)
         .sheet(item: Binding(
             get: { notifyDocID.map(DocIDBox.init) },
@@ -75,6 +85,7 @@ struct DocumentsView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
+            PageHeading("Documents", "Read, edit or recover a draft.")
             HStack {
                 QuietFilterTabs(
                     options: Mode.allCases,
@@ -132,13 +143,11 @@ struct DocumentsView: View {
                         let selected = selectedDoc?.id == doc.id
                         Button {
                             workspace.selectedDocumentID = doc.id
+                            browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
-                                    Text(doc.title)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
+                                    Text(doc.title).font(.headline)
                                     Spacer()
                                     Text("v\(doc.version ?? 1)")
                                         .font(.system(size: 10.5, design: .monospaced))
@@ -183,6 +192,7 @@ struct DocumentsView: View {
                         let selected = selectedDraft?.id == draft.id
                         Button {
                             workspace.selectedDraftID = draft.id
+                            browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
@@ -226,6 +236,7 @@ struct DocumentsView: View {
                         let selected = selectedArtifact?.id == art.id
                         Button {
                             workspace.selectedArtifactID = art.id
+                            browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
@@ -273,6 +284,7 @@ struct DocumentsView: View {
                                     .foregroundStyle(.secondary)
                                 if let author = doc.author {
                                     Text("·").foregroundStyle(.tertiary)
+                                    ProviderMark(actor: author, size: 18)
                                     Text(author).font(.system(size: 12)).foregroundStyle(.secondary)
                                 }
                                 if let date = doc.updatedDate {
@@ -301,7 +313,7 @@ struct DocumentsView: View {
                             }
 
                             Text(doc.title)
-                                .font(.system(size: 22, weight: .semibold))
+                                .font(.system(size: 28, weight: .semibold, design: .serif))
                                 .textSelection(.enabled)
                         }
 
@@ -312,13 +324,17 @@ struct DocumentsView: View {
                         }
                     }
                     .frame(maxWidth: 680, alignment: .leading)
-                    .padding(.horizontal, 44)
+                    .padding(.horizontal, 32)
                     .padding(.vertical, 28)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .outbuildScrollEdge(.top)
+                .outbuildScrollEdge(.top).id(doc.id)
             } else {
-                ContentUnavailableView("Select a Document", systemImage: "doc.text")
+                ContentUnavailableView {
+                    Label("No document selected", systemImage: "doc.text")
+                } actions: {
+                    Button("New Document…") { workspace.activeSheet = .createDocument }
+                }
             }
 
         case .drafts:

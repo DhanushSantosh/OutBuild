@@ -67,6 +67,7 @@ struct WorkView: View {
     var body: some View {
         NavigationStack(path: $navPath) {
             VStack(spacing: 0) {
+                PageHeading("Work", "Follow tasks from assignment through review.")
                 // Clean Linear-style header bar
                 HStack(spacing: 12) {
                     QuietFilterTabs(
@@ -164,56 +165,32 @@ struct WorkView: View {
         }
     }
 
-    /// Linear-benchmarked single-line 36pt operational scan row.
     private func taskRow(_ task: DetailedTask) -> some View {
         let selected = workspace.selectedTaskID == task.id
-        return HStack(spacing: 11) {
-            StatusGlyph(status: task.status, size: 13)
-                .frame(width: 16)
-
-            Text(task.id)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 170, alignment: .leading)
-
-            Text(task.title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let branch = task.branch, !branch.isEmpty {
-                Text(branch)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 160, alignment: .trailing)
-            }
-
-            Text(task.owner ?? "Unassigned")
-                .font(.system(size: 12))
-                .foregroundStyle(task.owner == nil ? .tertiary : .secondary)
-                .lineLimit(1)
-                .frame(width: 92, alignment: .trailing)
-
-            Text(OutBuildDates.shortStamp(task.updatedDate))
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(width: 34, alignment: .trailing)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.quaternary)
-        }
-        .padding(.horizontal, 28)
-        .frame(height: 36)
-        .background(selected ? OutBuildTheme.selectionFill : Color.clear)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        return Button {
             workspace.selectedTaskID = task.id
             navPath = [task.id]
+        } label: {
+            HStack(spacing: 12) {
+                StatusGlyph(status: task.status)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(task.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text([task.id, task.branch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if let owner = task.owner { ProviderMark(actor: owner) }
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(task.owner ?? "Unassigned")
+                    Text(OutBuildDates.shortStamp(task.updatedDate)).font(.caption)
+                }.foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 28).padding(.vertical, 12)
+            .background(selected ? OutBuildTheme.selectionFill : Color.clear)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .contextMenu {
             taskContextMenu(task)
         }
@@ -292,7 +269,7 @@ private struct TaskDetailView: View {
                     }
 
                     Text(task.title)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.largeTitle.bold())
                         .textSelection(.enabled)
                 }
 
@@ -305,6 +282,21 @@ private struct TaskDetailView: View {
                 } else {
                     MarkdownDocumentView(markdown: task.cleanSummary) { code in
                         workspace.copyToClipboard(code, label: "code")
+                    }
+                }
+
+                if let owner = task.owner {
+                    Button { workspace.jump(to: .agent(owner)) } label: {
+                        HStack { ProviderMark(actor: owner); Text("View \(owner)’s work") }
+                    }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal)
+                }
+                let linked = workspace.allInboxEntries.filter { $0.taskID == task.id && $0.target != .review(id: task.id) }
+                if !linked.isEmpty {
+                    Text("Inbox discussion").font(.headline)
+                    ForEach(linked) { entry in
+                        Button { workspace.jump(to: .inbox(entry.id)) } label: {
+                            HStack { ProviderMark(actor: entry.sender); Text(entry.title); Spacer(); Text(entry.sender).foregroundStyle(.secondary) }
+                        }.buttonStyle(.plain)
                     }
                 }
 
@@ -327,7 +319,7 @@ private struct TaskDetailView: View {
 
                 // Clean transition controls
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Lifecycle Actions")
+                    Text("Update Task")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.secondary)
 
@@ -335,7 +327,8 @@ private struct TaskDetailView: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 480)
 
-                    HStack(spacing: 8) {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
                         Button("Claim") { Task { _ = await workspace.claimTask(id: task.id) } }
                         Button("Start") { run("start") }
                         Button("Renew") { Task { _ = await workspace.renewTask(id: task.id, progress: note) } }
@@ -357,7 +350,9 @@ private struct TaskDetailView: View {
                         }
                         .fixedSize()
                     }
-                    .disabled(workspace.busy || workspace.isReadOnly)
+                        .padding(.vertical, 6)
+                    }
+                    .disabled(!workspace.canMutate || task.isArchived || ["CANCELLED", "COMPLETED"].contains(task.status))
                 }
             }
             .frame(maxWidth: 700, alignment: .leading)

@@ -8,6 +8,17 @@ struct WorkspaceSheetRouter: View {
     let sheet: WorkspaceSheet
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let error = workspace.error {
+                ScrollView {
+                    Text(error).foregroundStyle(.red).textSelection(.enabled).padding(12)
+                }.frame(maxHeight: 74)
+            }
+            content
+        }.interactiveDismissDisabled(workspace.busy)
+    }
+
+    @ViewBuilder private var content: some View {
         switch sheet {
         case .composeMessage(let replyTo, let taskID):
             ComposeMessageSheet(workspace: workspace, initialRecipient: replyTo, initialTaskID: taskID)
@@ -54,7 +65,7 @@ struct ElevatedConfirmationSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(request.title)
                         .font(.system(size: 16, weight: .semibold))
-                    Text("Privileged governance operation")
+                    Text("Signing as \(workspace.currentActor) · \(workspace.project?.lastPathComponent ?? "No project")")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -156,7 +167,7 @@ private struct ComposeMessageSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "Compose Message", subtitle: "Signed as \(workspace.currentActor)")
+            SheetHeader(title: "New Message", subtitle: workspace.canMutate ? "Signing as \(workspace.currentActor)" : "Choose a signing profile in a connected project before sending.")
 
             Form {
                 Section("Routing") {
@@ -478,7 +489,18 @@ private struct RegisterAgentSheet: View {
                         Text("Human").tag("HUMAN")
                     }
                     if principalType == "AGENT" {
-                        TextField("Provider (e.g. codex, claude, antigravity)", text: $provider)
+                        Picker("Provider", selection: $provider) {
+                            ForEach(["claude", "codex", "opencode"], id: \.self) { name in
+                                Text(name == "opencode" ? "OpenCode" : name.capitalized).tag(name)
+                            }
+                            ForEach(workspace.allProviders.filter { !$0.isBuiltIn && $0.status == "ACTIVE" }) { custom in
+                                Text(custom.display_name ?? custom.name).tag(custom.name)
+                            }
+                        }
+                        HStack {
+                            ProviderMark(actor: provider)
+                            Text("Start the actor ID with \(provider)-").foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Text("A project administrator can activate the registered identity separately.")
@@ -623,7 +645,7 @@ private struct InitProjectSheet: View {
                 }
             }
         }
-        .frame(width: 500, height: 340)
+        .frame(width: 520, height: 420)
     }
 }
 
@@ -635,8 +657,7 @@ private struct SheetHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 15.5, weight: .semibold))
+            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text(subtitle)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)

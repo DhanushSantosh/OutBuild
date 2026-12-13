@@ -12,17 +12,18 @@ struct ProjectOpsView: View {
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var tab: Tab = .overview
+    private var tab: Tab { workspace.projectTab }
     @State private var completionShell = "zsh"
     @State private var completionPreview: String?
     @State private var updateStatus: String?
 
     var body: some View {
         VStack(spacing: 0) {
+            PageHeading("Project Settings", "Manage this project, check its health or perform maintenance.")
             HStack {
                 QuietFilterTabs(
                     options: Tab.allCases,
-                    selection: $tab,
+                    selection: $workspace.projectTab,
                     label: \.rawValue,
                     count: {
                         switch $0 {
@@ -85,6 +86,11 @@ struct ProjectOpsView: View {
                 }
             }
 
+            Section("Workspace") {
+                Button("Browse Agents and Access") { workspace.jump(to: .section(.agents)) }
+                Button("Review Pending Approvals") { workspace.jump(to: .section(.approvals)) }
+                SettingsLink { Text("App Settings…") }
+            }
             Section("Local Profiles") {
                 if workspace.profiles.isEmpty {
                     Text("No local signing profiles registered for this directory.")

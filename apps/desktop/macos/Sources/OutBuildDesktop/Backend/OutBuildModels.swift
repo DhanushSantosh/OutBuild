@@ -132,6 +132,7 @@ struct DetailedTask: Decodable, Identifiable, Hashable, Sendable {
     let risk: String?
     let lease_until: String?
     let stale_until: String?
+    let reviewer: String?
     let handoff_to: String?
     let offers: [TaskOffer]?
     let completed_at: String?
@@ -509,6 +510,7 @@ struct RemoveProjectResult: Decodable, Sendable {
 // MARK: - Unified UI Projections
 
 enum InboxItemKind: Hashable {
+    case review(id: String)
     case action(id: String)
     case message(id: String)
     case approval(id: String)
@@ -634,5 +636,11 @@ enum OutBuildDates {
         if interval < 86400 { return "\(Int(interval / 3600))h" }
         if interval < 86400 * 30 { return "\(Int(interval / 86400))d" }
         return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+}
+
+extension DetailedTask {
+    func requiresReview(by actor: String) -> Bool {
+        !isArchived && status == "REVIEW" && reviewer == actor
     }
 }

@@ -40,6 +40,7 @@ struct Approval: Decodable, Identifiable {
 }
 
 struct OpenAction: Decodable {
+    let task_id: String?
     let subject: String
     let from: String
     let status: String

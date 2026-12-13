@@ -35,11 +35,12 @@ struct InspectorPanelView: View {
 
     @ViewBuilder
     private var inboxInspector: some View {
-        if let entry = workspace.allInboxEntries.first(where: { $0.id == workspace.selectedInboxID }) ?? workspace.allInboxEntries.first {
+        let source = workspace.inboxFilter == .waiting ? workspace.awaitingReplies : workspace.allInboxEntries
+        if let entry = source.first(where: { $0.id == workspace.selectedInboxID }) ?? source.first {
             inspectorSection("Message Details") {
                 InspectorRow(label: "Kind", value: entry.kind)
                 InspectorRow(label: "Status", value: entry.status)
-                InspectorRow(label: "From", value: entry.sender)
+                InspectorRow(label: workspace.inboxFilter == .waiting ? "Waiting on" : "From", value: entry.sender)
                 if let date = entry.date {
                     InspectorRow(label: "Posted", value: date.formatted(date: .abbreviated, time: .shortened))
                 }
@@ -49,6 +50,8 @@ struct InspectorPanelView: View {
             }
 
             switch entry.target {
+            case .review(let id):
+                Button("Open Task") { workspace.jump(to: .task(id)) }
             case .action(let id), .message(let id):
                 if let msg = workspace.inboxMessages[id] ?? workspace.allMessagesMap[id] {
                     inspectorSection("Identifier") {
@@ -166,7 +169,13 @@ struct InspectorPanelView: View {
             inspectorSection("Signed Event") {
                 InspectorRow(label: "Sequence", value: "#\(entry.event.sequence)", monospaced: true)
                 InspectorRow(label: "Type", value: entry.event.type, monospaced: true)
-                InspectorRow(label: "Actor", value: entry.event.actor)
+                Button { workspace.jump(to: .agent(entry.event.actor)) } label: {
+                    HStack { ProviderMark(actor: entry.event.actor); Text(entry.event.actor) }
+                }.buttonStyle(.plain)
+                if let id = entry.event.entity_id {
+                    if workspace.detailedTasks[id] != nil { Button("Open Task") { workspace.jump(to: .task(id)) } }
+                    if workspace.documents[id] != nil { Button("Read Document") { workspace.jump(to: .document(id)) } }
+                }
                 if let entity = entry.event.entity_id, !entity.isEmpty {
                     InspectorRow(label: "Entity", value: entity, monospaced: true, onCopy: workspace.copyToClipboard)
                 }
@@ -208,6 +217,21 @@ struct InspectorPanelView: View {
     @ViewBuilder
     private var agentsInspector: some View {
         if let agent = workspace.allAgents.first(where: { $0.id == workspace.selectedAgentID }) ?? workspace.allAgents.first {
+            HStack { ProviderMark(actor: agent.id, size: 26, human: agent.isHuman); Text(agent.display_name).font(.title3.bold()) }
+            Button("Message…") {
+                workspace.showInspector = false
+                workspace.activeSheet = .composeMessage(replyTo: agent.id)
+            }
+            let owned = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived }
+            if !owned.isEmpty {
+                inspectorSection("Assigned work") {
+                    ForEach(owned) { task in
+                        Button { workspace.jump(to: .task(task.id)) } label: {
+                            Label(task.title, systemImage: "checklist")
+                        }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal)
+                    }
+                }
+            }
             inspectorSection("Principal") {
                 InspectorRow(label: "ID", value: agent.id, monospaced: true, onCopy: workspace.copyToClipboard)
                 InspectorRow(label: "Name", value: agent.display_name)

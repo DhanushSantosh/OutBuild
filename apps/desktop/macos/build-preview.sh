@@ -24,6 +24,10 @@ swift build --package-path "$package" -c release \
     -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$sdk_version"
 products=$(swift build --package-path "$package" -c release --show-bin-path)
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+mkdir -p "$bundle/Contents/Resources/Agents"
+for provider in claude codex opencode; do
+    install -m 0644 "$package/../../../sites/landing/public/agents/$provider.svg" "$bundle/Contents/Resources/Agents/"
+done
 install -m 0755 "$products/OutBuildDesktop" "$bundle/Contents/MacOS/OutBuildDesktop"
 if command -v xcrun >/dev/null 2>&1; then
     xcrun vtool -set-build-version macos 15.0 "$sdk_version" \

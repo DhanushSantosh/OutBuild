@@ -221,20 +221,24 @@ struct CommandPaletteView: View {
 
     private func paletteRow(_ item: CommandPaletteItem, selected: Bool) -> some View {
         HStack(spacing: 11) {
-            Image(systemName: item.icon)
-                .font(.system(size: 13))
-                .foregroundStyle(selected ? OutBuildTheme.signal : .secondary)
-                .frame(width: 20)
+            if case .agent(let actor) = item.destination {
+                ProviderMark(actor: actor, size: 20)
+            } else {
+                Image(systemName: item.icon)
+                    .font(.system(size: 13))
+                    .foregroundStyle(selected ? OutBuildTheme.signal : .secondary)
+                    .frame(width: 20)
+            }
 
             Text(item.title)
                 .font(.system(size: 13, weight: selected ? .medium : .regular))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
+                .lineLimit(2).help(item.title)
 
             Text(item.subtitle)
                 .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
-                .lineLimit(1)
+                .lineLimit(1).help(item.subtitle)
 
             Spacer(minLength: 8)
 

@@ -35,6 +35,11 @@ struct WorkspaceOverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 header
+                if let context = workspace.documents["project-context"] {
+                    Button { workspace.jump(to: .document(context.id)) } label: {
+                        Label(context.title, systemImage: "doc.text")
+                    }
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 18) {
                         attentionSection.frame(minWidth: 270, maxWidth: .infinity, alignment: .topLeading)
@@ -57,7 +62,7 @@ struct WorkspaceOverviewView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("Overview")
+            Text(workspace.project?.lastPathComponent ?? "Overview")
                 .font(.system(size: 26, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             Label {
@@ -215,11 +220,6 @@ private struct OverviewQueueSurface: ViewModifier {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(OutBuildTheme.editorialCanvas, in: RoundedRectangle(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(OutBuildTheme.hairline)
-                    .allowsHitTesting(false)
-            }
+            .overlay(alignment: .top) { Divider() }
     }
 }

@@ -69,8 +69,8 @@ struct WorkspaceApp: App {
 
 private struct Workspace: View {
   @State private var focus = false
+  @State private var switching = false
   @State private var compact = false
-  @State private var collapsed = Set<Int>()
   @State private var positions = [Place: ScrollPosition]()
   @State private var h = History()
   @State private var drafts = [Int: String]()
@@ -97,7 +97,6 @@ private struct Workspace: View {
       GeometryReader { geo in
         Group {
           switch p.page {
-          case .inbox: inbox
           case .discussion:
             VStack(spacing: 0) {
               scroll { conversation.frame(maxWidth: 660).padding(38).frame(maxWidth: .infinity) }
@@ -119,7 +118,6 @@ private struct Workspace: View {
     .onChange(of: p) {
       focus = false
       margin = false
-      collapsed.remove(p.project)
     }
     .task {
       if capture != nil && ProcessInfo.processInfo.environment["CHECK_DRAFT"] == "1" {
@@ -131,9 +129,12 @@ private struct Workspace: View {
         h.resume(0)
         precondition(p.page == .task && draft.wrappedValue == "Remember this draft")
         h.back()
-        precondition(p.project == 1)
+        precondition(p.project == 0 && p.page == .document)
         h = History()
         drafts.removeAll()
+      }
+      if capture != nil && ProcessInfo.processInfo.environment["SECOND_PROJECT"] == "1" {
+        h.resume(1)
       }
       if capture != nil, let value = ProcessInfo.processInfo.environment["PAGE"],
         let page = Page(rawValue: value)
@@ -142,38 +143,32 @@ private struct Workspace: View {
         h.visit(page)
       }
     }
-    .navigationTitle(p.page == .inbox ? "All Projects" : p.name)
-    .navigationSubtitle(p.page == .inbox ? "Sample workspace" : r.title)
+    .navigationTitle(p.name)
+    .navigationSubtitle(r.title)
     .toolbar {
       ToolbarItemGroup(placement: .navigation) {
-        Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(h.past.isEmpty)
+        Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(!h.canGoBack)
           .keyboardShortcut("[")
-        Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(h.future.isEmpty)
+        Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
           .keyboardShortcut("]")
       }
 
-      if p.page != .inbox {
-        ToolbarItem(placement: .principal) {
-          if compact {
-            Menu(sectionName, systemImage: p.page.symbol) {
-              destinations
-            }.labelStyle(.titleAndIcon)
-          } else {
-            Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
-              Text("Discussion").tag(Page.discussion)
-              Text("Evidence").tag(Page.document)
-              Text("Timeline").tag(Page.task)
-              if p.page == .agent { Text("Agent").tag(Page.agent) }
-            }.pickerStyle(.segmented).labelsHidden().fixedSize()
-          }
+      ToolbarItem(placement: .principal) {
+        if compact {
+          Menu(sectionName, systemImage: p.page.symbol) {
+            destinations
+          }.labelStyle(.titleAndIcon)
+        } else {
+          Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
+            Text("Discussion").tag(Page.discussion)
+            Text("Evidence").tag(Page.document)
+            Text("Timeline").tag(Page.task)
+            if p.page == .agent { Text("Agent").tag(Page.agent) }
+          }.pickerStyle(.segmented).labelsHidden().fixedSize()
         }
       }
       ToolbarItemGroup {
-        Menu("Projects", systemImage: "folder") {
-          Button("All Projects") { h.visit(.inbox) }
-          Button("OutBuild") { h.resume(0) }
-          Button("Little Systems") { h.resume(1) }
-        }
+        Menu("Switch Project", systemImage: "folder") { projectChoices }
         Button("Search", systemImage: "magnifyingglass") {
           query = ""
           searching = true
@@ -187,7 +182,7 @@ private struct Workspace: View {
         Button("Evidence") { h.visit(.document) }.keyboardShortcut("2")
         Button("Timeline") { h.visit(.task) }.keyboardShortcut("3")
         Button("Open Notes") { h.visit(.document) }.keyboardShortcut("e")
-      }.hidden().disabled(p.page == .inbox)
+      }.hidden()
     }
     .sheet(isPresented: $searching) { search }
     .sheet(isPresented: $authoring) {
@@ -236,60 +231,73 @@ private struct Workspace: View {
     }
   }
 
+  private var projectChoices: some View {
+    Picker("Switch Project", selection: Binding(get: { p.project }, set: { h.resume($0) })) {
+      ForEach(h.projects, id: \.project) { place in
+        Text(place.name).tag(place.project)
+      }
+    }.pickerStyle(.inline)
+  }
+
   private var library: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
-        Button {
-          h.visit(.inbox)
-        } label: {
-          Label("All Projects", systemImage: "tray").font(.headline)
-        }.buttonStyle(.plain).padding(.vertical, 6)
-        ForEach(0..<2, id: \.self) { n in
-          VStack(alignment: .leading, spacing: 7) {
-            Button {
-              if p.project == n && p.page != .inbox && !collapsed.contains(n) {
-                collapsed.insert(n)
-              } else {
-                collapsed.remove(n)
-                h.resume(n)
-              }
-            } label: {
-              HStack {
-                mark(n)
-                Text(n == 0 ? "OutBuild" : "Little Systems").font(
-                  .system(size: 15, weight: .semibold))
-                Spacer()
-                Image(
-                  systemName: n == p.project && p.page != .inbox && !collapsed.contains(n)
-                    ? "chevron.down" : "chevron.right"
-                ).font(.caption)
-              }.contentShape(Rectangle())
-            }.buttonStyle(.plain).padding(.vertical, 5)
-            if n == p.project && p.page != .inbox && !collapsed.contains(n) {
-              ForEach(group) { item in
-                Button {
-                  h.visit(.discussion, item.id)
-                } label: {
-                  HStack(spacing: 10) {
-                    ProviderMark(name: item.author, size: 19)
-                    VStack(alignment: .leading, spacing: 3) {
-                      Text(item.title).font(.body.weight(.medium))
-                      Text(item.author + (drafts[item.id, default: ""].isEmpty ? "" : " · Draft"))
-                        .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                  }.padding(9).background(
-                    p.id == item.id ? accent.opacity(0.14) : .clear,
-                    in: RoundedRectangle(cornerRadius: 10)
-                  ).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-              }
+    VStack(spacing: 0) {
+      Button {
+        switching.toggle()
+      } label: {
+        HStack(spacing: 10) {
+          mark(p.project, size: 32)
+          Text(p.name).font(.system(size: 16, weight: .semibold))
+          Spacer()
+          Image(systemName: "chevron.up.chevron.down").foregroundStyle(.secondary)
+        }.contentShape(Rectangle())
+      }.buttonStyle(.plain)
+        .popover(isPresented: $switching) {
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Switch Project").font(.headline).padding(8)
+            ForEach(h.projects, id: \.project) { place in
+              Button {
+                switching = false
+                h.resume(place.project)
+              } label: {
+                HStack(spacing: 10) {
+                  mark(place.project, size: 24)
+                  Text(place.name)
+                  Spacer()
+                  if place.project == p.project {
+                    Image(systemName: "checkmark").foregroundStyle(accent)
+                  }
+                }.padding(8).contentShape(Rectangle())
+              }.buttonStyle(.plain).accessibilityAddTraits(
+                place.project == p.project ? .isSelected : [])
             }
-          }
+          }.padding(8).frame(width: 225)
         }
-        if p.page != .inbox {
+        .accessibilityLabel("Switch project, " + p.name).help("Switch project")
+        .padding(.horizontal, 16).padding(.vertical, 14)
+      Divider().padding(.horizontal, 16)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          Text("Discussions").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+          ForEach(group) { item in
+            Button {
+              h.visit(.discussion, item.id)
+            } label: {
+              HStack(spacing: 10) {
+                ProviderMark(name: item.author, size: 19)
+                VStack(alignment: .leading, spacing: 3) {
+                  Text(item.title).font(.body.weight(.medium))
+                  Text(item.author + (drafts[item.id, default: ""].isEmpty ? "" : " · Draft"))
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+              }.padding(9).background(
+                p.id == item.id ? accent.opacity(0.14) : .clear,
+                in: RoundedRectangle(cornerRadius: 10)
+              ).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+          }
           Divider().padding(.vertical, 4)
-          Text(p.name + " Documents").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+          Text("Documents").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
           ForEach(group) { item in
             Button {
               h.visit(.document, item.id)
@@ -313,8 +321,8 @@ private struct Workspace: View {
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
           }
-        }
-      }.padding(16)
+        }.padding(16)
+      }.id(p.project)
     }.safeAreaInset(edge: .bottom) {
       HStack {
         Image(systemName: "person.crop.circle")
@@ -566,43 +574,12 @@ private struct Workspace: View {
       }.padding(36).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
     }.background(accent.opacity(0.055)).background(Color(nsColor: .windowBackgroundColor))
   }
-  private var inbox: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
-        Text("All Projects").font(.largeTitle.bold())
-        ForEach(0..<2, id: \.self) { n in
-          HStack {
-            mark(n)
-            Text(n == 0 ? "OutBuild" : "Little Systems").font(.title2.bold())
-            Spacer()
-            Button("Resume") { h.resume(n) }
-          }
-          ForEach(requests.filter { $0.id / 2 == n }) { item in
-            Button {
-              h.visit(.discussion, item.id)
-            } label: {
-              HStack(spacing: 16) {
-                ProviderMark(name: item.author, size: 26)
-                VStack(alignment: .leading, spacing: 5) {
-                  Text(item.title).font(.headline)
-                  Text(item.question).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-              }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
-          }
-          Divider()
-        }
-      }.frame(maxWidth: 670).padding(38).frame(maxWidth: .infinity)
-    }
-  }
   private var search: some View {
     VStack {
-      TextField("Search projects, discussions, notes and agents", text: $query).textFieldStyle(
+      TextField("Search \(p.name)", text: $query).textFieldStyle(
         .roundedBorder)
       List {
-        ForEach(requests) { item in
+        ForEach(group) { item in
           let name = Place(id: item.id, page: .discussion).name
           ForEach([Page.discussion, .document, .task, .agent], id: \.self) { page in
             let title = page == .agent ? item.author : page == .document ? item.report : item.title

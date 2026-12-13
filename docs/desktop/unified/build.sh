@@ -6,9 +6,9 @@ src=$base/Sources/OutBuildDesktop
 dir=${1:-$(mktemp -d)}
 app="$dir/OutBuild Workspace.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-swiftc ../d61/History.swift Check.swift -o "$dir/check"
+swiftc History.swift Check.swift -o "$dir/check"
 "$dir/check"
-swiftc -warnings-as-errors -target arm64-apple-macosx26.0 ../d5/Session.swift ../d61/History.swift Workspace.swift "$src/Theme/OutBuildTheme.swift" "$src/Components/OutwardFrameMark.swift" -o "$app/Contents/MacOS/Workspace"
+swiftc -warnings-as-errors -target arm64-apple-macosx26.0 ../d5/Session.swift History.swift Workspace.swift "$src/Theme/OutBuildTheme.swift" "$src/Components/OutwardFrameMark.swift" -o "$app/Contents/MacOS/Workspace"
 cp "$base/Resources/AppIcon.icns" "$app/Contents/Resources/"
 logos="$app/Contents/Resources/Agents"
 mkdir -p "$logos"

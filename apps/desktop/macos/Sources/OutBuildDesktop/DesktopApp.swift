@@ -231,7 +231,6 @@ struct WorkspaceRootView: View {
         WorkspaceLayout(window: windowWidth, sidebar: workspace.showProjectSidebar)
     }
     private var compactToolbar: Bool { layout.useSectionMenu(inspecting: workspace.showInspector) }
-    @State private var revealProjects = false
     @State private var hoveredHome = false
     @State private var hoveredProjectID: String?
     @State private var hoveredAdd = false
@@ -256,13 +255,13 @@ struct WorkspaceRootView: View {
             ZStack {
                 if isGlobalMode {
                     ProjectsHubView(workspace: workspace)
-                        .transition(PanelMotion.transition(reduceMotion: reduceMotion, offset: -12))
+                        .transition(reduceMotion ? .identity : .opacity)
                 } else {
                     projectShell
-                        .transition(PanelMotion.transition(reduceMotion: reduceMotion))
+                        .transition(reduceMotion ? .identity : .opacity)
                 }
             }
-            .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: isGlobalMode)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isGlobalMode)
             .background { WorkspaceBackdrop() }
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
@@ -425,7 +424,7 @@ struct WorkspaceRootView: View {
 
             ScrollView(.vertical) {
                 VStack(spacing: 10) {
-                    ForEach(Array(railProjects.enumerated()), id: \.element.id) { index, item in
+                    ForEach(railProjects) { item in
                         let selected = item.id == workspace.project?.path
                         let hovered = hoveredProjectID == item.id
                         Button {
@@ -490,10 +489,6 @@ struct WorkspaceRootView: View {
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
                         .modifier(ProjectReorder(item: item))
-                        .opacity(reduceMotion || revealProjects ? 1 : 0)
-                        .scaleEffect(reduceMotion || revealProjects ? 1 : 0.72)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.18)
-                            .delay(0.10 + Double(min(index, 6)) * 0.04), value: revealProjects)
                     }
 
                     let addShape = RoundedRectangle(cornerRadius: hoveredAdd ? 14 : 22, style: .continuous)
@@ -559,12 +554,7 @@ struct WorkspaceRootView: View {
             .padding(.bottom, 10)
         }
         .frame(width: 76)
-        .task {
-            await Task.yield()
-            if !Task.isCancelled { revealProjects = true }
-        }
         .onDisappear {
-            revealProjects = false
             hoveredHome = false
             hoveredProjectID = nil
         }

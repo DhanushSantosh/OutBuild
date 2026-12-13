@@ -235,17 +235,34 @@ enum BrandSlot: View, Hashable {
 
 struct TravelingBrand: ViewModifier {
     let home: Bool
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var glide: Animation? {
+        reduceMotion ? nil : .timingCurve(0.22, 0.85, 0.25, 1.0, duration: 0.26)
+    }
+
     func body(content: Content) -> some View {
+        let dark = colorScheme == .dark
         content.overlayPreferenceValue(BrandAnchor.self) { anchors in
             GeometryReader { proxy in
                 if let anchor = anchors[home ? .home : .rail] {
                     let slot = proxy[anchor]
-                    OutwardFrameMark(size: 44, showTile: home)
-                        .scaleEffect(slot.width / 44)
-                        .position(x: slot.midX, y: slot.midY)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.54, bounce: 0.29), value: home)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 44 * 0.23, style: .continuous)
+                            .fill(dark ? Color(red: 0.09, green: 0.09, blue: 0.105) : Color.white)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 44 * 0.23, style: .continuous)
+                                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+                            )
+                            .opacity(home ? 1 : 0)
+
+                        OutwardFrameMark(size: 44, showTile: false)
+                    }
+                    .frame(width: 44, height: 44)
+                    .scaleEffect(slot.width / 44)
+                    .position(x: slot.midX, y: slot.midY)
+                    .animation(glide, value: home)
                 }
             }
             .allowsHitTesting(false)

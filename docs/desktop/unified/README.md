@@ -1,15 +1,15 @@
 # OutBuild Workspace · Unified native prototype
 
-A local SwiftUI review prototype for Apple silicon on macOS 26 or newer. Run ./build.sh and open the printed app path. It shares the D5 fictional requests, the existing OutBuild theme, mark and built-in provider artwork. It has its own bundle identity and uses no project credentials or network services.
+A local SwiftUI review prototype for Apple silicon on macOS 26 or newer. Run ./build.sh and open the printed app path. It shares the D5 fictional requests, the existing OutBuild theme, Outward Frame mark, and built-in provider artwork. It has its own bundle identity and uses no project credentials or network services.
 
-## Try one review
+## Try the unified global and project flow
 
-1. Start in OutBuild → Team join recovery. Begin a reply.
-2. Open Recovering Team access. Read the notes alongside the discussion, or focus on the page. In narrow windows, peek at the replies from the toolbar above the notes.
-3. Open Timeline and follow Notes revised or the agent's join event. Back and Forward retrace these visits.
-4. Click the Little Systems icon in the far-left project rail, then return to OutBuild. The project resumes on its previous surface. Open Discussion to continue the draft.
-5. Review a sample reply and cancel or simulate sending. A simulated reply appears in the discussion and timeline. No message leaves the app.
+1. Click the top OutBuild mark in the far-left rail (or press `⌘0`) to open the **Global** level: **Needs You** (cross-project reviews, governed approvals, and missing-folder alerts), **Projects** (`Open Folder…`, `New Project…`, auto-detected moved folder `Relocate`/`Locate…`, and `Remove…`), and **Identities & CLI**.
+2. Click a neutral project monogram tile (`OB`, `LS`, or any project added with `+`) to enter that project. All projects use the global Signal accent uniformly without per-project color coding.
+3. Start in OutBuild → Team join recovery, begin a reply, then open Recovering Team access or Timeline. Switching projects and back preserves each project's surface, scroll position, and draft.
+4. Use the sidebar footer to toggle between **You (Signing active)** and **Read-Only View**, which disables reply composers and write actions across both Global and Project views.
+5. Press `⌘K` (or `⌘⇧K` for CLI Commands) to open the Global Command Palette spanning **This Project**, **All Projects**, and the **CLI Commands** catalog. Press `⌘,` for App Settings.
 
-Hover over a project icon to see its name. The white or black bar marks the active project. The sidebar lists discussions, documents and agents for the active project. Search, Back and Forward stay within that project. The toolbar switches the current review between Discussion, Evidence and Timeline. Use ⌘1, ⌘2 and ⌘3 for those views, ⌘K for sample search and ⌘[ or ⌘] for navigation. Drafts and simulated replies only persist during this session.
+Hover over a rail icon to see its name. The left edge bar marks the active workspace or Global home. Use `⌘1`, `⌘2` and `⌘3` for Discussion, Evidence and Timeline, `⌘E` to jump to Notes, and `⌘[` / `⌘]` for Back/Forward navigation. Drafts, approvals, new/relocated projects, and simulated replies only persist during this session.
 
-The build runs navigation checks before packaging. The window capture harness can exercise draft isolation and project resume with CHECK_DRAFT=1 and WORKSPACE_WINDOW set to a temporary file for the window number. Production integration, full accessibility validation and changes to D6 await feedback.
+The build runs navigation checks before packaging. The window capture harness supports `CHECK_DRAFT=1`, `SECOND_PROJECT=1`, `GLOBAL=1` (`GLOBAL_PAGE`), `OPEN_PALETTE=1` (`PALETTE_SCOPE`), `PAGE`, `LIGHT=1`, and `WORKSPACE_WINDOW`. Production integration, full accessibility validation and changes to D6 await feedback.

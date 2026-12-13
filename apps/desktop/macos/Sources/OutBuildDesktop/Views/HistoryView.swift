@@ -112,6 +112,7 @@ struct HistoryView: View {
                 }
             }
         }
+        .background(OutBuildTheme.windowCanvas)
     }
 
     @ViewBuilder

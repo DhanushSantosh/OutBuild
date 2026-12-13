@@ -53,6 +53,7 @@ struct ProjectOpsView: View {
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(OutBuildTheme.windowCanvas)
         .task {
             await workspace.loadProjectDiagnostics()
         }
@@ -149,7 +150,6 @@ struct ProjectOpsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Project Doctor (`doctor`)
@@ -210,7 +210,6 @@ struct ProjectOpsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Maintenance, Export, Upgrade, Completions & Danger Zone
@@ -303,6 +302,5 @@ struct ProjectOpsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 }

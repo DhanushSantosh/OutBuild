@@ -80,6 +80,7 @@ struct DocumentsView: View {
             }
         }
         .onChange(of: workspace.selectedDocumentID) { mode = .docs; browsing = false }
+        .background(OutBuildTheme.editorialCanvas)
         .sheet(item: Binding(
             get: { notifyDocID.map(DocIDBox.init) },
             set: { notifyDocID = $0?.id }
@@ -141,7 +142,7 @@ struct DocumentsView: View {
                 artifactsList
             }
         }
-        .background(OutBuildTheme.subtleFill)
+        .background(OutBuildTheme.windowCanvas)
     }
 
     @ViewBuilder

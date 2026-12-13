@@ -1047,21 +1047,22 @@ struct WorkspaceRootView: View {
             Spacer(minLength: 8)
 
             OutBuildGlassContainer(spacing: 8) {
-                Button {
-                    workspace.triggerPrimaryCreate()
-                } label: {
-                    Image(systemName: primaryCreateSymbol)
-                        .frame(minWidth: 18, minHeight: 22)
-                        .contentShape(Circle())
-                }
-                .outbuildGlassButton()
-                .tint(OutBuildTheme.actionTint)
-                .buttonBorderShape(.circle)
-                .controlSize(.large)
-                .help("\(primaryCreateLabel) (⌘N)")
-                .accessibilityLabel(primaryCreateLabel)
+                HStack(spacing: 8) {
+                    Button {
+                        workspace.triggerPrimaryCreate()
+                    } label: {
+                        Image(systemName: primaryCreateSymbol)
+                            .frame(minWidth: 18, minHeight: 22)
+                            .contentShape(Circle())
+                    }
+                    .outbuildGlassButton()
+                    .tint(OutBuildTheme.actionTint)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .help("\(primaryCreateLabel) (⌘N)")
+                    .accessibilityLabel(primaryCreateLabel)
 
-                HStack(spacing: 2) {
+                    HStack(spacing: 2) {
                     Button {
                         Task { await workspace.refresh() }
                     } label: {
@@ -1132,6 +1133,7 @@ struct WorkspaceRootView: View {
                 .controlSize(.large)
                 .help("Search OutBuild (⌘K)")
                 .accessibilityLabel("Search OutBuild")
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -1224,13 +1226,17 @@ struct WorkspaceRootView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 projectFloatingTopBar
             }
+            .background {
+                (workspace.section == .documents ? OutBuildTheme.editorialCanvas : OutBuildTheme.windowCanvas)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
 
             if workspace.showInspector && !layout.inspectorAsSheet {
                 HStack(spacing: 0) {
                     Divider().opacity(0.35)
                     InspectorPanelView(workspace: workspace)
                         .frame(width: 300)
-                        .background(OutBuildTheme.subtleFill)
+                        .background(OutBuildTheme.windowCanvas)
                 }
                 .transition(PanelMotion.transition(reduceMotion: reduceMotion))
             }

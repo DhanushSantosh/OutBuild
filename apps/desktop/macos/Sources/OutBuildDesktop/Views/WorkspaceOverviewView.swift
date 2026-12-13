@@ -57,6 +57,7 @@ struct WorkspaceOverviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .outbuildScrollEdge(.top)
+        .background(OutBuildTheme.windowCanvas)
     }
 
     private var header: some View {

@@ -92,7 +92,7 @@ struct WorkspaceApp: App {
         }
     }
     .defaultSize(width: 1270, height: 760)
-    .windowToolbarStyle(.unified)
+    .windowStyle(.hiddenTitleBar)
     .windowBackgroundDragBehavior(.enabled)
     .commands {
       CommandMenu("Workspace") {
@@ -130,6 +130,7 @@ private struct Workspace: View {
   @State private var hoveredHome = false
   @State private var hoveredAdd = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @AppStorage("dev.outbuild.proto.showEvidence") private var showEvidence = true
   @AppStorage("dev.outbuild.proto.readingSize") private var readingSize = 18.0
   @AppStorage("dev.outbuild.proto.startup") private var startupGlobal = false
@@ -204,13 +205,13 @@ private struct Workspace: View {
     ZStack {
       HStack(spacing: 0) {
         projectRail
-        Divider().opacity(0.45)
+        Divider().opacity(0.35)
 
         if !h.isGlobal && showProjectSidebar {
           library
             .frame(width: 244)
             .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
-          Divider().opacity(0.45)
+          Divider().opacity(0.35)
         }
 
         VStack(spacing: 0) {
@@ -238,8 +239,13 @@ private struct Workspace: View {
                     case .agent: profile
                     }
                   }
-                }.frame(width: geo.size.width, height: geo.size.height)
-              }.background(paper)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+              }
+              .safeAreaInset(edge: .top, spacing: 0) {
+                projectFloatingTopBar
+              }
+              .background(paper)
             }
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -269,47 +275,6 @@ private struct Workspace: View {
       .onChange(of: p) {
         focus = false
         margin = false
-      }
-      .navigationTitle(windowTitle)
-      .navigationSubtitle(windowSubtitle)
-      .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-      .toolbar {
-        ToolbarItemGroup(placement: .navigation) {
-          if !h.isGlobal {
-            Button("Toggle Sidebar", systemImage: "sidebar.left") {
-              withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                showProjectSidebar.toggle()
-              }
-            }
-            .help("Toggle Project Sidebar")
-          }
-          Button("Back", systemImage: "chevron.backward") { h.back() }.disabled(!h.canGoBack)
-          Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
-        }
-
-        if !h.isGlobal && !currentProject.isEmptyProject {
-          ToolbarItem(placement: .principal) {
-            if compact {
-              Menu(sectionName, systemImage: p.page.symbol) {
-                destinations
-              }.labelStyle(.titleAndIcon)
-            } else {
-              Picker("Review section", selection: Binding(get: { p.page }, set: { h.visit($0) })) {
-                Text("Discussion").tag(Page.discussion)
-                Text("Evidence").tag(Page.document)
-                Text("Timeline").tag(Page.task)
-                if p.page == .agent { Text("Agent").tag(Page.agent) }
-              }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-          }
-        }
-
-        ToolbarItem {
-          Button("Search", systemImage: "magnifyingglass") {
-            openPalette(scope: h.isGlobal ? .allProjects : .currentProject)
-          }
-          .help("Search OutBuild (⌘K)")
-        }
       }
       .background {
         Group {
@@ -456,8 +421,139 @@ private struct Workspace: View {
       onRemoveProject: { proj in removeProject(proj) },
       onOpenCLICatalog: { openPalette(scope: .cli) },
       onOpenFolder: { openFolderPicker() },
-      onNewProject: { showNewProjectSheet = true }
+      onNewProject: { showNewProjectSheet = true },
+      onOpenSearch: { openPalette(scope: .allProjects) },
+      onSelectCLICommand: { selectedCommand = $0 }
     )
+  }
+
+  private var projectFloatingTopBar: some View {
+    HStack(spacing: 12) {
+      GlassEffectContainer(spacing: 10) {
+        HStack(spacing: 10) {
+          HStack(spacing: 2) {
+            if !showProjectSidebar {
+              Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                  showProjectSidebar = true
+                }
+              } label: {
+                Image(systemName: "sidebar.left")
+                  .font(.system(size: 13.5, weight: .medium))
+                  .frame(width: 30, height: 28)
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .help("Show Project Sidebar")
+              .accessibilityLabel("Show Project Sidebar")
+
+              Divider().frame(height: 14).padding(.horizontal, 2)
+            }
+
+            Button { h.back() } label: {
+              Image(systemName: "chevron.backward")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!h.canGoBack)
+            .help("Back (⌘[)")
+            .accessibilityLabel("Back")
+
+            Button { h.forward() } label: {
+              Image(systemName: "chevron.forward")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!h.canGoForward)
+            .help("Forward (⌘])")
+            .accessibilityLabel("Forward")
+          }
+          .padding(.horizontal, 6)
+          .padding(.vertical, 3)
+          .outbuildFloatingGlassCapsule()
+        }
+      }
+
+      if !compact {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(currentProject.name)
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+          Text(currentProject.isEmptyProject ? currentProject.modeLabel : r.title)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+
+      Spacer(minLength: 8)
+
+      if !currentProject.isEmptyProject {
+        if compact {
+          Menu(sectionName, systemImage: p.page.symbol) {
+            destinations
+          }
+          .labelStyle(.titleAndIcon)
+          .menuStyle(.borderlessButton)
+          .fixedSize()
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .outbuildFloatingGlassCapsule()
+        } else {
+          HStack(spacing: 2) {
+            ForEach([Page.discussion, .document, .task], id: \.self) { tab in
+              let active = p.page == tab
+              Button {
+                h.visit(tab)
+              } label: {
+                Text(tab == .task ? "Timeline" : tab.rawValue)
+                  .font(.system(size: 12.5, weight: active ? .semibold : .regular))
+                  .foregroundStyle(active ? .primary : .secondary)
+                  .padding(.horizontal, 12)
+                  .padding(.vertical, 6)
+                  .background(
+                    active ? Color.primary.opacity(0.11) : Color.clear,
+                    in: Capsule()
+                  )
+                  .contentShape(Capsule())
+              }
+              .buttonStyle(.plain)
+            }
+            if p.page == .agent {
+              Text("Agent")
+                .font(.system(size: 12.5, weight: .semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.11), in: Capsule())
+            }
+          }
+          .padding(3)
+          .outbuildFloatingGlassCapsule()
+        }
+      }
+
+      Spacer(minLength: 8)
+
+      Button {
+        openPalette(scope: .currentProject)
+      } label: {
+        Image(systemName: "magnifyingglass")
+          .font(.system(size: 13.5, weight: .medium))
+          .frame(width: 34, height: 34)
+          .contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .outbuildFloatingGlassCapsule()
+      .help("Search OutBuild (⌘K)")
+      .accessibilityLabel("Search OutBuild")
+    }
+    .padding(.horizontal, 20)
+    .padding(.top, 12)
+    .padding(.bottom, 8)
   }
 
   private var sectionName: String { p.page == .task ? "Timeline" : p.page.rawValue }
@@ -512,7 +608,7 @@ private struct Workspace: View {
                     .offset(x: 2, y: -2)
                 }
               }
-              .frame(width: 66)
+              .frame(width: 76)
 
               Capsule().fill(Color.primary)
                 .frame(width: 4, height: homeSelected ? 32 : hoveredHome ? 15 : 0)
@@ -546,7 +642,7 @@ private struct Workspace: View {
                   hovered: hovered,
                   size: 44
                 )
-                .frame(width: 66)
+                .frame(width: 76)
 
                 Capsule().fill(Color.primary)
                   .frame(width: 4, height: selected ? 32 : hovered ? 15 : 0)
@@ -584,7 +680,7 @@ private struct Workspace: View {
                 in: addShape
               )
               .overlay(addShape.strokeBorder(OutBuildTheme.hairline))
-              .frame(width: 66)
+              .frame(width: 76)
               .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
@@ -631,7 +727,8 @@ private struct Workspace: View {
             .frame(width: 220)
           }
         }
-        .padding(.vertical, 12)
+        .padding(.top, 42)
+        .padding(.bottom, 12)
       }
       .scrollIndicators(.hidden)
 
@@ -651,7 +748,7 @@ private struct Workspace: View {
       .accessibilityLabel("App Settings")
       .padding(.bottom, 10)
     }
-    .frame(width: 66)
+    .frame(width: 76)
     .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Projects")
@@ -659,17 +756,35 @@ private struct Workspace: View {
 
   private var library: some View {
     VStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(currentProject.name)
-          .font(.system(size: 17, weight: .semibold))
-          .accessibilityAddTraits(.isHeader)
-        Text(currentProject.modeLabel)
-          .font(.caption)
-          .foregroundStyle(.secondary)
+      HStack(alignment: .center, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(currentProject.name)
+            .font(.system(size: 17, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+          Text(currentProject.modeLabel)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        Spacer()
+        Button {
+          withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+            showProjectSidebar = false
+          }
+        } label: {
+          Image(systemName: "sidebar.left")
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Hide Project Sidebar")
+        .accessibilityLabel("Hide Project Sidebar")
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 16)
-      .frame(minHeight: 64)
+      .padding(.top, 14)
+      .padding(.bottom, 12)
 
       Divider().padding(.horizontal, 16)
 

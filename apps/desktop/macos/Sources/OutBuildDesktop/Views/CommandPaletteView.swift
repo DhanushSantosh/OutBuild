@@ -4,9 +4,6 @@ import SwiftUI
 struct CommandPaletteView: View {
     @ObservedObject var workspace: Workspace
     @Binding var isPresented: Bool
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-
     @State private var query = ""
     @State private var catalog: [CatalogCommand] = []
     @State private var catalogLoading = true
@@ -143,26 +140,20 @@ struct CommandPaletteView: View {
                     HStack(spacing: 14) {
                         footerHint("Select", key: "↵")
                         footerHint("Navigate", key: "↑↓")
-                        footerHint("Close", key: "esc")
+                        Button { dismiss() } label: {
+                            footerHint("Close", key: "esc")
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel("Close Search")
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }
             .frame(width: 640)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-                if reduceTransparency {
-                    shape.fill(OutBuildTheme.windowCanvas)
-                } else {
-                    shape.fill(.ultraThickMaterial)
-                }
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.14), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.32), radius: 36, y: 18)
+            .outbuildFloatingGlassPanel(cornerRadius: 20)
+            .shadow(color: .black.opacity(0.16), radius: 24, y: 10)
             .padding(.bottom, 70)
         }
         .task { await loadCatalog() }
@@ -176,6 +167,7 @@ struct CommandPaletteView: View {
             searchFocused = true
         }
         .onChange(of: query) { _, _ in selectedIndex = 0 }
+        .onExitCommand { dismiss() }
         .onKeyPress(.upArrow) {
             if !results.isEmpty {
                 selectedIndex = max(0, selectedIndex - 1)

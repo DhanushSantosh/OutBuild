@@ -185,7 +185,7 @@ private struct Workspace: View {
   }
 
   private var windowTitle: String {
-    if h.isGlobal { return h.globalPage.rawValue }
+    if h.isGlobal { return "OutBuild" }
     return currentProject.name
   }
 
@@ -200,51 +200,44 @@ private struct Workspace: View {
 
   var body: some View {
     ZStack {
-      NavigationSplitView {
-        HStack(spacing: 0) {
-          projectRail
-          Divider()
-          if h.isGlobal {
-            GlobalSidebarView(
-              activePage: h.globalPage,
-              pendingAttentionCount: globalAttentionCount,
-              missingCount: missingProjectsCount,
-              totalProjectsCount: projects.filter { !$0.isRemoved }.count,
-              signingMode: $signingMode,
-              onSelectPage: { h.visitGlobal($0) },
-              onOpenFolder: { openFolderPicker() },
-              onNewProject: { showNewProjectSheet = true }
-            )
-          } else {
-            library
-          }
-        }.navigationSplitViewColumnWidth(min: 284, ideal: 312, max: 365)
-      } detail: {
+      HStack(spacing: 0) {
+        projectRail
+        Divider()
         VStack(spacing: 0) {
-          GeometryReader { geo in
-            Group {
-              if h.isGlobal {
-                globalStage
-              } else if currentProject.isEmptyProject {
-                EmptyProjectWelcomeView(
-                  project: currentProject,
-                  canMutate: signingMode.canMutate,
-                  onActionNotice: { showToast($0) }
-                )
-              } else {
-                switch p.page {
-                case .discussion:
-                  VStack(spacing: 0) {
-                    scroll { conversation.frame(maxWidth: 660).padding(38).frame(maxWidth: .infinity) }
-                    composer
-                  }
-                case .document: notebook(geo.size.width)
-                case .task: timeline(geo.size.width)
-                case .agent: profile
-                }
+          Group {
+            if h.isGlobal {
+              globalStage
+            } else {
+              NavigationSplitView {
+                library.navigationSplitViewColumnWidth(min: 215, ideal: 245, max: 300)
+              } detail: {
+                GeometryReader { geo in
+                  Group {
+                    if currentProject.isEmptyProject {
+                      EmptyProjectWelcomeView(
+                        project: currentProject,
+                        canMutate: signingMode.canMutate,
+                        onActionNotice: { showToast($0) }
+                      )
+                    } else {
+                      switch p.page {
+                      case .discussion:
+                        VStack(spacing: 0) {
+                          scroll { conversation.frame(maxWidth: 660).padding(38).frame(maxWidth: .infinity) }
+                          composer
+                        }
+                      case .document: notebook(geo.size.width)
+                      case .task: timeline(geo.size.width)
+                      case .agent: profile
+                      }
+                    }
+                  }.frame(width: geo.size.width, height: geo.size.height)
+                }.background(paper)
               }
-            }.frame(width: geo.size.width, height: geo.size.height)
-          }.background(paper)
+              .navigationSplitViewStyle(.balanced)
+            }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
 
           if let notice {
             HStack(spacing: 8) {
@@ -267,7 +260,6 @@ private struct Workspace: View {
         }
       }
       .tint(signal)
-      .navigationSplitViewStyle(.balanced)
       .onGeometryChange(for: Bool.self) { $0.size.width < 1060 } action: { compact = $0 }
       .onChange(of: p) {
         focus = false
@@ -281,22 +273,8 @@ private struct Workspace: View {
           Button("Forward", systemImage: "chevron.forward") { h.forward() }.disabled(!h.canGoForward)
         }
 
-        ToolbarItem(placement: .principal) {
-          if h.isGlobal {
-            if compact {
-              Menu(h.globalPage.rawValue, systemImage: h.globalPage.symbol) {
-                ForEach(GlobalPage.allCases, id: \.self) { gp in
-                  Button(gp.rawValue) { h.visitGlobal(gp) }
-                }
-              }.labelStyle(.titleAndIcon)
-            } else {
-              Picker("Global section", selection: Binding(get: { h.globalPage }, set: { h.visitGlobal($0) })) {
-                Text("Needs You").tag(GlobalPage.attention)
-                Text("Projects").tag(GlobalPage.projects)
-                Text("Identities").tag(GlobalPage.identities)
-              }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-          } else if !currentProject.isEmptyProject {
+        if !h.isGlobal && !currentProject.isEmptyProject {
+          ToolbarItem(placement: .principal) {
             if compact {
               Menu(sectionName, systemImage: p.page.symbol) {
                 destinations
@@ -312,8 +290,13 @@ private struct Workspace: View {
           }
         }
 
-        if h.isGlobal && h.globalPage == .projects {
-          ToolbarItem {
+        if h.isGlobal {
+          ToolbarItemGroup {
+            Button("Open Folder", systemImage: "folder") {
+              openFolderPicker()
+            }
+            .help("Open OutBuild Folder (⌘O)")
+
             Button("New Project", systemImage: "folder.badge.plus") {
               showNewProjectSheet = true
             }
@@ -455,51 +438,29 @@ private struct Workspace: View {
     }
   }
 
-  @ViewBuilder
   private var globalStage: some View {
-    switch h.globalPage {
-    case .attention:
-      GlobalAttentionView(
-        projects: projects,
-        requests: requests,
-        approvals: $approvals,
-        canMutate: signingMode.canMutate,
-        providerMark: { name, size in AnyView(ProviderMark(name: name, size: size)) },
-        onOpenRequest: { projectID, reqID, page in
-          h.openFromGlobal(project: projectID, id: reqID, page: page)
-        },
-        onOpenProjects: { h.visitGlobal(.projects) },
-        onRelocateSuggested: { proj in
-          if let candidate = proj.suggestedPath {
-            relocateProject(proj, to: candidate)
-          }
+    GlobalHomeView(
+      projects: projects,
+      requests: requests,
+      approvals: $approvals,
+      signingMode: $signingMode,
+      currentProjectID: p.project,
+      isInGlobalMode: h.isGlobal,
+      providerMark: { name, size in AnyView(ProviderMark(name: name, size: size)) },
+      onOpenRequest: { projectID, reqID, page in
+        h.openFromGlobal(project: projectID, id: reqID, page: page)
+      },
+      onOpenProject: { id in h.resume(id) },
+      onRelocateSuggested: { proj in
+        if let candidate = proj.suggestedPath {
+          relocateProject(proj, to: candidate)
         }
-      )
-    case .projects:
-      GlobalProjectsHubView(
-        projects: projects,
-        currentProjectID: p.project,
-        isInGlobalMode: h.isGlobal,
-        canMutate: signingMode.canMutate,
-        onOpenProject: { id in h.resume(id) },
-        onOpenFolder: { openFolderPicker() },
-        onNewProject: { showNewProjectSheet = true },
-        onRelocateSuggested: { proj in
-          if let candidate = proj.suggestedPath {
-            relocateProject(proj, to: candidate)
-          }
-        },
-        onLocateProject: { proj in locateTarget = proj },
-        onSimulateMove: { proj in simulateFolderMoved(proj) },
-        onRemoveProject: { proj in removeProject(proj) }
-      )
-    case .identities:
-      GlobalIdentitiesCLIView(
-        signingMode: $signingMode,
-        onOpenCLICatalog: { openPalette(scope: .cli) },
-        providerMark: { name, size in AnyView(ProviderMark(name: name, size: size)) }
-      )
-    }
+      },
+      onLocateProject: { proj in locateTarget = proj },
+      onSimulateMove: { proj in simulateFolderMoved(proj) },
+      onRemoveProject: { proj in removeProject(proj) },
+      onOpenCLICatalog: { openPalette(scope: .cli) }
+    )
   }
 
   private var sectionName: String { p.page == .task ? "Timeline" : p.page.rawValue }
@@ -678,19 +639,22 @@ private struct Workspace: View {
 
       Divider().frame(width: 30)
 
+      RailIdentityButton(signingMode: $signingMode, accent: signal)
+
       SettingsLink {
         Image(systemName: "gearshape")
           .font(.system(size: 16))
           .foregroundStyle(.secondary)
-          .frame(width: 44, height: 38)
+          .frame(width: 44, height: 34)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .help("Settings (⌘,)")
       .accessibilityLabel("App Settings")
-      .padding(.vertical, 8)
+      .padding(.bottom, 10)
     }
     .frame(width: 66)
+    .background(Color(nsColor: .windowBackgroundColor))
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Projects")
   }
@@ -767,8 +731,6 @@ private struct Workspace: View {
           }
         }.padding(16)
       }.id(p.project)
-    }.safeAreaInset(edge: .bottom) {
-      IdentityFooterButton(signingMode: $signingMode, accent: accent)
     }
   }
 
@@ -1073,17 +1035,15 @@ private struct Workspace: View {
 
   private func buildPaletteEntries() -> [PaletteEntry] {
     var list = [PaletteEntry]()
-    for g in GlobalPage.allCases {
-      list.append(
-        PaletteEntry(
-          id: "global:\(g.rawValue)",
-          category: "Global",
-          title: g.rawValue,
-          subtitle: "Switch to Global \(g.rawValue)",
-          symbol: g.symbol,
-          destination: .global(g)
-        ))
-    }
+    list.append(
+      PaletteEntry(
+        id: "global:home",
+        category: "Global",
+        title: "OutBuild Home",
+        subtitle: "Cross-project Needs You, Workspaces, and Identity & CLI (⌘0)",
+        symbol: "house",
+        destination: .global(.attention)
+      ))
     list.append(
       PaletteEntry(
         id: "action:open-folder",

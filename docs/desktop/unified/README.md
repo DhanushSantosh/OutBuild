@@ -4,10 +4,10 @@ A local SwiftUI review prototype for Apple silicon on macOS 26 or newer. Run ./b
 
 ## Try the unified global and project flow
 
-1. Click the top OutBuild mark in the far-left rail (or press `⌘0`) to open the **Global** level: **Needs You** (cross-project reviews, governed approvals, and missing-folder alerts), **Projects** (`Open Folder…`, `New Project…`, auto-detected moved folder `Relocate`/`Locate…`, and `Remove…`), and **Identities & CLI**.
-2. Click a neutral project monogram tile (`OB`, `LS`, or any project added with `+`) to enter that project. All projects use the global Signal accent uniformly without per-project color coding.
+1. Click the top OutBuild mark in the far-left rail (or press `⌘0`) to open **OutBuild Home** across the entire window, independent of the project sidebar — combining **Needs You** (approvals, reviews, and missing-folder alerts), **Workspaces** (`Open Folder…`, `New Project…`, `Relocate`/`Locate…`, and `Remove…`), and **Identity & CLI** in one view.
+2. Click a neutral project monogram tile (`OB`, `LS`, or any project added with `+`) to enter that project's dedicated sidebar and review surfaces. All projects use the global Signal accent uniformly without per-project color coding.
 3. Start in OutBuild → Team join recovery, begin a reply, then open Recovering Team access or Timeline. Switching projects and back preserves each project's surface, scroll position, and draft.
-4. Use the sidebar footer to toggle between **You (Signing active)** and **Read-Only View**, which disables reply composers and write actions across both Global and Project views.
+4. Use the signing identity icon at the bottom of the far-left rail to toggle between **You (Signing active)** and **Read-Only View**, which disables reply composers and write actions across both Global and Project views.
 5. Press `⌘K` (or `⌘⇧K` for CLI Commands) to open the Global Command Palette spanning **This Project**, **All Projects**, and the **CLI Commands** catalog. Press `⌘,` for App Settings.
 
 Hover over a rail icon to see its name. The left edge bar marks the active workspace or Global home. Use `⌘1`, `⌘2` and `⌘3` for Discussion, Evidence and Timeline, `⌘E` to jump to Notes, and `⌘[` / `⌘]` for Back/Forward navigation. Drafts, approvals, new/relocated projects, and simulated replies only persist during this session.

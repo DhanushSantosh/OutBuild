@@ -5,6 +5,38 @@ private let signal = OutBuildTheme.signal
 private let requests = Request.samples
 private let capture = ProcessInfo.processInfo.environment["REVIEW_CAPTURE"]
 
+private struct ProviderMark: View {
+    let name: String
+    var size: CGFloat = 20
+
+    private static let artwork: [String: NSImage] = {
+        var images = [String: NSImage]()
+        for provider in ["claude", "codex", "antigravity", "opencode"] {
+            if let url = Bundle.main.url(forResource: provider, withExtension: "svg", subdirectory: "Agents"),
+               let image = NSImage(contentsOf: url), image.isValid {
+                images[provider] = image
+            }
+        }
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity") {
+            images["antigravity"] = NSWorkspace.shared.icon(forFile: app.path)
+        }
+        return images
+    }()
+
+    var body: some View {
+        Group {
+            if let image = Self.artwork[name.lowercased()] {
+                Image(nsImage: image)
+                    .renderingMode(name.lowercased() == "codex" ? .template : .original)
+                    .resizable().scaledToFit().foregroundStyle(.primary)
+            } else {
+                Image(systemName: name == "You" ? "person.fill" : "person.crop.circle")
+                    .foregroundStyle(signal)
+            }
+        }.frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
 @main
 struct ReviewApp: App {
     var body: some Scene {
@@ -85,7 +117,7 @@ private struct Workspace: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Request changes").font(.title2.bold())
                 Text("OutBuild  /  \(request.title)").foregroundStyle(.secondary)
-                Label("You → \(request.author)", systemImage: "person.2")
+                HStack { Text("You →"); ProviderMark(name: request.author); Text(request.author) }
                 ScrollView { Text(session.drafts[request.id] ?? "").frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(height: 108)
                 Text("Preview only. The task stays in review. No message leaves this Mac.").foregroundStyle(.secondary)
@@ -106,7 +138,7 @@ private struct Workspace: View {
                 }
                 ForEach(matches) { request in
                     Button { open(request); searching = false } label: {
-                        Label("\(request.title)  ·  \(request.author)", systemImage: "bubble.left")
+                        HStack { ProviderMark(name: request.author); Text("\(request.title)  ·  \(request.author)") }
                     }.buttonStyle(.plain)
                 }
                 if matches.isEmpty { Text("No matching requests").foregroundStyle(.secondary) }
@@ -159,10 +191,13 @@ private struct Workspace: View {
             ForEach(rows) { row in
                 let active = section == 0 && item.id == row.id
                 Button { open(row) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(row.title).fontWeight(active ? .semibold : .regular)
-                        Text(row.author + ((session.drafts[row.id] ?? "").isEmpty ? "" : "  ·  Draft"))
-                            .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 9) {
+                        ProviderMark(name: row.author)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(row.title).fontWeight(active ? .semibold : .regular)
+                            Text(row.author + ((session.drafts[row.id] ?? "").isEmpty ? "" : "  ·  Draft"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(9)
                         .background(active ? signal.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
@@ -200,9 +235,12 @@ private struct Workspace: View {
         List {
             ForEach(requests) { row in
                 Button { open(row, reading: section == 2) } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(section == 2 ? row.report : section == 3 ? row.author : row.title).font(.headline)
-                        Text(section == 1 ? "In review  ·  \(row.author)" : row.title).foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        ProviderMark(name: row.author, size: 24)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(section == 2 ? row.report : section == 3 ? row.author : row.title).font(.headline)
+                            Text(section == 1 ? "In review  ·  \(row.author)" : row.title).foregroundStyle(.secondary)
+                        }
                     }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
@@ -245,10 +283,10 @@ private struct Workspace: View {
     }
 
     func entry(_ author: String, _ time: String, _ text: String) -> some View {
-        let color = author == "You" ? signal : author == "Claude" ? Color.orange : OutBuildTheme.auroraIndigo
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: author == "You" ? "person.fill" : "command")
-                .foregroundStyle(color).frame(width: 32, height: 32).background(color.opacity(0.12), in: Circle()).accessibilityHidden(true)
+        HStack(alignment: .top, spacing: 12) {
+            ProviderMark(name: author, size: 25)
+                .frame(width: 32, height: 32)
+                .background(author == "You" ? signal.opacity(0.12) : .clear, in: Circle())
             VStack(alignment: .leading, spacing: 6) {
                 HStack { Text(author).bold(); Text(time).font(.caption).foregroundStyle(.secondary) }
                 Text(text).font(.system(size: 15)).lineSpacing(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -286,7 +324,7 @@ private struct Workspace: View {
                 Label("What to check", systemImage: "scope").font(.headline)
                 Text(item.next).font(.system(size: expanded ? 18 : 16, design: .serif)).lineSpacing(6)
                 if expanded {
-                    Text("Requested by \(item.author)").foregroundStyle(.secondary)
+                    HStack { ProviderMark(name: item.author); Text("Requested by \(item.author)").foregroundStyle(.secondary) }
                     Text(item.question).font(.body).lineSpacing(4)
                 }
             }.textSelection(.enabled).frame(maxWidth: 650, alignment: .leading).padding(32).frame(maxWidth: .infinity)

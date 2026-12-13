@@ -10,6 +10,14 @@ swiftc Session.swift Check.swift -o "$dir/check"
 "$dir/check"
 swiftc -warnings-as-errors -target arm64-apple-macosx26.0 Session.swift Review.swift "$src/Theme/OutBuildTheme.swift" "$src/Components/OutwardFrameMark.swift" -o "$app/Contents/MacOS/Review"
 cp "$base/Resources/AppIcon.icns" "$app/Contents/Resources/"
+logos="$app/Contents/Resources/Agents"
+mkdir -p "$logos"
+cp ../../../sites/landing/public/agents/*.svg "$logos/"
+# Use the local product artwork when available without checking vendor files into Git.
+google="/Applications/Antigravity IDE.app/Contents/Resources/app/out/media/antigravity-gradient-logo.svg"
+if [ -f "$google" ]; then
+    cp "$google" "$logos/antigravity.svg"
+fi
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

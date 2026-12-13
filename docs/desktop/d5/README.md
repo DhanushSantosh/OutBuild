@@ -22,3 +22,7 @@ On Apple silicon with macOS 26+ and matching developer tools, run `./build.sh` a
 [Discussion](discussion.png) · [Compact](compact.png) · [Evidence](evidence.png). Offscreen captures have an opaque sidebar and omit live glass compositing.
 
 This checkpoint covers the review workflow. Work, Documents and Agents are links into the samples. The full catalog, real identities, persistent history, settings and other production surfaces remain for later stages. Live accessibility and full keyboard validation remain open. Await owner feedback before D6.
+
+### Provider identity
+
+The request list, exchange, search, library, evidence attribution and send confirmation pair provider artwork with readable names. Claude and OpenAI (Codex) use the existing landing assets. The monochrome OpenAI mark follows system foreground color. Antigravity uses the local app icon with the installed IDE artwork as a fallback. Unknown providers use a neutral symbol. Sample names identify providers only in this prototype. Production should use registered provider IDs.

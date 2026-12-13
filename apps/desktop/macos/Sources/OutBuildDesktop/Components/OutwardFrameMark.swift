@@ -252,15 +252,15 @@ struct TravelingBrand: ViewModifier {
                                     .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
                             )
                             .opacity(home ? 1 : 0)
-                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: home)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: home)
 
                         OutwardFrameMark(size: 44, showTile: false)
                     }
                     .frame(width: 44, height: 44)
                     .scaleEffect(slot.width / 44)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.14), value: home)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.44, bounce: 0.18), value: home)
                     .position(x: slot.midX, y: slot.midY)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.0), value: home)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.44, bounce: 0.14), value: home)
                 }
             }
             .allowsHitTesting(false)

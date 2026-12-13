@@ -244,7 +244,7 @@ private struct Workspace: View {
                 }
               }
             }.frame(width: geo.size.width, height: geo.size.height)
-          }.background(h.isGlobal ? OutBuildTheme.windowCanvas : paper)
+          }.background(paper)
 
           if let notice {
             HStack(spacing: 8) {
@@ -282,7 +282,21 @@ private struct Workspace: View {
         }
 
         ToolbarItem(placement: .principal) {
-          if !h.isGlobal && !currentProject.isEmptyProject {
+          if h.isGlobal {
+            if compact {
+              Menu(h.globalPage.rawValue, systemImage: h.globalPage.symbol) {
+                ForEach(GlobalPage.allCases, id: \.self) { gp in
+                  Button(gp.rawValue) { h.visitGlobal(gp) }
+                }
+              }.labelStyle(.titleAndIcon)
+            } else {
+              Picker("Global section", selection: Binding(get: { h.globalPage }, set: { h.visitGlobal($0) })) {
+                Text("Needs You").tag(GlobalPage.attention)
+                Text("Projects").tag(GlobalPage.projects)
+                Text("Identities").tag(GlobalPage.identities)
+              }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+          } else if !currentProject.isEmptyProject {
             if compact {
               Menu(sectionName, systemImage: p.page.symbol) {
                 destinations
@@ -295,6 +309,20 @@ private struct Workspace: View {
                 if p.page == .agent { Text("Agent").tag(Page.agent) }
               }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
+          }
+        }
+
+        if h.isGlobal && h.globalPage == .projects {
+          ToolbarItem {
+            Button("New Project", systemImage: "folder.badge.plus") {
+              showNewProjectSheet = true
+            }
+            .disabled(!signingMode.canMutate)
+            .help("New Project (⌘⇧N)")
+          }
+
+          if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed)
           }
         }
 
@@ -663,7 +691,6 @@ private struct Workspace: View {
       .padding(.vertical, 8)
     }
     .frame(width: 66)
-    .background(Color.primary.opacity(0.045))
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Projects")
   }

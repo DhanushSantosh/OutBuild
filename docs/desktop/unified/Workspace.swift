@@ -69,7 +69,8 @@ struct WorkspaceApp: App {
 
 private struct Workspace: View {
   @State private var focus = false
-  @State private var switching = false
+  @State private var hoveredProject: Int?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var compact = false
   @State private var positions = [Place: ScrollPosition]()
   @State private var h = History()
@@ -92,7 +93,11 @@ private struct Workspace: View {
   var body: some View {
 
     NavigationSplitView {
-      library.navigationSplitViewColumnWidth(min: 212, ideal: 245, max: 300)
+      HStack(spacing: 0) {
+        projectRail
+        Divider()
+        library
+      }.navigationSplitViewColumnWidth(min: 276, ideal: 306, max: 355)
     } detail: {
       GeometryReader { geo in
         Group {
@@ -239,41 +244,59 @@ private struct Workspace: View {
     }.pickerStyle(.inline)
   }
 
+  private var projectRail: some View {
+    ScrollView(.vertical) {
+      VStack(spacing: 10) {
+        ForEach(h.projects, id: \.project) { place in
+          let selected = place.project == p.project
+          let hovered = hoveredProject == place.project
+          let tint = place.project == 0 ? signal : OutBuildTheme.auroraIndigo
+          let shape = RoundedRectangle(
+            cornerRadius: selected || hovered ? 14 : 22, style: .continuous)
+          Button {
+            h.resume(place.project)
+          } label: {
+            ZStack(alignment: .leading) {
+              mark(place.project, size: 30)
+                .frame(width: 44, height: 44)
+                .background(
+                  selected || hovered
+                    ? tint.opacity(0.16) : Color(nsColor: .controlBackgroundColor), in: shape
+                )
+                .clipShape(shape)
+                .overlay(
+                  shape.strokeBorder(selected ? tint.opacity(0.45) : Color.primary.opacity(0.07))
+                )
+                .frame(width: 66)
+              Capsule().fill(Color.primary)
+                .frame(width: 4, height: selected ? 32 : hovered ? 15 : 0)
+            }.contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .help(place.name)
+          .accessibilityLabel(place.name)
+          .accessibilityAddTraits(selected ? .isSelected : [])
+          .onHover { inside in
+            if inside { hoveredProject = place.project } else if hovered { hoveredProject = nil }
+          }
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+        }
+      }.padding(.vertical, 12)
+    }
+    .scrollIndicators(.hidden)
+    .frame(width: 66)
+    .background(Color.primary.opacity(0.045))
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Projects")
+  }
+
   private var library: some View {
     VStack(spacing: 0) {
-      Button {
-        switching.toggle()
-      } label: {
-        HStack(spacing: 10) {
-          mark(p.project, size: 32)
-          Text(p.name).font(.system(size: 16, weight: .semibold))
-          Spacer()
-          Image(systemName: "chevron.up.chevron.down").foregroundStyle(.secondary)
-        }.contentShape(Rectangle())
-      }.buttonStyle(.plain)
-        .popover(isPresented: $switching) {
-          VStack(alignment: .leading, spacing: 6) {
-            Text("Switch Project").font(.headline).padding(8)
-            ForEach(h.projects, id: \.project) { place in
-              Button {
-                switching = false
-                h.resume(place.project)
-              } label: {
-                HStack(spacing: 10) {
-                  mark(place.project, size: 24)
-                  Text(place.name)
-                  Spacer()
-                  if place.project == p.project {
-                    Image(systemName: "checkmark").foregroundStyle(accent)
-                  }
-                }.padding(8).contentShape(Rectangle())
-              }.buttonStyle(.plain).accessibilityAddTraits(
-                place.project == p.project ? .isSelected : [])
-            }
-          }.padding(8).frame(width: 225)
-        }
-        .accessibilityLabel("Switch project, " + p.name).help("Switch project")
-        .padding(.horizontal, 16).padding(.vertical, 14)
+      Text(p.name).font(.system(size: 17, weight: .semibold))
+        .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).frame(minHeight: 64)
       Divider().padding(.horizontal, 16)
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {

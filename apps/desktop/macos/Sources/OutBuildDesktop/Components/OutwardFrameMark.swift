@@ -213,3 +213,40 @@ struct GroupHeaderRow: View {
         .padding(.bottom, 5)
     }
 }
+
+/// Home and the rail each reserve a landing point for the same persistent mark.
+struct BrandAnchor: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+struct BrandSlot: View {
+    let size: CGFloat
+    var body: some View {
+        Color.clear.frame(width: size, height: size)
+            .anchorPreference(key: BrandAnchor.self, value: .bounds) { $0 }
+    }
+}
+
+struct TravelingBrand: ViewModifier {
+    let home: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.overlayPreferenceValue(BrandAnchor.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    let slot = proxy[anchor]
+                    OutwardFrameMark(size: 44, showTile: home)
+                        .scaleEffect(slot.width / 44)
+                        .position(x: slot.midX, y: slot.midY)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.54, bounce: 0.29), value: home)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}

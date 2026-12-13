@@ -37,7 +37,6 @@ struct DesktopApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
-        .windowBackgroundDragBehavior(.enabled)
         .commands {
             OutBuildCommands(workspace: workspace)
         }
@@ -232,6 +231,7 @@ struct WorkspaceRootView: View {
         WorkspaceLayout(window: windowWidth, sidebar: workspace.showProjectSidebar)
     }
     private var compactToolbar: Bool { layout.useSectionMenu(inspecting: workspace.showInspector) }
+    @State private var revealProjects = false
     @State private var hoveredHome = false
     @State private var hoveredProjectID: String?
     @State private var hoveredAdd = false
@@ -254,21 +254,24 @@ struct WorkspaceRootView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             HStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    projectRail
+                if !isGlobalMode {
+                    HStack(spacing: 0) {
+                        projectRail
 
-                    if !isGlobalMode && workspace.showProjectSidebar {
-                        projectSidebar
-                            .frame(width: 244)
+                        if workspace.showProjectSidebar {
+                            projectSidebar
+                                .frame(width: 244)
+                        }
                     }
-                }
-                .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
+                    .background { RailGlassSurface().ignoresSafeArea(.container, edges: .top) }
 
-                Divider().opacity(0.35)
+                    Divider().opacity(0.35)
+                }
 
                 mainStage
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .modifier(TravelingBrand(home: isGlobalMode))
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
             .sheet(isPresented: Binding(
@@ -371,66 +374,67 @@ struct WorkspaceRootView: View {
 
     private var projectRail: some View {
         VStack(spacing: 0) {
+            VStack(spacing: 10) {
+                let homeShape = RoundedRectangle(
+                    cornerRadius: hoveredHome ? 14 : 22,
+                    style: .continuous
+                )
+                Button {
+                    workspace.jump(to: .showProjectsHub)
+                } label: {
+                    ZStack(alignment: .leading) {
+                        ZStack(alignment: .topTrailing) {
+                            BrandSlot(size: 28)
+                                .frame(width: 44, height: 44)
+                                .background(
+                                    hoveredHome
+                                        ? OutBuildTheme.signal.opacity(0.09)
+                                        : Color(nsColor: .controlBackgroundColor),
+                                    in: homeShape
+                                )
+                                .clipShape(homeShape)
+                                .overlay(
+                                    homeShape.strokeBorder(
+                                        OutBuildTheme.hairline,
+                                        lineWidth: 1
+                                    )
+                                )
+
+                            if workspace.globalAttentionBadgeCount > 0 {
+                                Circle()
+                                    .fill(missingCount > 0 ? OutBuildTheme.halted : OutBuildTheme.signal)
+                                    .frame(width: 9, height: 9)
+                                    .overlay(
+                                        Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5)
+                                    )
+                                    .offset(x: 2, y: -2)
+                            }
+                        }
+                        .frame(width: 76)
+
+                        Capsule().fill(Color.primary)
+                            .frame(width: 4, height: hoveredHome ? 15 : 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("OutBuild Home & All Projects (⌘0)")
+                .accessibilityLabel("OutBuild Global Home")
+                .onHover { inside in hoveredHome = inside }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hoveredHome)
+
+                Rectangle()
+                    .fill(OutBuildTheme.hairline)
+                    .frame(width: 30, height: 1)
+                    .padding(.vertical, 2)
+            }
+            .padding(.top, 42)
+            .padding(.bottom, 10)
+
             ScrollView(.vertical) {
                 VStack(spacing: 10) {
-                    let homeSelected = isGlobalMode
-                    let homeShape = RoundedRectangle(
-                        cornerRadius: homeSelected || hoveredHome ? 14 : 22,
-                        style: .continuous
-                    )
-                    Button {
-                        workspace.jump(to: .showProjectsHub)
-                    } label: {
-                        ZStack(alignment: .leading) {
-                            ZStack(alignment: .topTrailing) {
-                                OutwardFrameMark(size: 28, showTile: false)
-                                    .frame(width: 44, height: 44)
-                                    .background(
-                                        homeSelected || hoveredHome
-                                            ? OutBuildTheme.signal.opacity(homeSelected ? 0.16 : 0.09)
-                                            : Color(nsColor: .controlBackgroundColor),
-                                        in: homeShape
-                                    )
-                                    .clipShape(homeShape)
-                                    .overlay(
-                                        homeShape.strokeBorder(
-                                            homeSelected ? OutBuildTheme.signal.opacity(0.45) : OutBuildTheme.hairline,
-                                            lineWidth: 1
-                                        )
-                                    )
-
-                                if workspace.globalAttentionBadgeCount > 0 {
-                                    Circle()
-                                        .fill(missingCount > 0 ? OutBuildTheme.halted : OutBuildTheme.signal)
-                                        .frame(width: 9, height: 9)
-                                        .overlay(
-                                            Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5)
-                                        )
-                                        .offset(x: 2, y: -2)
-                                }
-                            }
-                            .frame(width: 76)
-
-                            Capsule().fill(Color.primary)
-                                .frame(width: 4, height: homeSelected ? 32 : hoveredHome ? 15 : 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("OutBuild Home & All Projects (⌘0)")
-                    .accessibilityLabel("OutBuild Global Home")
-                    .accessibilityAddTraits(homeSelected ? .isSelected : [])
-                    .onHover { inside in hoveredHome = inside }
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hoveredHome)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: homeSelected)
-
-                    Rectangle()
-                        .fill(OutBuildTheme.hairline)
-                        .frame(width: 30, height: 1)
-                        .padding(.vertical, 2)
-
-                    ForEach(railProjects) { item in
-                        let selected = !isGlobalMode && item.id == workspace.project?.path
+                    ForEach(Array(railProjects.enumerated()), id: \.element.id) { index, item in
+                        let selected = item.id == workspace.project?.path
                         let hovered = hoveredProjectID == item.id
                         Button {
                             if item.id == workspace.project?.path {
@@ -468,6 +472,7 @@ struct WorkspaceRootView: View {
                                     Task { await workspace.openInteractive(item.url) }
                                 }
                             }
+                            ProjectMoveCommands(workspace: workspace, item: item)
                             Button("Reveal in Finder") {
                                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
                             }
@@ -492,6 +497,11 @@ struct WorkspaceRootView: View {
                         }
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
+                        .modifier(ProjectReorder(item: item))
+                        .opacity(reduceMotion || revealProjects ? 1 : 0)
+                        .scaleEffect(reduceMotion || revealProjects ? 1 : 0.72)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.36, bounce: 0.18)
+                            .delay(0.10 + Double(min(index, 6)) * 0.04), value: revealProjects)
                     }
 
                     let addShape = RoundedRectangle(cornerRadius: hoveredAdd ? 14 : 22, style: .continuous)
@@ -535,7 +545,7 @@ struct WorkspaceRootView: View {
                         .frame(width: 245)
                     }
                 }
-                .padding(.top, 42)
+                .modifier(ProjectListDrag(workspace: workspace))
                 .padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
@@ -557,6 +567,15 @@ struct WorkspaceRootView: View {
             .padding(.bottom, 10)
         }
         .frame(width: 76)
+        .task {
+            await Task.yield()
+            if !Task.isCancelled { revealProjects = true }
+        }
+        .onDisappear {
+            revealProjects = false
+            hoveredHome = false
+            hoveredProjectID = nil
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Projects")
     }

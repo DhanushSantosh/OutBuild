@@ -662,14 +662,20 @@ final class Workspace: ObservableObject {
                 isDefaultActive: item.isDefault
             )
         }.sorted { lhs, rhs in
-            if lhs.id == project?.path { return true }
-            if rhs.id == project?.path { return false }
-            if lhs.isRegistered != rhs.isRegistered { return lhs.isRegistered }
-            if lhs.isDefaultActive != rhs.isDefaultActive { return lhs.isDefaultActive }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            let comparison = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
         }
+        let projectsByPath = Dictionary(uniqueKeysWithValues: discovered.map { ($0.id, $0) })
+        knownProjects = ProjectOrder().ordered(discovered.map(\.id)).compactMap { projectsByPath[$0] }
+    }
 
-        knownProjects = discovered
+    func moveProject(_ source: String, onto target: String) -> Bool {
+        let byPath = Dictionary(uniqueKeysWithValues: knownProjects.map { ($0.id, $0) })
+        guard source != target, byPath[source]?.existsOnDisk == true,
+              byPath[target]?.existsOnDisk == true else { return false }
+        let paths = ProjectOrder().move(source, onto: target, in: knownProjects.map(\.id))
+        knownProjects = paths.compactMap { byPath[$0] }
+        return true
     }
 
     /// Passively detects moved or renamed projects when a registered project's directory is missing
@@ -730,6 +736,7 @@ final class Workspace: ObservableObject {
                 let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                     .standardizedFileURL.resolvingSymlinksInPath()
                 migrateRememberedProfile(from: oldURL, to: resolvedURL)
+                ProjectOrder().relocate(oldURL.path, to: resolvedURL.path)
                 removeRecentProject(oldURL)
                 relocatedNames.append(resolvedURL.lastPathComponent)
             }
@@ -774,6 +781,7 @@ final class Workspace: ObservableObject {
             let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                 .standardizedFileURL.resolvingSymlinksInPath()
             migrateRememberedProfile(from: item.url, to: resolvedURL)
+            ProjectOrder().relocate(item.url.path, to: resolvedURL.path)
             removeRecentProject(item.url)
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             await refreshKnownProjects()

@@ -63,59 +63,59 @@ struct ProjectsHubView: View {
                 ? AnyLayout(HStackLayout(alignment: .top, spacing: 36))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    if let error = workspace.error {
-                        errorStrip(error)
-                    }
-
-                    Group {
-                        if wide {
-                            HStack(alignment: .center, spacing: 16) {
-                                headerBrand
-                                Spacer()
-                                headerControls
-                            }
-                        } else {
-                            VStack(alignment: .leading, spacing: 14) {
-                                headerBrand
-                                headerControls
-                            }
-                        }
-                    }
-
-                    Divider().overlay(OutBuildTheme.hairline)
-
-                    workspacesZone
-
-                    Divider().overlay(OutBuildTheme.hairline)
-
-                    splitLayout {
-                        needsYouZone
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        if wide {
-                            Rectangle()
-                                .fill(OutBuildTheme.hairline)
-                                .frame(width: 1)
-                                .frame(minHeight: 260)
-                        }
-
-                        identityAndCLIColumn
-                            .frame(width: wide ? 280 : nil, alignment: .leading)
-                            .frame(maxWidth: wide ? 280 : .infinity, alignment: .leading)
-                    }
+            let headerLayout = wide
+                ? AnyLayout(HStackLayout(spacing: 16))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            VStack(spacing: 0) {
+                headerLayout {
+                    headerBrand
+                    if wide { Spacer(minLength: 0) }
+                    headerControls
                 }
-                .frame(maxWidth: 1040, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 1040)
                 .padding(.horizontal, 44)
-                .padding(.top, 36)
-                .padding(.bottom, 44)
-                .frame(maxWidth: .infinity)
+                .padding(.top, 26)
+
+                Divider().padding(.horizontal, 44).frame(maxWidth: 1128)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if let error = workspace.error {
+                            errorStrip(error)
+                        }
+                        workspacesZone
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Divider()
+
+                        splitLayout {
+                            needsYouZone
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if wide {
+                                Rectangle()
+                                    .fill(OutBuildTheme.hairline)
+                                    .frame(width: 1)
+                                    .frame(minHeight: 260)
+                            }
+
+                            identityAndCLIColumn
+                                .frame(width: wide ? 280 : nil, alignment: .leading)
+                                .frame(maxWidth: wide ? 280 : .infinity, alignment: .leading)
+                        }
+                    }
+                    .frame(maxWidth: 1040)
+                    .padding(.horizontal, 44)
+                    .padding(.top, 18)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: .infinity)
+                }
+                .outbuildScrollEdge(.top)
             }
-            .outbuildScrollEdge(.top)
         }
+        .outbuildFloatingGlassPanel(cornerRadius: 0)
         .ignoresSafeArea(.container, edges: .top)
-        .background { OutBuildTheme.editorialCanvas.ignoresSafeArea(.container, edges: .top) }
+        .background { RailGlassSurface().ignoresSafeArea() }
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {
@@ -153,7 +153,7 @@ struct ProjectsHubView: View {
 
     private var headerBrand: some View {
         HStack(spacing: 14) {
-            OutwardFrameMark(size: 40, showTile: true)
+            BrandSlot(size: 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text("OutBuild")
                     .font(.system(size: 30, weight: .bold))
@@ -210,6 +210,15 @@ struct ProjectsHubView: View {
             .overlay(Circle().strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75))
             .help("Refresh Projects (⌘R)")
             .accessibilityLabel("Refresh Projects")
+
+            SettingsLink {
+                Image(systemName: "gearshape")
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Settings (⌘,)")
+            .accessibilityLabel("App Settings")
 
             Menu {
                 Button("Initialize New Project…", systemImage: "folder.badge.plus") {
@@ -281,19 +290,15 @@ struct ProjectsHubView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(OutBuildTheme.signal)
                 }
-                .padding(18)
-                .background(Color.primary.opacity(0.032), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
-                )
+                .padding(.vertical, 12)
             } else {
                 if !activeProjects.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14)], spacing: 14) {
+                    LazyVStack(spacing: 0) {
                         ForEach(activeProjects) { item in
-                            activeWorkspaceCard(item)
+                            workspaceRow(item)
                         }
                     }
+                    .modifier(ProjectListDrag(workspace: workspace))
                 }
 
                 if !missingProjects.isEmpty {
@@ -305,7 +310,7 @@ struct ProjectsHubView: View {
         }
     }
 
-    private func activeWorkspaceCard(_ item: DiscoveredProject) -> some View {
+    private func workspaceRow(_ item: DiscoveredProject) -> some View {
         let isCurrent = item.id == workspace.project?.path
         let probe = workspace.projectProbes[item.id]
         let actors = Array(Set(item.profiles.map(\.actor))).sorted()
@@ -316,76 +321,36 @@ struct ProjectsHubView: View {
             return item.hasOutBuildConfig ? (item.runtimeModeLabel ?? "Project") : "Uninitialized"
         }()
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Button {
-                    openProject(item, isCurrent: isCurrent)
-                } label: {
-                    HStack(spacing: 12) {
-                        ProjectMonogramTile(monogram: item.monogram, selected: isCurrent, hovered: false, size: 38)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(item.name)
-                                    .font(.system(size: 15.5, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Text(modeText)
-                                    .font(.caption)
-                                    .foregroundStyle(probe?.isOffline == true ? OutBuildTheme.halted : .secondary)
-                                    .lineLimit(1)
-                            }
-                            Text(item.compactPath)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Menu {
-                    Button("Open Project") { openProject(item, isCurrent: isCurrent) }
-                    Button("Reveal in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([item.url])
-                    }
-                    if item.isRegistered && item.projectID != nil {
-                        Button("Update Project Folder…") {
-                            workspace.relocateProject(item)
-                        }
-                    }
-                    Divider()
-                    Button("Copy Path") {
-                        workspace.copyToClipboard(item.url.path, label: "project path")
-                    }
-                    if let pid = item.projectID {
-                        Button("Copy Project ID") {
-                            workspace.copyToClipboard(pid, label: "project ID")
-                        }
-                    }
-                    Divider()
-                    if item.isRegistered && item.projectID != nil {
-                        Button("Remove from OutBuild…", role: .destructive) { pendingRemoval = item }
-                    } else {
-                        Button("Remove from Recent", role: .destructive) {
-                            workspace.removeRecentProject(item.url)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.secondary)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-            }
-
+        return HStack(spacing: 14) {
+            Image(systemName: "line.3.horizontal")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 38)
+                .help("Drag to reorder projects")
+                .accessibilityHidden(true)
             Button {
                 openProject(item, isCurrent: isCurrent)
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    ProjectMonogramTile(monogram: item.monogram, selected: isCurrent, hovered: false, size: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(item.name)
+                                .font(.system(size: 15.5, weight: .semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(modeText)
+                                .font(.caption)
+                                .foregroundStyle(probe?.isOffline == true ? OutBuildTheme.halted : .secondary)
+                                .lineLimit(1)
+                        }
+                        Text(item.compactPath)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 12)
                     if !actors.isEmpty {
                         HStack(spacing: -4) {
                             ForEach(actors.prefix(3), id: \.self) { actor in
@@ -406,7 +371,7 @@ struct ProjectsHubView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Spacer()
+                    Color.clear.frame(width: 12, height: 1)
 
                     if let probe, probe.attentionCount > 0 {
                         Label("\(probe.attentionCount) open", systemImage: "arrow.right")
@@ -425,13 +390,46 @@ struct ProjectsHubView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Menu {
+                Button("Open Project") { openProject(item, isCurrent: isCurrent) }
+                ProjectMoveCommands(workspace: workspace, item: item)
+                Button("Reveal in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([item.url])
+                }
+                if item.isRegistered && item.projectID != nil {
+                    Button("Update Project Folder…") {
+                        workspace.relocateProject(item)
+                    }
+                }
+                Divider()
+                Button("Copy Path") {
+                    workspace.copyToClipboard(item.url.path, label: "project path")
+                }
+                if let pid = item.projectID {
+                    Button("Copy Project ID") {
+                        workspace.copyToClipboard(pid, label: "project ID")
+                    }
+                }
+                Divider()
+                if item.isRegistered && item.projectID != nil {
+                    Button("Remove from OutBuild…", role: .destructive) { pendingRemoval = item }
+                } else {
+                    Button("Remove from Recent", role: .destructive) {
+                        workspace.removeRecentProject(item.url)
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel("Options for \(item.name)")
         }
-        .padding(16)
-        .background(Color.primary.opacity(0.032), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isCurrent ? OutBuildTheme.signal.opacity(0.45) : OutBuildTheme.hairline, lineWidth: 0.75)
-        )
+        .padding(.vertical, 11)
+        .modifier(ProjectReorder(item: item))
     }
 
     private func missingWorkspaceStrip(_ item: DiscoveredProject) -> some View {
@@ -476,7 +474,7 @@ struct ProjectsHubView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(OutBuildTheme.halted.opacity(0.075), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .leading) { Rectangle().fill(OutBuildTheme.halted).frame(width: 2) }
     }
 
     // MARK: - Needs You Zone

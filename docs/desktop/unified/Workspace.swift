@@ -172,8 +172,7 @@ private struct Workspace: View {
           }.pickerStyle(.segmented).labelsHidden().fixedSize()
         }
       }
-      ToolbarItemGroup {
-        Menu("Switch Project", systemImage: "folder") { projectChoices }
+      ToolbarItem {
         Button("Search", systemImage: "magnifyingglass") {
           query = ""
           searching = true
@@ -236,13 +235,6 @@ private struct Workspace: View {
     }
   }
 
-  private var projectChoices: some View {
-    Picker("Switch Project", selection: Binding(get: { p.project }, set: { h.resume($0) })) {
-      ForEach(h.projects, id: \.project) { place in
-        Text(place.name).tag(place.project)
-      }
-    }.pickerStyle(.inline)
-  }
 
   private var projectRail: some View {
     ScrollView(.vertical) {

@@ -556,3 +556,28 @@ func TestRemovedAndRetiredEventTypesAreRejected(t *testing.T) {
 		}
 	}
 }
+
+// An agent orchestrator keeps governance that can be undone, but revoking is
+// permanent, so revoking anyone else needs a human. A stolen agent key can
+// then only suspend, which the owner reverses by activating again.
+func TestAgentOrchestratorCannotRevokeButCanSuspendAPlainAgent(t *testing.T) {
+	st := model.State{Agents: map[string]model.Agent{
+		"owner":        {ID: "owner", Status: "ACTIVE", Role: model.RoleOwner, PrincipalType: model.PrincipalHuman},
+		"agent-orch":   agentOrchestrator("agent-orch"),
+		"codex-worker": {ID: "codex-worker", Status: "ACTIVE", Role: model.Role("IMPLEMENTER"), PrincipalType: model.PrincipalAgent},
+	}}
+	now := time.Now()
+	if _, err := ValidateTransition(st, "agent-orch", "agent.revoke", "codex-worker", model.AgentRevoked{}, now); err == nil ||
+		!strings.Contains(err.Error(), "human principal required to revoke") {
+		t.Fatalf("agent orchestrator revoked another agent: %v", err)
+	}
+	if _, err := ValidateTransition(st, "agent-orch", "agent.suspend", "codex-worker", model.TaskStatus{}, now); err != nil {
+		t.Fatalf("agent orchestrator could not suspend: %v", err)
+	}
+	if _, err := ValidateTransition(st, "agent-orch", "agent.revoke", "agent-orch", model.AgentRevoked{}, now); err != nil {
+		t.Fatalf("agent orchestrator could not revoke itself: %v", err)
+	}
+	if _, err := ValidateTransition(st, "owner", "agent.revoke", "codex-worker", model.AgentRevoked{}, now); err != nil {
+		t.Fatalf("owner could not revoke: %v", err)
+	}
+}

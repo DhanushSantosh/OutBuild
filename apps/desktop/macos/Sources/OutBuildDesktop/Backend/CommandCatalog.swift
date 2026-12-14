@@ -1,7 +1,7 @@
 import Foundation
 
-struct CatalogCommand: Decodable, Identifiable, Sendable {
-    struct Flag: Decodable, Identifiable, Sendable {
+struct CatalogCommand: Decodable, Identifiable, Hashable, Sendable {
+    struct Flag: Decodable, Identifiable, Hashable, Sendable {
         let name: String
         let shorthand: String?
         let usage: String
@@ -23,6 +23,14 @@ struct CatalogCommand: Decodable, Identifiable, Sendable {
     var words: [String] { path.split(separator: " ").dropFirst().map(String.init) }
     var label: String { words.isEmpty ? "OutBuild" : words.joined(separator: " ") }
 
+    func matchesSearch(_ terms: [String]) -> Bool {
+        terms.allSatisfy { term in
+            path.localizedCaseInsensitiveContains(term)
+                || summary.localizedCaseInsensitiveContains(term)
+                || flags.contains { "--\($0.name)".localizedCaseInsensitiveContains(term) }
+        }
+    }
+
     func arguments(from input: String, useWorkspaceIdentity: Bool) throws -> [String] {
         let arguments = try CLIArguments.parse(input)
         if useWorkspaceIdentity {
@@ -30,7 +38,7 @@ struct CatalogCommand: Decodable, Identifiable, Sendable {
             for argument in arguments.prefix(while: { $0 != "--" }) {
                 let name = argument.prefix(while: { $0 != "=" })
                 if contextFlags.contains(String(name)) {
-                    throw OutBuildClient.Failure(message: "Choose the folder and signing profile above, or use Terminal for identity overrides.")
+                    throw OutBuildClient.Failure(message: "Command identity is fixed to the project owner.")
                 }
             }
         }
@@ -111,14 +119,15 @@ extension OutBuildSystemClient {
             throw OutBuildClient.Failure(message: "Run this command in Terminal.")
         }
         if command.requires_project && (project == nil || profile == nil) {
-            throw OutBuildClient.Failure(message: "Choose a project folder and signing profile.")
+            throw OutBuildClient.Failure(message: "Choose a project with a verified owner profile.")
         }
         if command.path == "outbuild init" && project == nil {
             throw OutBuildClient.Failure(message: "Choose a folder to initialize.")
         }
-        if let profile, project?.standardizedFileURL.resolvingSymlinksInPath().path !=
-            URL(fileURLWithPath: profile.project_root).standardizedFileURL.resolvingSymlinksInPath().path {
-            throw OutBuildClient.Failure(message: "The signing profile belongs to another project folder.")
+        if let profile {
+            guard let project, LocalProfile.owner(in: project, among: [profile]) != nil else {
+                throw OutBuildClient.Failure(message: "Commands require the owner of the selected project.")
+            }
         }
         let argv = try command.arguments(from: input, useWorkspaceIdentity: true)
         return try await runRaw(

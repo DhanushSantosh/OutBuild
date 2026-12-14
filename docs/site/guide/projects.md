@@ -42,4 +42,4 @@ outbuild --project /work/project status
 outbuild --project /work/project --json task list
 ```
 
-`--actor` chooses an identity only when the local credential matches. It is not an impersonation flag.
+The owner is the default. `--actor` must match the owner or the agent bound to this process and project.

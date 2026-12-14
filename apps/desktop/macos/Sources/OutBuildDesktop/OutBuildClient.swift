@@ -40,6 +40,7 @@ struct Approval: Decodable, Identifiable {
 }
 
 struct OpenAction: Decodable {
+    let task_id: String?
     let subject: String
     let from: String
     let status: String
@@ -54,6 +55,16 @@ struct LocalProfile: Decodable, Identifiable, Hashable {
     let actor: String
     let project_root: String
     var id: String { name }
+
+    static func owner(in folder: URL, among profiles: [LocalProfile]) -> LocalProfile? {
+        guard let config = OutBuildSystemClient.inspectPassiveConfig(at: folder).config,
+              let owner = config.owner, let id = config.project_id, !owner.isEmpty, !id.isEmpty else { return nil }
+        let path = folder.standardizedFileURL.resolvingSymlinksInPath().path
+        return profiles.first {
+            $0.name == "\(id):\(owner)" && $0.actor == owner &&
+                URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path == path
+        }
+    }
 
     /// The global flags that sign `command` as this profile's actor (RFC
     /// 0051). `history` has its own `--actor` filter and is a read, so it

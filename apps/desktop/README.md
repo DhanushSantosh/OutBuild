@@ -37,7 +37,7 @@ Glass controls on supported macOS versions.
   and authority enforce the operation's role and signing requirements.
 - Show failures from disconnected or stale data. A verified Team cache remains
   readable during an outage, with governed writes disabled until the authority
-  is reachable. Project switching clears the selected signing identity.
+  is reachable. Project switching resolves the new owner independently.
   Verify signed history by calling `outbuild verify`.
 
 ## macOS local preview
@@ -49,13 +49,12 @@ With the CLI installed at `~/.local/bin/outbuild`, build and open the app:
 open "$PWD/preview-macos/OutBuild.app"
 ```
 
-From the app, open an existing project and select a local OutBuild profile
-from the sidebar. A verified Personal project or an online, verified Team
-project can acknowledge ACTIONs and create tasks under the selected identity.
-The project opens in read-only mode each time you switch folders.
+Open a project to use its owner automatically. The app checks the folder,
+project ID, owner profile and CLI identity before enabling writes. Offline
+Team projects retain verified history with writes disabled.
 
 Open **Workspace → CLI Commands** (Shift–Command–K) for commands and flags beyond
-the dedicated workspace screens. Choose the working folder and signing profile,
+the dedicated workspace screens. Choose the working folder, check the owner,
 enter the arguments, and run the command in the app. The command window opens
 interactive signing and long-running commands in Terminal. Build the CLI from
 the same checkout to get the complete versioned command catalog.
@@ -67,7 +66,7 @@ test another build.
 
 ## Implementation lanes
 
-- **macOS.** Use the native folder panel, profile picker and sidebar in the
+- **macOS.** Use the native folder panel, owner indicator and sidebar in the
   SwiftUI preview. The first signed workspace journey passed against both
   Personal and Team projects. Keep operating system compatibility,
   accessibility, and the complete capability inventory in preview acceptance.

@@ -9,9 +9,9 @@ related: [start/tui, guide/agents, agents/integrations]
 ---
 
 Use an empty practice directory for this walkthrough. You will create two
-identities, transfer a task, and close a separate review action. You can run
-the exercise from one terminal with the explicit actors shown below. In a real
-project, each participant signs with its own identity.
+identities, transfer a task, and close a separate review action. Use separate
+shells for the owner and each agent. Run each command in the shell named by
+`--actor`. This flag checks the identity already bound to the shell.
 
 ## Initialize and check the project
 

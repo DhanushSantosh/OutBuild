@@ -7,6 +7,8 @@ import SwiftUI
 enum OutBuildTheme {
     // MARK: - Brand & Semantic Status Accents (Used Sparingly)
 
+    static let actionTint = Color(red: 0.02, green: 0.36, blue: 0.64)
+
     static let signal = Color(nsColor: dynamicColor(
         dark: NSColor(srgbRed: 0.220, green: 0.741, blue: 0.973, alpha: 1.0),  // #38BDF8
         light: NSColor(srgbRed: 0.008, green: 0.518, blue: 0.780, alpha: 1.0)  // #0284C7
@@ -127,19 +129,6 @@ struct OutBuildScrollEdgeModifier: ViewModifier {
     }
 }
 
-struct OutBuildSearchToolbarModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-                .searchToolbarBehavior(.automatic)
-                .searchPresentationToolbarBehavior(.avoidHidingContent)
-        } else {
-            content
-                .searchPresentationToolbarBehavior(.avoidHidingContent)
-        }
-    }
-}
-
 struct OutBuildGlassButtonModifier: ViewModifier {
     let prominent: Bool
     let tint: Color
@@ -217,6 +206,26 @@ struct OutBuildFloatingGlassCapsuleModifier: ViewModifier {
     }
 }
 
+struct OutBuildGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    init(spacing: CGFloat = 10, @ViewBuilder content: @escaping () -> Content) {
+        self.spacing = spacing
+        self.content = content
+    }
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
 // MARK: - Quiet Flat Content-Layer Filter Tabs (Linear / Things 3 Standard — Zero Liquid Glass in Content)
 
 struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
@@ -227,6 +236,15 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tabs.fixedSize(horizontal: true, vertical: false)
+            Picker("Filter", selection: $selection) {
+                ForEach(options) { Text(label($0)).tag($0) }
+            }.labelsHidden().pickerStyle(.menu)
+        }
+    }
+
+    private var tabs: some View {
         HStack(spacing: 4) {
             ForEach(options) { option in
                 let active = option == selection
@@ -248,12 +266,13 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .background(
-                        active ? OutBuildTheme.selectionFill : Color.clear,
+                        active ? OutBuildTheme.signal.opacity(0.14) : Color.clear,
                         in: Capsule()
                     )
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
     }
@@ -275,10 +294,6 @@ struct StatusGlyph: View {
 extension View {
     func outbuildScrollEdge(_ edges: Edge.Set = .top) -> some View {
         modifier(OutBuildScrollEdgeModifier(edges: edges))
-    }
-
-    func outbuildSearchToolbar() -> some View {
-        modifier(OutBuildSearchToolbarModifier())
     }
 
     func outbuildGlassButton(prominent: Bool = false, tint: Color = OutBuildTheme.signal) -> some View {

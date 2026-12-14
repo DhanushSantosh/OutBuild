@@ -271,10 +271,6 @@ extension OutBuildClient {
         try await request(["archive"])
     }
 
-    func useProfile(name: String) async throws -> AnyJSON {
-        try await request(["profile", "use", "--name", name])
-    }
-
     func searchHistory(actor: String = "", keyFingerprint: String = "", grep: String = "") async throws -> [HistoryEntry] {
         var args = ["history", "--all"]
         if !actor.isEmpty { args += ["--actor", actor] }

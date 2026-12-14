@@ -51,9 +51,9 @@ You are an active agent: `{{.Actor}}`, role `{{.Role}}`{{if eq .Source "launch_b
   `outbuild agent grant --id <agent-id> --role <role> --scope <path>`,
   and the agent runs `outbuild agent join` with the launch line it prints.
 - Check who you are with `outbuild whoami` (MCP `identity`).
-- Stay bound for the whole session:
-  `eval "$(outbuild agent env --id <agent-id>)"`, or pass
-  `--actor <agent-id>` on every write.
+- Bind your session with `eval "$(outbuild agent env --id <agent-id>)"`.
+  Agent writes require both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID`,
+  including over MCP. An actor flag cannot select a different identity.
 - Never run `outbuild profile use`: the primary profile belongs to the
   human. Never sign as the owner or another agent. Grants, suspensions,
   keys and approval decisions are owner actions.

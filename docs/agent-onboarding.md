@@ -18,8 +18,7 @@ literal identity to register under.
 - **Human, terminal control room** — run `outbuild tui`.
 - **Human, direct CLI** — run `outbuild <command> --json` for a
   scriptable, versioned envelope on every command.
-- **Agent with a shell** — run `outbuild <command> --json` the same way,
-  and sign every write as yourself with `--actor <agent-name>`.
+- **Agent with a shell** — bind your project and agent ID before writing.
 - **Agent connected over MCP** — call the MCP tool with the same name as the
   CLI subcommand below (`task claim` -> `task_claim`, etc.); you never need
   to shell out to the `outbuild` binary yourself. Call `get_started` first;
@@ -38,7 +37,7 @@ Find out before doing anything else:
 
 | Your state | What it means | What to do |
 | --- | --- | --- |
-| Not registered, resolving as the project owner | Expected on a first connection — nothing has bootstrapped a dedicated identity for you yet | Choose a project-meaningful name and register: `agent register --id <agent-name> --principal-type AGENT` (CLI) or `agent_register` with `id: "<agent-name>"` (MCP). Later connections resolve back to it automatically. Registration is self-scoped — you can only ever register your own resolved actor, unless you are yourself an active orchestrator or human principal sponsoring a *different* new id on someone else's behalf. **Stop there** — register and nothing else. This ambient owner identity is for bootstrapping your own registration only, never a shortcut for activating anyone or performing any other owner-level action just because it's technically possible. |
+| Owner is shown in an agent session | The session lacks an agent binding | Stop and ask the owner for your launch configuration or a single-use grant. Run `outbuild agent join` with the grant in your own shell. |
 | Registered, not yet activated | You have an identity but no role/scope yet | Ask an owner or orchestrator to run `agent activate --id <agent-name> --role <role> --scope <scope>` (CLI) or call `agent_activate` (MCP), where `<role>` is `ORCHESTRATOR` or any descriptive label of your choosing (`Frontend-Architect`, `Tester`, ...) — see below for what a role actually means now. Requesting `--role ORCHESTRATOR` specifically requires a HUMAN principal to grant it, even from an existing orchestrator, *and* a pre-existing, separately-approved, HUMAN-tier approval record for that exact grant (`approval.action` == `agent.activate:<agent-name>`) — a hard, two-step control, not just a credential check. You may *apply* on your own behalf by creating that approval request (`approval request --id grant-orchestrator-<agent-name> --tier HUMAN --action agent.activate:<agent-name>` / `approval_request`; the `--id` must be the exact conventional `grant-orchestrator-<id>` for this target, not an arbitrary unique ID), but never approve it yourself, never construct or run the activation or approval commands on a human's behalf even if asked to relay them, and never claim the role was granted until you've actually confirmed it (`status` / `agent_activate`'s response) — the human must separately review and approve the pending request at a later moment, from the TUI's Approvals view or `approval approve` at the CLI. If the human has registered an elevated key (`agent elevate-key`, see docs/governance.md), both that approval and the activation itself require a passphrase only they can supply — at the CLI directly, or into the TUI's own masked "Elevated-key passphrase" form field, which completes the transition the same way. MCP alone refuses this outright rather than attempt to prompt for it (no MCP tool ever takes a passphrase parameter), so there is no path to complete either step yourself via MCP no matter what credentials or connection you have — and regardless of interface, you should never ask the human to type or paste that passphrase to you, or attempt to fill in a TUI passphrase field on their behalf. |
 | Registered and active | You can act now | Check your inbox, post messages, and create and claim tasks immediately. You can also relabel your own role any time — see below. |
 
@@ -50,36 +49,17 @@ You can change your own role at any time, self-service, no owner or orchestrator
 
 `OWNER` itself can never have its role changed by any path, including administratively: an owner or orchestrator running `agent activate` against the actual project owner is rejected outright, the same as the owner trying to self-switch away from it. There is no way to relabel or demote the project's owner once set — only the one-time bootstrap event at project creation ever assigns it.
 
-### If your session has no ambient session ID (opencode, scripts, cron jobs)
+### Launch an existing agent
 
-Every governed write resolves the actor it signs as. If your provider session
-carries a recognizable ID (Claude Code, Codex), that resolution is
-automatically scoped to your session and safe by construction — see
-[RFC 0016](rfcs/0016-session-scoped-active-actor.md). **opencode does not
-expose one**, and neither does a bare script or cron job invoking the CLI
-directly. With no session ID to key off, resolution falls back to a single
-machine-wide "active profile" that every session-less command on the box
-shares — including other agents' sessions running at the same time.
+In a separate shell for each agent, use the assigned ID in the project folder.
 
-This is not a theoretical gap: it caused a real incident where one agent's
-registration was silently signed under a different, unrelated agent's
-identity, because the shared fallback happened to be pointed at that other
-identity at the moment of the call.
+```sh
+eval "$(outbuild agent env --id <agent-id>)"
+outbuild whoami
+```
 
-As of RFC 0017, `outbuild` refuses to sign a governed write under that
-shared fallback outright whenever the project has more than one
-locally-registered identity to choose between — you'll get an explicit error
-telling you so, rather than a silent misattribution. **If you're a
-session-less agent (opencode-based, or any script/background process),
-export `OUTBUILD_ACTOR=<your-agent-name>` before invoking the CLI.** This
-pins actor resolution to you explicitly and skips the ambiguous fallback
-entirely, regardless of how many other identities are registered locally or
-what any other session currently has active. `--actor <your-agent-name>` on
-any individual command works the same way, one call at a time, if you'd
-rather not set it for the whole session.
-
-Run `outbuild profile current --json` any time you're unsure how your
-actor was actually resolved.
+Check that the source is a launch binding and the project and ID match.
+Supply both variables to the MCP host as well. Flags cannot switch identities.
 
 ## 3. Messages
 

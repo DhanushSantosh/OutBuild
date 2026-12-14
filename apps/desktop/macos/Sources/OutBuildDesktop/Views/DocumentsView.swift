@@ -5,20 +5,27 @@ import SwiftUI
 struct DocumentsView: View {
     enum Mode: String, CaseIterable, Identifiable {
         case docs = "Docs"
+        case decisions = "Decisions"
         case drafts = "Drafts"
         case artifacts = "Artifacts"
         var id: String { rawValue }
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var mode: Mode = .docs
+    private var mode: Mode { workspace.documentMode }
+    @State private var browsing = false
     @State private var notifyDocID: String?
     @State private var supersedeDocID: String?
 
+    private var decisionDocs: [GovernedDocument] {
+        workspace.allDocuments.filter { $0.tagList.contains("decision") }
+    }
+
     private var filteredDocs: [GovernedDocument] {
         let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return workspace.allDocuments }
-        return workspace.allDocuments.filter {
+        let docs = mode == .decisions ? decisionDocs : workspace.allDocuments
+        guard !q.isEmpty else { return docs }
+        return docs.filter {
             $0.title.localizedCaseInsensitiveContains(q)
                 || $0.id.localizedCaseInsensitiveContains(q)
                 || $0.cleanBody.localizedCaseInsensitiveContains(q)
@@ -46,16 +53,41 @@ struct DocumentsView: View {
         return workspace.allArtifacts.first
     }
 
-    var body: some View {
-        HStack(spacing: 0) {
-            listColumn
-                .frame(width: 295)
+    private enum ReadingPanel: Hashable {
+        case document(String?), draft(String?), artifact(String?)
+    }
 
-            Divider().overlay(OutBuildTheme.hairline)
-
-            detailCanvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var readingPanel: ReadingPanel {
+        switch mode {
+        case .docs, .decisions: .document(selectedDoc?.id)
+        case .drafts: .draft(selectedDraft?.id)
+        case .artifacts: .artifact(selectedArtifact?.id)
         }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let narrow = geo.size.width < 760
+            HStack(spacing: 0) {
+                if !narrow {
+                    listColumn.frame(width: 285)
+                    Divider()
+                }
+                VStack(spacing: 0) {
+                    if narrow {
+                        Button("Browse \(workspace.page.rawValue)", systemImage: "sidebar.left") { browsing = true }
+                            .padding(12)
+                            .popover(isPresented: $browsing) { listColumn.frame(width: 340, height: 420) }
+                    }
+                    PanelSwap(selection: readingPanel) {
+                        detailCanvas.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            }
+        }
+        .onChange(of: workspace.selectedDocumentID) { browsing = false }
+        .onChange(of: workspace.selectedDraftID) { browsing = false }
+        .onChange(of: workspace.selectedArtifactID) { browsing = false }
         .background(OutBuildTheme.editorialCanvas)
         .sheet(item: Binding(
             get: { notifyDocID.map(DocIDBox.init) },
@@ -75,14 +107,16 @@ struct DocumentsView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
+            PageHeading(workspace.page.rawValue, mode == .decisions ? "Open contracts in Inbox or review a decision." : "Read, edit or recover a draft.")
             HStack {
                 QuietFilterTabs(
                     options: Mode.allCases,
-                    selection: $mode,
+                    selection: $workspace.documentMode,
                     label: \.rawValue,
                     count: {
                         switch $0 {
                         case .docs: return workspace.allDocuments.count
+                        case .decisions: return decisionDocs.count
                         case .drafts: return workspace.drafts.count
                         case .artifacts: return workspace.allArtifacts.count
                         }
@@ -91,7 +125,7 @@ struct DocumentsView: View {
                 Spacer()
                 Button {
                     switch mode {
-                    case .docs: workspace.activeSheet = .createDocument
+                    case .docs, .decisions: workspace.activeSheet = .createDocument
                     case .drafts: workspace.activeSheet = .saveDraft()
                     case .artifacts: workspace.addArtifactFromPanel()
                     }
@@ -109,7 +143,16 @@ struct DocumentsView: View {
             Divider().overlay(OutBuildTheme.hairline)
 
             switch mode {
-            case .docs:
+            case .docs, .decisions:
+                if mode == .decisions {
+                    Menu("Contracts in Inbox") {
+                        let contracts = workspace.allInboxEntries.filter { $0.kind == "CONTRACT" }
+                        if contracts.isEmpty { Text("No contracts") }
+                        ForEach(contracts) { entry in
+                            Button(entry.title) { workspace.jump(to: .inbox(entry.id)) }
+                        }
+                    }.padding(.horizontal, 12)
+                }
                 docsList
             case .drafts:
                 draftsList
@@ -131,14 +174,12 @@ struct DocumentsView: View {
                     ForEach(filteredDocs) { doc in
                         let selected = selectedDoc?.id == doc.id
                         Button {
-                            workspace.selectedDocumentID = doc.id
+                            workspace.jump(to: .document(doc.id))
+                            browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
-                                    Text(doc.title)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
+                                    Text(doc.title).font(.headline)
                                     Spacer()
                                     Text("v\(doc.version ?? 1)")
                                         .font(.system(size: 10.5, design: .monospaced))
@@ -183,6 +224,7 @@ struct DocumentsView: View {
                         let selected = selectedDraft?.id == draft.id
                         Button {
                             workspace.selectedDraftID = draft.id
+                            browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
@@ -226,6 +268,7 @@ struct DocumentsView: View {
                         let selected = selectedArtifact?.id == art.id
                         Button {
                             workspace.selectedArtifactID = art.id
+                            browsing = false
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
@@ -262,7 +305,7 @@ struct DocumentsView: View {
     @ViewBuilder
     private var detailCanvas: some View {
         switch mode {
-        case .docs:
+        case .docs, .decisions:
             if let doc = selectedDoc {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -273,6 +316,7 @@ struct DocumentsView: View {
                                     .foregroundStyle(.secondary)
                                 if let author = doc.author {
                                     Text("·").foregroundStyle(.tertiary)
+                                    ProviderMark(actor: author, size: 18)
                                     Text(author).font(.system(size: 12)).foregroundStyle(.secondary)
                                 }
                                 if let date = doc.updatedDate {
@@ -301,7 +345,7 @@ struct DocumentsView: View {
                             }
 
                             Text(doc.title)
-                                .font(.system(size: 22, weight: .semibold))
+                                .font(.system(size: 28, weight: .semibold, design: .serif))
                                 .textSelection(.enabled)
                         }
 
@@ -312,13 +356,17 @@ struct DocumentsView: View {
                         }
                     }
                     .frame(maxWidth: 680, alignment: .leading)
-                    .padding(.horizontal, 44)
+                    .padding(.horizontal, 32)
                     .padding(.vertical, 28)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .outbuildScrollEdge(.top)
+                .outbuildScrollEdge(.top).id(doc.id)
             } else {
-                ContentUnavailableView("Select a Document", systemImage: "doc.text")
+                ContentUnavailableView {
+                    Label("No document selected", systemImage: "doc.text")
+                } actions: {
+                    Button("New Document…") { workspace.activeSheet = .createDocument }
+                }
             }
 
         case .drafts:

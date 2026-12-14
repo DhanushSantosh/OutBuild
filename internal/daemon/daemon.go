@@ -42,6 +42,7 @@ type Daemon struct {
 	cacheSchemaVersion   int
 	draftSchemaVersion   int
 	draftStorage         draftStore
+	sessions             signingSessions
 }
 
 type authorityClient interface {
@@ -124,6 +125,10 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/projects/{project}/drafts", d.saveDraft)
 	mux.HandleFunc("GET /v1/projects/{project}/drafts", d.drafts)
 	mux.HandleFunc("DELETE /v1/projects/{project}/drafts/{draft}", d.deleteDraft)
+	mux.HandleFunc("POST /v1/projects/{project}/session/unlock", d.unlockSession)
+	mux.HandleFunc("POST /v1/projects/{project}/session/sign", d.signSession)
+	mux.HandleFunc("POST /v1/projects/{project}/session/lock", d.lockSession)
+	mux.HandleFunc("GET /v1/projects/{project}/session", d.sessionState)
 	return mux
 }
 

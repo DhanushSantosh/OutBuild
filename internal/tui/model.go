@@ -322,11 +322,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "r":
 			m.refresh()
 		case "?":
-			m.notice = "↑/↓ navigate · → open · ← back · / commands · a switch actor · r refresh · q quit · outbuild agent-instructions for the full guide"
+			m.notice = "↑/↓ navigate · → open · ← back · / commands · a show identity · r refresh · q quit · outbuild agent-instructions for the full guide"
 		case "n":
 			return m.openCreateForm()
 		case "a":
-			return m.openActorSwitchForm()
+			m.notice = fmt.Sprintf("Session identity: %s · Project: %s", m.actor, m.projectID)
 		}
 	}
 	return m, nil
@@ -431,10 +431,7 @@ func (m *Model) focusCurrentView() {
 // bare "r" refresh keybinding, essentially) -- every other call site that
 // already set an informative m.notice (e.g. "Applied agent.activate to
 // THOR") must call refreshState instead, or this overwrites it before it
-// ever renders. Confirmed live as a real bug: the actor-switch form set
-// m.notice = "Switched to " + candidate immediately followed by a refresh()
-// call, so that confirmation was never actually visible -- only the generic
-// "State refreshed at HH:MM:SS" that replaced it a line later.
+// ever renders.
 func (m *Model) refresh() {
 	m.refreshState()
 	if m.err == nil {

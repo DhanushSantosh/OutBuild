@@ -14,7 +14,7 @@ struct WelcomeView: View {
                 VStack(spacing: 6) {
                     Text("OutBuild")
                         .font(.system(size: 24, weight: .semibold))
-                    Text("Signed coordination for your coding agents, work leases, and governed specs.")
+                    Text("Open a project to review requests, follow your agents’ work and read shared documents.")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -34,7 +34,7 @@ struct WelcomeView: View {
                     Button {
                         workspace.activeSheet = .initProject
                     } label: {
-                        Label("Initialize New…", systemImage: "folder.badge.plus")
+                        Label("New Project…", systemImage: "folder.badge.plus")
                             .padding(.horizontal, 4)
                     }
                     .outbuildGlassButton(prominent: false)

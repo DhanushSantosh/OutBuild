@@ -10,16 +10,17 @@ struct TeamView: View {
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var tab: Tab = .team
+    private var tab: Tab { workspace.teamTab }
     @State private var renamingAgent: DetailedAgent?
     @State private var roleChange: AgentRoleChange?
 
     var body: some View {
         VStack(spacing: 0) {
+            PageHeading(workspace.page.rawValue, "Select a participant to see their work, permissions and signing keys.")
             HStack(spacing: 12) {
                 QuietFilterTabs(
                     options: Tab.allCases,
-                    selection: $tab,
+                    selection: $workspace.teamTab,
                     label: \.rawValue,
                     count: {
                         switch $0 {
@@ -37,13 +38,15 @@ struct TeamView: View {
 
             Divider().overlay(OutBuildTheme.hairline)
 
-            switch tab {
-            case .team:
-                teamList
-            case .providers:
-                providersList
-            case .launchers:
-                launchersView
+            PanelSwap(selection: tab) {
+                switch tab {
+                case .team:
+                    teamList
+                case .providers:
+                    providersList
+                case .launchers:
+                    launchersView
+                }
             }
         }
         .background(OutBuildTheme.windowCanvas)
@@ -59,7 +62,7 @@ struct TeamView: View {
     private var tabPrimaryAction: some View {
         switch tab {
         case .team:
-            Button("Register Principal") { workspace.activeSheet = .registerAgent }
+            Button("Add Agent or Person…") { workspace.activeSheet = .registerAgent }
                 .controlSize(.small)
         case .providers:
             Button("Add Provider") { workspace.activeSheet = .addProvider }
@@ -95,68 +98,46 @@ struct TeamView: View {
 
     private func agentRow(_ agent: DetailedAgent) -> some View {
         let selected = workspace.selectedAgentID == agent.id
-        let localProfile = workspace.profiles.first { $0.actor == agent.id }
-        let activeTasks = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived && $0.status != "COMPLETED" }.count
+        let activeTasks = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived && !["COMPLETED", "CANCELLED"].contains($0.status) }.count
 
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
                 StatusGlyph(status: agent.status, size: 11)
                     .frame(width: 16)
 
-                Image(systemName: agent.isHuman ? "person.crop.circle" : "cpu")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(agent.display_name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
-                    Text(agent.id)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(width: 190, alignment: .leading)
-
-                Text(agent.roleLabel.capitalized)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 100, alignment: .leading)
-
-                Text(activeTasks > 0 ? "\(activeTasks) active" : "Idle")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(activeTasks > 0 ? OutBuildTheme.signal : Color.secondary.opacity(0.65))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let key = agent.key_fingerprint {
-                    Text(String(key.prefix(12)))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 96, alignment: .trailing)
-                }
-
-                if let prof = localProfile, workspace.selectedProfile?.id != prof.id {
-                    Button("Act As") {
-                        Task { await workspace.selectProfile(prof.id) }
-                    }
-                    .controlSize(.small)
-                } else if localProfile != nil {
-                    Text("Active")
+                ProviderMark(actor: agent.id, size: 28, human: agent.isHuman)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(agent.displayLabel).font(.headline)
+                    Text("\(agent.id)  ·  \(agent.roleLabel.capitalized)").font(.callout).foregroundStyle(.secondary)
+                    Text("\(activeTasks) active tasks").font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button("Message", systemImage: "bubble.left") {
+                    workspace.activeSheet = .composeMessage(replyTo: agent.id)
+                }.labelStyle(.iconOnly).help("Message \(agent.displayLabel)")
+                Menu("Agent actions", systemImage: "ellipsis.circle") {
+                    agentContextMenu(agent)
+                }.labelStyle(.iconOnly).fixedSize()
+                if workspace.selectedProfile?.actor == agent.id {
+                    Text("Owner")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(OutBuildTheme.verified)
                         .frame(width: 48, alignment: .trailing)
                 }
             }
             .padding(.horizontal, 28)
-            .frame(height: 46)
+            .padding(.vertical, 12)
             .background(selected ? OutBuildTheme.selectionFill : Color.clear)
             .contentShape(Rectangle())
             .onTapGesture {
                 workspace.selectedAgentID = agent.id
                 workspace.showInspector = true
             }
+            .accessibilityAction(named: "Inspect") {
+                workspace.selectedAgentID = agent.id
+                workspace.showInspector = true
+            }
             .contextMenu {
-                agentContextMenu(agent, localProfile: localProfile)
+                agentContextMenu(agent)
             }
 
             Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
@@ -164,15 +145,12 @@ struct TeamView: View {
     }
 
     @ViewBuilder
-    private func agentContextMenu(_ agent: DetailedAgent, localProfile: LocalProfile?) -> some View {
+    private func agentContextMenu(_ agent: DetailedAgent) -> some View {
         Button("Inspect Keys & Scopes") {
             workspace.selectedAgentID = agent.id
             workspace.showInspector = true
         }
         Button("Send Message…") { workspace.activeSheet = .composeMessage(replyTo: agent.id) }
-        if let prof = localProfile {
-            Button("Act as \(agent.display_name)") { Task { await workspace.selectProfile(prof.id) } }
-        }
         Divider()
         Button("Rename…") { renamingAgent = agent }
         Button("Suspend") { Task { _ = await workspace.suspendAgent(id: agent.id) } }
@@ -201,7 +179,7 @@ struct TeamView: View {
         Divider()
         Button("Revoke Principal (Privileged)…", role: .destructive) {
             workspace.promptElevated(
-                title: "Revoke \(agent.display_name)",
+                title: "Revoke \(agent.displayLabel)",
                 summary: "Permanently revoke \(agent.id)'s access to this project.",
                 impact: "Blocks all future signatures from \(agent.id).",
                 command: ["agent", "revoke", "--id", agent.id, "--reason", "Revoked via OutBuild Desktop"],
@@ -210,7 +188,7 @@ struct TeamView: View {
         }
         Button("Delete Principal (Privileged)…", role: .destructive) {
             workspace.promptElevated(
-                title: "Delete \(agent.display_name)",
+                title: "Delete \(agent.displayLabel)",
                 summary: "Delete unactivated/candidate principal \(agent.id).",
                 impact: "Removes principal record from active state.",
                 command: ["agent", "delete", "--id", agent.id, "--reason", "Deleted via OutBuild Desktop"],
@@ -227,8 +205,8 @@ struct TeamView: View {
             LazyVStack(spacing: 0) {
                 ForEach(workspace.allProviders) { provider in
                     HStack(spacing: 12) {
+                        ProviderMark(actor: provider.name, size: 18)
                         StatusGlyph(status: provider.status, size: 11)
-                            .frame(width: 16)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
                                 Text(provider.display_name ?? provider.name)
@@ -241,7 +219,7 @@ struct TeamView: View {
                                 Text(desc)
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +242,7 @@ struct TeamView: View {
                         }
                     }
                     .padding(.horizontal, 28)
-                    .frame(height: 46)
+                    .padding(.vertical, 12)
                     Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
                 }
             }
@@ -356,7 +334,7 @@ private struct SwitchRoleSheet: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Agent", value: change.agent.display_name)
+                LabeledContent("Agent", value: change.agent.displayLabel)
                 TextField("Role", text: $role)
                 if change.activate {
                     TextField("Scopes (comma separated)", text: $scopes)
@@ -379,7 +357,7 @@ private struct SwitchRoleSheet: View {
                     dismiss()
                     workspace.promptElevated(
                         title: title,
-                        summary: "\(agent.display_name) will use the role \(role).",
+                        summary: "\(agent.displayLabel) will use the role \(role).",
                         impact: "Changes authorization for future signed events.",
                         command: args
                     )

@@ -54,12 +54,11 @@ If you have no grant, ask the human for one. Tell them the command in step
 
 ## 3. Stay bound to your identity
 
-Every command you run must sign as you. Do one of these:
-
-- **Launch-bind** (preferred):
-  `eval "$(outbuild agent env --id <agent-id>)"`. This sets
-  `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID` for the whole session.
-- **Name yourself** on every write, with `--actor <agent-id>`.
+Launch with both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID` set for the
+whole session. For an existing identity, use the owner's launch configuration
+or run `eval "$(outbuild agent env --id <agent-id>)"` in your own shell.
+Confirm the binding with `outbuild whoami`. An actor flag alone cannot
+authorize writes. MCP hosts must supply the same two environment variables.
 
 ## Rules
 

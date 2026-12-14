@@ -29,6 +29,7 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            PageHeading("Activity", "Inspect a signed event or follow changes as they arrive.")
             // Header strip with chain integrity status, filter, and Verify action
             HStack(spacing: 12) {
                 QuietFilterTabs(
@@ -46,7 +47,7 @@ struct HistoryView: View {
                     Picker("Actor", selection: $actorFilter) {
                         Text("All Actors").tag("")
                         ForEach(workspace.allAgents) { agent in
-                            Text(agent.display_name).tag(agent.id)
+                            Text(agent.displayLabel).tag(agent.id)
                         }
                     }
                     .labelsHidden()
@@ -103,10 +104,12 @@ struct HistoryView: View {
                 Divider().overlay(OutBuildTheme.hairline)
             }
 
-            if mode == .signed {
-                signedHistoryList
-            } else {
-                liveWatchConsole
+            PanelSwap(selection: mode) {
+                if mode == .signed {
+                    signedHistoryList
+                } else {
+                    liveWatchConsole
+                }
             }
         }
         .background(OutBuildTheme.windowCanvas)
@@ -126,44 +129,27 @@ struct HistoryView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(filteredEntries) { entry in
                         let selected = workspace.selectedHistoryID == entry.id
-                        HStack(spacing: 12) {
-                            Text("#\(entry.event.sequence)")
-                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                                .monospacedDigit()
-                                .foregroundStyle(.tertiary)
-                                .frame(width: 48, alignment: .trailing)
-
-                            Text(entry.event.type)
-                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.primary)
-                                .frame(width: 175, alignment: .leading)
-                                .lineLimit(1)
-
-                            Text(entry.event.entity_id ?? "—")
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Text(entry.event.actor)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 100, alignment: .trailing)
-                                .lineLimit(1)
-
-                            Text(OutBuildDates.shortStamp(entry.date))
-                                .font(.system(size: 11).monospacedDigit())
-                                .foregroundStyle(.tertiary)
-                                .frame(width: 38, alignment: .trailing)
-                        }
-                        .padding(.horizontal, 28)
-                        .frame(height: 34)
-                        .background(selected ? OutBuildTheme.selectionFill : Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
+                        Button {
                             workspace.selectedHistoryID = entry.id
                             workspace.showInspector = true
-                        }
+                        } label: {
+                            HStack(spacing: 12) {
+                                ProviderMark(actor: entry.event.actor)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(entry.event.type.replacingOccurrences(of: ".", with: " ").capitalized).font(.headline)
+                                    Text([entry.event.actor, entry.event.entity_id].compactMap { $0 }.joined(separator: "  ·  "))
+                                        .font(.callout).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing) {
+                                    Text("#\(entry.event.sequence)").monospacedDigit()
+                                    Text(OutBuildDates.shortStamp(entry.date)).font(.caption)
+                                }.foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 28).padding(.vertical, 10)
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear)
+                            .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
                         Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
                     }
                 }

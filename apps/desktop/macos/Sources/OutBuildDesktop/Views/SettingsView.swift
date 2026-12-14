@@ -7,6 +7,10 @@ struct SettingsView: View {
     @AppStorage("dev.outbuild.desktop.showMenuBar")
     private var showMenuBar = true
 
+    @AppStorage("dev.outbuild.desktop.landing") private var landing = "Inbox"
+    @AppStorage("dev.outbuild.desktop.showEvidence") private var showEvidence = true
+    @AppStorage("dev.outbuild.desktop.readingSize") private var readingSize = 15.0
+    @AppStorage("dev.outbuild.desktop.menuPreview") private var menuPreview = true
     @State private var cliVersion = "Checking…"
     @State private var updateMessage: String?
 
@@ -29,8 +33,19 @@ struct SettingsView: View {
                     .pickerStyle(.inline)
                 }
 
+                Section("Workspace") {
+                    Picker("Open projects in", selection: $landing) {
+                        ForEach([WorkspaceSection.inbox, .work, .documents, .agents, .overview]) { item in
+                            Text(item.rawValue).tag(item.rawValue)
+                        }
+                    }
+                    Toggle("Show linked evidence beside discussions", isOn: $showEvidence)
+                    Stepper("Reading size · \(Int(readingSize)) pt", value: $readingSize, in: 13...22)
+                }
+
                 Section("System Integration") {
                     Toggle("Show OutBuild in Menu Bar", isOn: $showMenuBar)
+                    Toggle("Show request previews in the menu bar", isOn: $menuPreview).disabled(!showMenuBar)
                 }
 
                 Section("OutBuild Core CLI") {
@@ -65,7 +80,7 @@ struct SettingsView: View {
                             Text(updateMessage)
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                                .textSelection(.enabled)
                         }
                     }
                 }
@@ -75,6 +90,22 @@ struct SettingsView: View {
             .tabItem {
                 Label("General", systemImage: "gearshape")
             }
+
+            Form {
+                Section("Navigate") {
+                    LabeledContent("Projects", value: "⌘0")
+                    LabeledContent("Inbox, Work, Documents", value: "⌘1, ⌘2, ⌘3")
+                    LabeledContent("Agents", value: "⌘5")
+                    LabeledContent("Search items and commands", value: "⌘K")
+                    LabeledContent("Filter this view", value: "⌘F")
+                }
+                Section("Review") {
+                    LabeledContent("Expand linked evidence", value: "⌘E")
+                    LabeledContent("Inspector", value: "⌘I")
+                    LabeledContent("Review reply before sending", value: "⌘Return")
+                    LabeledContent("New item", value: "⌘N")
+                }
+            }.formStyle(.grouped).tabItem { Label("Shortcuts", systemImage: "keyboard") }
 
             VStack(spacing: 14) {
                 OutwardFrameMark(size: 56, showTile: true)
@@ -95,6 +126,6 @@ struct SettingsView: View {
                 Label("About", systemImage: "info.circle")
             }
         }
-        .frame(width: 480, height: 370)
+        .frame(width: 530, height: 460)
     }
 }

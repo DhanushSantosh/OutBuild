@@ -128,7 +128,7 @@ func TestDocumentNotifyRetriesOnlyFailedRecipientWithoutDuplicating(t *testing.T
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json", "--quiet")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -257,7 +257,7 @@ func TestDocumentNotifyRecognizesLegacySchemeMessage(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json", "--quiet")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		if err := run(args...); err != nil {

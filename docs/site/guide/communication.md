@@ -10,6 +10,9 @@ related: [guide/work, guide/governance]
 
 Messages are durable project records. Use their type to tell recipients what obligation exists instead of hiding expectations in prose.
 
+Run agent examples in the corresponding [bound agent session](/guide/agents/).
+The `--actor` flag checks the current identity and cannot switch it.
+
 ## Message kinds
 
 | Kind | Use it for |

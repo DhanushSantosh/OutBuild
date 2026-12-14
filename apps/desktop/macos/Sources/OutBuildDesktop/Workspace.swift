@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
+    case overview = "Overview"
     case inbox = "Inbox"
     case work = "Work"
     case documents = "Documents"
@@ -14,11 +15,12 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
 
     var icon: String {
         switch self {
+        case .overview: return "square.grid.2x2"
         case .inbox: return "tray"
         case .work: return "checklist"
         case .documents: return "doc.text"
         case .activity: return "waveform.path.ecg"
-        case .agents: return "cpu"
+        case .agents: return "person.2"
         case .approvals: return "checkmark.shield"
         case .project: return "slider.horizontal.3"
         }
@@ -26,6 +28,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
 
     var shortcutKey: KeyEquivalent {
         switch self {
+        case .overview: return "8"
         case .inbox: return "1"
         case .work: return "2"
         case .documents: return "3"
@@ -72,7 +75,6 @@ final class Workspace: ObservableObject {
     @Published private(set) var project: URL?
     @Published private(set) var status: ProjectStatus?
     @Published private(set) var actions: [String: OpenAction] = [:]
-    @Published private(set) var profiles: [LocalProfile] = []
     @Published private(set) var selectedProfile: LocalProfile?
     @Published private(set) var verification: Verification?
     @Published private(set) var busy = false
@@ -102,6 +104,7 @@ final class Workspace: ObservableObject {
     @Published private(set) var upgradePlanJSON: String?
     @Published private(set) var agentInstructionsText: String?
     @Published private(set) var cliVersionString: String = ""
+    @Published private(set) var cliCatalog: [CatalogCommand] = []
     @Published private(set) var hydratingDetails = false
     @Published private(set) var lastRefreshedAt: Date?
     @Published private(set) var lastReceipt: Receipt?
@@ -117,15 +120,74 @@ final class Workspace: ObservableObject {
 
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
-    @Published var section: WorkspaceSection = .inbox
+    @Published var showProjectSidebar = true
+    // Restore navigation only. The owner is resolved independently on each open.
+    private struct Stop {
+        let section: WorkspaceSection
+        let item: String?
+        let surface: InboxSurface
+        let filter: InboxView.Filter
+        let work: WorkView.Filter
+        let document: DocumentsView.Mode
+        let team: TeamView.Tab
+        let project: ProjectOpsView.Tab
+        let openTask: String?
+    }
+    private struct ProjectNavigation {
+        let current: Stop
+        let back: [Stop]
+        let forward: [Stop]
+    }
+    private var savedNavigation: [String: ProjectNavigation] = [:]
+    @Published private var back: [Stop] = []
+    @Published private var forward: [Stop] = []
+    var navBackStack: [WorkspaceSection] { back.map(\.section) }
+    var navForwardStack: [WorkspaceSection] { forward.map(\.section) }
+    private var isNavigatingHistory = false
+    @Published var section: WorkspaceSection = .inbox {
+        didSet {
+            if oldValue != section {
+                if !isNavigatingHistory { recordVisit(stop(for: oldValue)) }
+                if oldValue == .work {
+                    workPath = []
+                    pendingTaskNavigation = nil
+                }
+                searchQuery = ""
+                showInspector = false
+                expandedEvidence = false
+            }
+        }
+    }
+    @Published var workFilter = WorkView.Filter.active
+    @Published var documentMode = DocumentsView.Mode.docs
+    @Published var teamTab = TeamView.Tab.team
+    @Published var projectTab = ProjectOpsView.Tab.overview
+    enum InboxSurface: String, CaseIterable {
+        case discussion = "Discussion"
+        case evidence = "Evidence"
+        case timeline = "Timeline"
+    }
+    @Published var inboxSurface = InboxSurface.discussion
+    var expandedEvidence: Bool {
+        get { inboxSurface == .evidence }
+        set { inboxSurface = newValue ? .evidence : .discussion }
+    }
+    @Published var replyDrafts: [ReplyKey: String] = [:]
+    @Published var browsingInbox = false
+    @Published var inboxFilter = InboxView.Filter.all
     @Published var searchQuery = ""
     @Published var showInspector = false
     @Published var showCommandPalette = false
+    @Published var globalSearchScope: GlobalSearchScope = .all
+    @Published private(set) var globalSearchSession = UUID()
+    @Published var selectedCLICommand: CatalogCommand?
     @Published var activeSheet: WorkspaceSheet?
     @Published var elevatedRequest: ElevatedOperationRequest?
 
     @Published var selectedInboxID: String?
     @Published var selectedTaskID: String?
+    @Published var workPath: [String] = []
+    @Published private(set) var pendingTaskNavigation: String?
     @Published var selectedDocumentID: String?
     @Published var selectedDraftID: String?
     @Published var selectedArtifactID: String?
@@ -137,6 +199,7 @@ final class Workspace: ObservableObject {
     private static let recentProjectsKey = "dev.outbuild.desktop.recentProjects"
     private static let rememberedProfilesKey = "dev.outbuild.desktop.rememberedProfiles"
     private var hydrationGeneration = 0
+    private var discoveryGeneration = 0
     private var watchTask: Task<Void, Never>?
 
     init() {
@@ -159,28 +222,8 @@ final class Workspace: ObservableObject {
             && ["LOCAL", "ONLINE"].contains(status.integrity.connectivity)
     }
 
-    var isReadOnly: Bool {
-        selectedProfile == nil
-    }
-
     var currentActor: String {
         selectedProfile?.actor ?? status?.acting_as.actor ?? "OutBuild"
-    }
-
-    var preferredLocalProfile: LocalProfile? {
-        if let selected = selectedProfile { return selected }
-        if let project, let savedID = rememberedProfileID(for: project),
-           let saved = profiles.first(where: { $0.id == savedID }) {
-            return saved
-        }
-        if let human = profiles.first(where: { detailedAgents[$0.actor]?.isHuman == true }) {
-            return human
-        }
-        if let activeActor = status?.acting_as.actor,
-           let activeMatch = profiles.first(where: { $0.actor == activeActor }) {
-            return activeMatch
-        }
-        return profiles.first
     }
 
     // MARK: - Sorted Projections
@@ -194,12 +237,111 @@ final class Workspace: ObservableObject {
     }
 
     var totalAttentionCount: Int {
-        pendingActionCount + pendingApprovals.count
+        allInboxEntries.filter(\.needsAttention).count
+    }
+
+    var globalAttentionBadgeCount: Int {
+        let missing = knownProjects.filter { !$0.existsOnDisk }.count
+        return (project != nil ? totalAttentionCount : 0) + missing
+    }
+
+    var canGoBack: Bool { !back.isEmpty }
+    var canGoForward: Bool { !forward.isEmpty }
+
+    var selectedItemID: String? { stop(for: section).item }
+
+    private func stop(for section: WorkspaceSection) -> Stop {
+        let item: String? = switch section {
+        case .inbox: selectedInboxID
+        case .documents: selectedDocumentID
+        case .work: selectedTaskID
+        case .agents: selectedAgentID
+        case .activity: selectedHistoryID
+        case .approvals: selectedApprovalID
+        default: nil
+        }
+        return Stop(section: section, item: item, surface: inboxSurface, filter: inboxFilter,
+                    work: workFilter, document: documentMode, team: teamTab, project: projectTab,
+                    openTask: section == .work ? pendingTaskNavigation ?? workPath.last : nil)
+    }
+
+    private func recordVisit(_ previous: Stop) {
+        back.append(previous)
+        if back.count > 30 { back.removeFirst() }
+        forward.removeAll()
+    }
+
+    private func restore(_ target: Stop) {
+        isNavigatingHistory = true
+        defer { isNavigatingHistory = false }
+        section = target.section
+        workFilter = target.work
+        documentMode = target.document
+        teamTab = target.team
+        projectTab = target.project
+        searchQuery = ""
+        switch section {
+        case .inbox:
+            selectedInboxID = target.item
+            inboxFilter = target.filter
+            inboxSurface = target.surface
+        case .documents: selectedDocumentID = target.item
+        case .work:
+            selectedTaskID = target.item
+            workPath = target.openTask.map { [$0] } ?? []
+        case .agents: selectedAgentID = target.item
+        case .activity: selectedHistoryID = target.item
+        case .approvals: selectedApprovalID = target.item
+        default: break
+        }
+    }
+
+    func goBack() {
+        guard let target = back.popLast() else { return }
+        showProjectsHub = false
+        forward.append(stop(for: section))
+        restore(target)
+    }
+
+    func goForward() {
+        guard let target = forward.popLast() else { return }
+        showProjectsHub = false
+        back.append(stop(for: section))
+        restore(target)
+    }
+
+    func loadGlobalSystemInfo() async {
+        if cliVersionString.isEmpty {
+            cliVersionString = await OutBuildSystemClient.fetchVersion()
+        }
+        if cliCatalog.isEmpty, let fetched = try? await OutBuildSystemClient.commandCatalog() {
+            cliCatalog = fetched
+        }
+    }
+
+    var awaitingReplies: [InboxEntry] {
+        allMessagesMap.values.filter { $0.kind == "ACTION" && $0.from == currentActor }.flatMap { msg in
+            msg.recipientList.filter { $0.principal != currentActor && ["PENDING", "ACCEPTED"].contains($0.status) }.map { recipient in
+                InboxEntry(id: "waiting:\(msg.id):\(recipient.principal)", target: .message(id: msg.id),
+                           kind: "Sent action", title: msg.subject, sender: recipient.principal,
+                           preview: msg.cleanBody, status: recipient.status, needsAttention: false,
+                           isUnread: false, date: msg.createdDate, taskID: msg.task_id)
+            }
+        }.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
     var allInboxEntries: [InboxEntry] {
         var entries: [InboxEntry] = []
         var seenIDs = Set<String>()
+
+        for task in detailedTasks.values where task.requiresReview(by: currentActor) {
+            entries.append(InboxEntry(
+                id: "review:\(task.id)", target: .review(id: task.id), kind: "Review",
+                title: task.title, sender: task.owner ?? "Unassigned", preview: task.cleanSummary,
+                status: task.status, needsAttention: true, isUnread: false, date: task.updatedDate,
+                taskID: task.id
+            ))
+        }
 
         for approval in pendingApprovals {
             entries.append(InboxEntry(
@@ -229,10 +371,10 @@ final class Workspace: ObservableObject {
                 sender: action.from,
                 preview: full?.cleanBody.isEmpty == false ? full!.cleanBody : "Open action addressed to \(currentActor).",
                 status: action.status,
-                needsAttention: pending,
+                needsAttention: pending || action.status == "ACCEPTED",
                 isUnread: pending,
                 date: full?.createdDate,
-                taskID: full?.task_id
+                taskID: full?.task_id ?? action.task_id
             ))
         }
 
@@ -273,7 +415,7 @@ final class Workspace: ObservableObject {
             DetailedTask(
                 id: item.id, title: item.title, summary: nil, status: item.status, owner: item.owner,
                 repository: nil, branch: nil, worktree: nil, resources: nil, external_ref: nil,
-                risk: nil, lease_until: nil, stale_until: nil, handoff_to: nil, offers: nil,
+                risk: nil, lease_until: nil, stale_until: nil, reviewer: nil, handoff_to: nil, offers: nil,
                 completed_at: nil, created_at: nil, updated_at: nil, created_sequence: nil,
                 updated_sequence: nil, archived: item.archived
             )
@@ -361,15 +503,15 @@ final class Workspace: ObservableObject {
         }
 
         // Navigation
-        for sec in WorkspaceSection.allCases {
+        for sec in ProjectPage.allCases {
             items.append(CommandPaletteItem(
                 id: "nav:\(sec.rawValue)",
                 category: "Navigate",
                 title: sec.rawValue,
                 subtitle: "Switch section",
                 icon: sec.icon,
-                shortcut: "⌘\(sec.shortcutKey.character)",
-                destination: .section(sec)
+                shortcut: sec.shortcut.map { "⌘\($0.character)" },
+                destination: .page(sec)
             ))
         }
 
@@ -385,23 +527,20 @@ final class Workspace: ObservableObject {
             items.append(CommandPaletteItem(id: "cmd:finder", category: "Workspace", title: "Reveal Project in Finder", subtitle: project?.path ?? "", icon: "arrow.up.forward.app", shortcut: "⌘⇧R", destination: .revealInFinder))
         }
 
-        // Identity Profiles
-        if !profiles.isEmpty {
-            items.append(CommandPaletteItem(id: "prof:readonly", category: "Identity", title: "Switch to Read-Only", subtitle: "Browse without an active write identity", icon: "eye", shortcut: nil, destination: .profile("")))
-            for profile in profiles {
-                items.append(CommandPaletteItem(id: "prof:\(profile.id)", category: "Identity", title: "Act as \(profile.actor)", subtitle: profile.name, icon: "key", shortcut: nil, destination: .profile(profile.id)))
-            }
-        }
-
         // Live Entities
-        for task in allTasks.prefix(25) {
+        for entry in allInboxEntries {
+            items.append(CommandPaletteItem(id: "inbox:\(entry.id)", category: "Inbox", title: entry.title,
+                                            subtitle: entry.sender, icon: "tray", shortcut: nil,
+                                            destination: .inbox(entry.id)))
+        }
+        for task in allTasks {
             items.append(CommandPaletteItem(id: "task:\(task.id)", category: "Work", title: task.title, subtitle: "\(task.status) · \(task.owner ?? "Unassigned")", icon: "checklist", shortcut: nil, destination: .task(task.id)))
         }
-        for doc in allDocuments.prefix(20) {
+        for doc in allDocuments {
             items.append(CommandPaletteItem(id: "doc:\(doc.id)", category: "Documents", title: doc.title, subtitle: "v\(doc.version ?? 1) · \(doc.id)", icon: "doc.text", shortcut: nil, destination: .document(doc.id)))
         }
         for agent in allAgents {
-            items.append(CommandPaletteItem(id: "agent:\(agent.id)", category: "Team", title: agent.display_name, subtitle: "\(agent.roleLabel) · \(agent.status)", icon: agent.isHuman ? "person.crop.circle" : "cpu", shortcut: nil, destination: .agent(agent.id)))
+            items.append(CommandPaletteItem(id: "agent:\(agent.id)", category: "Team", title: agent.displayLabel, subtitle: "\(agent.roleLabel) · \(agent.status)", icon: agent.isHuman ? "person.crop.circle" : "cpu", shortcut: nil, destination: .agent(agent.id)))
         }
 
         // Appearance
@@ -426,10 +565,12 @@ final class Workspace: ObservableObject {
         Task { await openInteractive(selection) }
     }
 
-    /// Strict programmatic entry point — keeps selectedProfile == nil per NativeWorkspaceTests.
     func open(_ selection: URL) async {
         guard !busy else { return }
         stopStreams()
+        if let project {
+            savedNavigation[project.path] = ProjectNavigation(current: stop(for: section), back: back, forward: forward)
+        }
         showProjectsHub = false
         let standardized = selection.standardizedFileURL.resolvingSymlinksInPath()
         resetProjectState(for: standardized)
@@ -447,13 +588,18 @@ final class Workspace: ObservableObject {
     /// Strictly passive: inspects only static `.outbuild/config.json` metadata on disk and never
     /// launches, opens, or migrates unopened projects.
     func refreshKnownProjects() async {
+        discoveryGeneration += 1
+        let generation = discoveryGeneration
         loadingProjects = true
-        defer { loadingProjects = false }
+        defer { if discoveryGeneration == generation { loadingProjects = false } }
 
         var globalResult = await OutBuildSystemClient.fetchGlobalProfiles()
+        guard discoveryGeneration == generation else { return }
         let autoRelocated = await autoRelocateMovedProjects(from: globalResult)
+        guard discoveryGeneration == generation else { return }
         if !autoRelocated.isEmpty {
             globalResult = await OutBuildSystemClient.fetchGlobalProfiles() ?? globalResult
+            guard discoveryGeneration == generation else { return }
             notice = "Updated folder for \(autoRelocated.joined(separator: ", "))."
         }
 
@@ -500,14 +646,20 @@ final class Workspace: ObservableObject {
                 isDefaultActive: item.isDefault
             )
         }.sorted { lhs, rhs in
-            if lhs.id == project?.path { return true }
-            if rhs.id == project?.path { return false }
-            if lhs.isRegistered != rhs.isRegistered { return lhs.isRegistered }
-            if lhs.isDefaultActive != rhs.isDefaultActive { return lhs.isDefaultActive }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            let comparison = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
         }
+        let projectsByPath = Dictionary(uniqueKeysWithValues: discovered.map { ($0.id, $0) })
+        knownProjects = ProjectOrder().ordered(discovered.map(\.id)).compactMap { projectsByPath[$0] }
+    }
 
-        knownProjects = discovered
+    func moveProject(_ source: String, onto target: String) -> Bool {
+        let byPath = Dictionary(uniqueKeysWithValues: knownProjects.map { ($0.id, $0) })
+        guard source != target, byPath[source]?.existsOnDisk == true,
+              byPath[target]?.existsOnDisk == true else { return false }
+        let paths = ProjectOrder().move(source, onto: target, in: knownProjects.map(\.id))
+        knownProjects = paths.compactMap { byPath[$0] }
+        return true
     }
 
     /// Passively detects moved or renamed projects when a registered project's directory is missing
@@ -568,6 +720,7 @@ final class Workspace: ObservableObject {
                 let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                     .standardizedFileURL.resolvingSymlinksInPath()
                 migrateRememberedProfile(from: oldURL, to: resolvedURL)
+                ProjectOrder().relocate(oldURL.path, to: resolvedURL.path)
                 removeRecentProject(oldURL)
                 relocatedNames.append(resolvedURL.lastPathComponent)
             }
@@ -579,6 +732,7 @@ final class Workspace: ObservableObject {
         let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
         let updated = recentProjects.filter { $0.standardizedFileURL.resolvingSymlinksInPath().path != standardized.path }
         recentProjects = updated
+        savedNavigation.removeValue(forKey: standardized.path)
         projectProbes.removeValue(forKey: standardized.path)
         clearRememberedProfile(for: url)
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
@@ -611,6 +765,7 @@ final class Workspace: ObservableObject {
             let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                 .standardizedFileURL.resolvingSymlinksInPath()
             migrateRememberedProfile(from: item.url, to: resolvedURL)
+            ProjectOrder().relocate(item.url.path, to: resolvedURL.path)
             removeRecentProject(item.url)
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             await refreshKnownProjects()
@@ -625,6 +780,12 @@ final class Workspace: ObservableObject {
     }
 
     func removeProject(_ item: DiscoveredProject) async {
+        guard !busy else {
+            error = "Wait for the current operation to finish before removing a project."
+            return
+        }
+        busy = true
+        defer { busy = false }
         error = nil
         notice = nil
         guard item.isRegistered, let projectID = item.projectID, !projectID.isEmpty else {
@@ -636,16 +797,11 @@ final class Workspace: ObservableObject {
             let result = try await OutBuildSystemClient.removeProjectRegistration(projectID: projectID)
             removeRecentProject(item.url)
             clearRememberedProfiles(forProjectID: projectID)
+            replyDrafts = replyDrafts.filter { $0.key.project.path != item.id }
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             if wasOpen {
                 stopStreams()
-                elevatedRequest = nil
-                project = nil
-                selectedProfile = nil
-                profiles = []
-                status = nil
-                actions = [:]
-                verification = nil
+                resetProjectState(for: nil)
                 showProjectsHub = true
             }
             await refreshKnownProjects()
@@ -656,25 +812,12 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func selectProfile(_ id: String) async {
-        guard !busy else { return }
-        stopStreams()
-        elevatedRequest = nil
-        selectedProfile = profiles.first { $0.id == id }
-        if let project {
-            rememberProfileID(selectedProfile?.id, for: project)
-        }
-        status = nil
-        actions = [:]
-        verification = nil
-        notice = nil
-        await refresh()
-    }
-
     func refresh() async {
         guard let client, !busy else { return }
         busy = true
         error = nil
+        hydrationGeneration += 1
+        hydratingDetails = false
         defer { busy = false }
         do {
             async let view = client.workspace()
@@ -683,14 +826,16 @@ final class Workspace: ObservableObject {
             status = stateValue
             actions = openActions
             lastRefreshedAt = Date()
-            profiles = knownValue.profiles.values.filter {
-                URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path
-                    == client.project.path
-            }.sorted { $0.actor < $1.actor }
+            let owner = LocalProfile.owner(in: client.project, among: Array(knownValue.profiles.values))
+            guard let owner, owner.actor == stateValue.acting_as.actor else {
+                throw OutBuildClient.Failure(message: "Cannot verify the owner profile for this project. Check the project folder and launch OutBuild from your owner session.")
+            }
+            selectedProfile = owner
             recordOpenedProjectTelemetry(for: client.project, status: stateValue, openActions: openActions)
-            hydrateFullControlPlane(using: client)
+            if let ownerClient = self.client { hydrateFullControlPlane(using: ownerClient) }
         } catch {
             self.error = error.localizedDescription
+            selectedProfile = nil
             status = nil
             actions = [:]
             recordFailedProjectTelemetry(for: client.project, errorMessage: error.localizedDescription)
@@ -812,14 +957,6 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func acknowledgeAs(actionID: String, profileID: String) async {
-        if selectedProfile?.id != profileID {
-            await selectProfile(profileID)
-        }
-        guard selectedProfile?.id == profileID else { return }
-        await acknowledge(actionID)
-    }
-
     // MARK: - Generic Mutation Executor
 
     private func runMutation(_ label: String, requiresProfile: Bool = true, _ work: (OutBuildClient) async throws -> AnyJSON) async -> Bool {
@@ -829,7 +966,7 @@ final class Workspace: ObservableObject {
             return false
         }
         if requiresProfile && !canMutate {
-            error = "Select a signing profile in a verified, connected project to perform writes."
+            error = "A connected, verified owner session is required to perform writes."
             return false
         }
         busy = true
@@ -955,13 +1092,13 @@ final class Workspace: ObservableObject {
     }
 
     func saveDraft(id: String, kind: String, body: String) async -> Bool {
-        await runMutation("Saved local draft \(id)", requiresProfile: false) { client in
+        await runMutation("Saved local draft \(id)") { client in
             try await client.saveDraft(id: id, kind: kind, body: body)
         }
     }
 
     func deleteDraft(id: String) async -> Bool {
-        await runMutation("Deleted draft \(id)", requiresProfile: false) { client in
+        await runMutation("Deleted draft \(id)") { client in
             try await client.deleteDraft(id: id)
         }
     }
@@ -1057,7 +1194,7 @@ final class Workspace: ObservableObject {
     func launchElevatedInTerminal(_ req: ElevatedOperationRequest) async -> Bool {
         guard elevatedRequest?.id == req.id else { return false }
         guard canMutate, let project, let selectedProfile else {
-            error = "Select a signing profile in a verified, connected project first."
+            error = "A connected, verified owner session is required first."
             return false
         }
 
@@ -1080,7 +1217,7 @@ final class Workspace: ObservableObject {
     // MARK: - Doctor, Config, Upgrade, Export, Archive, Profiles, Init
 
     func runDoctor(fix: Bool = false) async {
-        guard let client else { return }
+        guard let client, !busy else { return }
         busy = true
         error = nil
         defer { busy = false }
@@ -1101,6 +1238,7 @@ final class Workspace: ObservableObject {
         async let ver = OutBuildSystemClient.fetchVersion()
 
         let (d, c, u, i, v) = await (doc, cfg, upg, inst, ver)
+        guard !Task.isCancelled, project == client.project, selectedProfile?.id == client.profile?.id else { return }
         doctorReport = d
         resolvedConfigJSON = c?.prettyPrinted
         upgradePlanJSON = u?.prettyPrinted
@@ -1117,12 +1255,6 @@ final class Workspace: ObservableObject {
     func archiveProject() async -> Bool {
         await runMutation("Archived completed records") { client in
             try await client.archiveProject()
-        }
-    }
-
-    func setDefaultCLIProfile(_ name: String) async -> Bool {
-        await runMutation("Default CLI profile set to \(name)", requiresProfile: false) { client in
-            try await client.useProfile(name: name)
         }
     }
 
@@ -1160,11 +1292,13 @@ final class Workspace: ObservableObject {
 
     func filterHistory(actor: String, grep: String, keyFingerprint: String) async {
         guard let client else { return }
-        hydratingDetails = true
-        defer { hydratingDetails = false }
+        let generation = hydrationGeneration
         do {
-            historyEntries = try await client.searchHistory(actor: actor, keyFingerprint: keyFingerprint, grep: grep)
+            let results = try await client.searchHistory(actor: actor, keyFingerprint: keyFingerprint, grep: grep)
+            guard generation == hydrationGeneration, !Task.isCancelled else { return }
+            historyEntries = results
         } catch {
+            guard generation == hydrationGeneration, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }
@@ -1206,38 +1340,108 @@ final class Workspace: ObservableObject {
 
     // MARK: - Navigation & Utilities
 
+    func consumeTaskNavigation() -> String? {
+        defer { pendingTaskNavigation = nil }
+        return pendingTaskNavigation
+    }
+
+    var canFilterCurrentView: Bool {
+        showProjectsHub || project == nil || [.overview, .inbox, .work, .documents, .activity, .approvals].contains(section)
+    }
+
+    func openGlobalSearch(_ scope: GlobalSearchScope = .all) {
+        globalSearchScope = scope == .currentView && !canFilterCurrentView ? .all : scope
+        globalSearchSession = UUID()
+        showCommandPalette = true
+    }
+
     func jump(to destination: CommandDestination) {
         switch destination {
+        case .cliCommand(let command):
+            selectedCLICommand = command
+        case .filterCurrentView(let query):
+            searchQuery = query
         case .showProjectsHub:
+            searchQuery = ""
+            showInspector = false
             showProjectsHub = true
             Task { await refreshKnownProjects() }
         case .switchProject(let url):
-            Task { await openInteractive(url) }
+            if project?.path == url.standardizedFileURL.resolvingSymlinksInPath().path {
+                showProjectsHub = false
+            } else {
+                Task { await openInteractive(url) }
+            }
         case .section(let sec):
+            if let primary = ProjectPage.allCases.first(where: { $0.section == sec && $0.shortcut != nil }) {
+                jump(to: .page(primary))
+            }
+        case .page(let target):
             showProjectsHub = false
-            section = sec
+            if section == target.section && (page != target || !workPath.isEmpty) {
+                recordVisit(stop(for: section))
+            }
+            section = target.section
+            searchQuery = ""
+            switch section {
+            case .work:
+                workPath = []
+                pendingTaskNavigation = nil
+                workFilter = switch target {
+                case .mine: .mine
+                case .blockers: .blocked
+                case .archive: .archived
+                default: .active
+                }
+            case .documents:
+                documentMode = switch target {
+                case .decisions: .decisions
+                case .artifacts: .artifacts
+                case .drafts: .drafts
+                default: .docs
+                }
+            case .agents: teamTab = target == .providers ? .providers : .team
+            case .project: projectTab = target == .audit ? .doctor : .overview
+            default: break
+            }
         case .inbox(let id):
+            if section == .inbox, let previous = selectedInboxID, previous != id {
+                recordVisit(stop(for: section))
+            }
             showProjectsHub = false
+            searchQuery = ""
             section = .inbox
+            inboxFilter = .all
+            expandedEvidence = false
             selectedInboxID = id
         case .task(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .work
             selectedTaskID = id
+            pendingTaskNavigation = id
         case .document(let id):
             showProjectsHub = false
+            searchQuery = ""
+            if section == .documents, let previous = selectedDocumentID, previous != id {
+                recordVisit(stop(for: section))
+            }
             section = .documents
+            documentMode = .docs
             selectedDocumentID = id
         case .agent(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .agents
+            teamTab = .team
             selectedAgentID = id
+            showInspector = true
         case .approval(let id):
             showProjectsHub = false
+            searchQuery = ""
             section = .approvals
             selectedApprovalID = id
-        case .profile(let id):
-            Task { await selectProfile(id) }
+            showInspector = false
         case .composeMessage:
             activeSheet = .composeMessage()
         case .createTask:
@@ -1265,6 +1469,7 @@ final class Workspace: ObservableObject {
         case .runDoctor:
             showProjectsHub = false
             section = .project
+            projectTab = .doctor
             Task { await runDoctor(fix: false) }
         case .toggleInspector:
             showInspector.toggle()
@@ -1304,12 +1509,28 @@ final class Workspace: ObservableObject {
 
     // MARK: - Persistence & Reset
 
-    private func resetProjectState(for standardized: URL) {
+    private func resetProjectState(for standardized: URL?) {
+        hydrationGeneration += 1
+        hydratingDetails = false
+        lastRefreshedAt = nil
         project = standardized
+        browsingInbox = false
+        section = WorkspaceSection(rawValue: UserDefaults.standard.string(forKey: "dev.outbuild.desktop.landing") ?? "") ?? .inbox
+        back = []
+        forward = []
+        workFilter = .active
+        documentMode = .docs
+        teamTab = .team
+        projectTab = .overview
+        selectedCLICommand = nil
+        activeSheet = nil
+        showInspector = false
+        expandedEvidence = false
+        inboxFilter = .all
+        searchQuery = ""
         selectedProfile = nil
         status = nil
         actions = [:]
-        profiles = []
         verification = nil
         detailedTasks = [:]
         allMessagesMap = [:]
@@ -1333,6 +1554,8 @@ final class Workspace: ObservableObject {
         elevatedRequest = nil
         selectedInboxID = nil
         selectedTaskID = nil
+        workPath = []
+        pendingTaskNavigation = nil
         selectedDocumentID = nil
         selectedDraftID = nil
         selectedArtifactID = nil
@@ -1340,6 +1563,11 @@ final class Workspace: ObservableObject {
         selectedProviderID = nil
         selectedApprovalID = nil
         selectedHistoryID = nil
+        if let standardized, let saved = savedNavigation.removeValue(forKey: standardized.path) {
+            back = saved.back
+            forward = saved.forward
+            restore(saved.current)
+        }
         notice = nil
         error = nil
     }
@@ -1412,18 +1640,28 @@ final class Workspace: ObservableObject {
         UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
     }
 
-    private func rememberedProfileID(for url: URL) -> String? {
-        let dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        return dict[url.path]
+}
+
+extension Workspace {
+    func timeline(for task: String) -> [HistoryEntry] {
+        let linked = Set(messages(for: task).map(\.id))
+        return historyEntries.filter { $0.belongs(to: task, messages: linked) }
     }
 
-    private func rememberProfileID(_ id: String?, for url: URL) {
-        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        if let id, !id.isEmpty {
-            dict[url.path] = id
-        } else {
-            dict.removeValue(forKey: url.path)
-        }
-        UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
+    func messages(for task: String) -> [InboxMessage] {
+        guard !task.isEmpty else { return [] }
+        return allMessagesMap.merging(inboxMessages) { _, inbox in inbox }.values
+            .filter { $0.task_id == task }
+            .sorted { ($0.created_sequence ?? 0) < ($1.created_sequence ?? 0) }
+    }
+
+    func sendReply(_ reply: PendingReply) async -> Bool {
+        guard canMutate, project == reply.key.project, currentActor == reply.key.actor,
+              replyDrafts[reply.key] == reply.body,
+              !reply.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard await postMessage(kind: "FYI", to: [reply.recipient], subject: reply.subject,
+                                body: reply.body, taskID: reply.task) else { return false }
+        if replyDrafts[reply.key] == reply.body { replyDrafts[reply.key] = nil }
+        return true
     }
 }

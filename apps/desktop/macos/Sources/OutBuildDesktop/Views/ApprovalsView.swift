@@ -9,6 +9,7 @@ struct ApprovalsView: View {
     }
 
     @ObservedObject var workspace: Workspace
+    @State private var rejecting: DetailedApproval?
     @State private var filter: Filter = .pending
 
     private var approvals: [DetailedApproval] {
@@ -25,6 +26,7 @@ struct ApprovalsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            PageHeading("Approvals", "Check the requester and affected scope before signing.")
             HStack {
                 QuietFilterTabs(
                     options: Filter.allCases,
@@ -63,32 +65,47 @@ struct ApprovalsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(approvals) { ap in
-                            approvalRow(ap)
-                            Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(approvals) { ap in
+                                approvalRow(ap).id(ap.id)
+                                Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+                            }
                         }
                     }
+                    .outbuildScrollEdge(.top)
+                    .onChange(of: approvals.map(\.id), initial: true) {
+                        if let id = workspace.selectedApprovalID { reader.scrollTo(id, anchor: .center) }
+                    }
+                    .onChange(of: workspace.selectedApprovalID) {
+                        if let id = workspace.selectedApprovalID { reader.scrollTo(id, anchor: .center) }
+                    }
                 }
-                .outbuildScrollEdge(.top)
             }
         }
         .background(OutBuildTheme.windowCanvas)
+        .onChange(of: workspace.selectedApprovalID, initial: true) {
+            if let id = workspace.selectedApprovalID, workspace.allApprovals.contains(where: { $0.id == id && $0.status != "PENDING" }) { filter = .all }
+        }
+        .alert("Reject approval?", isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } }), presenting: rejecting) { request in
+            Button("Reject", role: .destructive) { Task { _ = await workspace.rejectApproval(id: request.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.action + " · " + $0.id) }
     }
 
     private func approvalRow(_ ap: DetailedApproval) -> some View {
         let selected = workspace.selectedApprovalID == ap.id
         return HStack(alignment: .center, spacing: 14) {
+            ProviderMark(actor: ap.requester ?? "")
             StatusGlyph(status: ap.status, size: 13)
-                .frame(width: 16)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(ap.action)
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(ap.tier.capitalized)
                         .font(.system(size: 11))
                         .foregroundStyle(ap.tier == "HUMAN" ? OutBuildTheme.caution : .secondary)
@@ -97,7 +114,10 @@ struct ApprovalsView: View {
                 Text(ap.reason ?? "Requested by \(ap.requester ?? "agent")")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !ap.affectedList.isEmpty {
+                    Text(ap.affectedList.joined(separator: "\n")).font(.caption.monospaced()).textSelection(.enabled)
+                }
 
                 HStack(spacing: 8) {
                     Text(ap.id)
@@ -118,12 +138,10 @@ struct ApprovalsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if ap.status == "PENDING" {
-                HStack(spacing: 8) {
-                    Button("Reject") {
-                        Task { _ = await workspace.rejectApproval(id: ap.id) }
-                    }
+                VStack(spacing: 8) {
+                    Button("Reject…") { rejecting = ap }
                     .controlSize(.small)
-                    .disabled(workspace.busy || workspace.isReadOnly)
+                    .disabled(!workspace.canMutate)
 
                     Button("Approve…") {
                         workspace.promptElevated(
@@ -134,6 +152,7 @@ struct ApprovalsView: View {
                         )
                     }
                     .outbuildGlassButton(prominent: true)
+                    .disabled(!workspace.canMutate)
                     .controlSize(.small)
                 }
             } else {

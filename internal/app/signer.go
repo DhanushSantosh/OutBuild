@@ -49,7 +49,7 @@ func (c *cli) reconcileProfiles(cfg store.Config, user *identity.UserConfig) err
 		}
 		return u.ClearAgentPrimary()
 	}
-	if c.actorResolution.Source == identity.ActorSourcePrimaryProfile && apply(user) {
+	if apply(user) {
 		for _, warning := range user.Warnings {
 			fmt.Fprintln(c.err, "warning: "+warning)
 		}
@@ -68,40 +68,29 @@ func (c *cli) reconcileProfiles(cfg store.Config, user *identity.UserConfig) err
 	})
 }
 
-// configureSigner refuses signatures an agent process must not make (RFC
-// 0051). A launch-bound process signs only as its bound actor, in its bound
-// project. An unbound process that carries an agent marker, or serves MCP,
-// must name its identity with --actor and never falls through to the
-// owner. In both cases the signer must be a registered agent. An ordinary
-// terminal is unrestricted here; the authority still verifies every key and
-// authorizes every action.
-func (c *cli) configureSigner(cfg store.Config, binding identity.LaunchBinding, mcp bool) {
+// Install the same signing boundary for terminal, desktop, TUI and MCP.
+func (c *cli) configureSigner(cfg store.Config, binding identity.LaunchBinding, command string) {
 	marker := identity.AgentMarker()
-	if mcp && marker == "" {
-		marker = "an MCP connection"
+	if command == "mcp" {
+		marker = "MCP"
 	}
-	if !binding.Bound() && marker == "" {
-		return
-	}
-	source := c.actorResolution.Source
-	resolvedActor := c.actor
 	state := c.svc.State
+	sessionActor := c.actor
 	c.svc.CheckSigner = func(actor string, registering model.PrincipalType) error {
-		if binding.Bound() {
-			if binding.Project != cfg.ProjectID {
-				return fmt.Errorf("refusing to sign as %q: this process is launch-bound to project %s, not %s", actor, binding.Project, cfg.ProjectID)
+		if !binding.Bound() {
+			if marker != "" {
+				return fmt.Errorf("agent process (%s) requires OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID to write (see outbuild agent env)", marker)
 			}
-			if actor != binding.Actor {
-				return fmt.Errorf("refusing to sign as %q: this process is launch-bound to %q", actor, binding.Actor)
+			// Owner provisioning generates a fresh key and rejects existing IDs.
+			ownerWrite := actor == cfg.Owner && registering == ""
+			provisioning := (command == "register" || command == "tui") && registering != "" && actor != cfg.Owner
+			if sessionActor == cfg.Owner && (ownerWrite || provisioning) {
+				return nil
 			}
-		} else {
-			selfRegistration := registering == model.PrincipalAgent && actor != cfg.Owner && source == identity.ActorSourceProjectOwner
-			if !selfRegistration && source != identity.ActorSourceFlag && source != identity.ActorSourceProfileFlag {
-				return fmt.Errorf("refusing to sign as %q: this is an agent process (%s), so it must name its own identity; launch it with OUTBUILD_ACTOR (see `outbuild agent env`) or pass --actor", actor, marker)
-			}
-			if !selfRegistration && actor != resolvedActor {
-				return fmt.Errorf("refusing to sign as %q: this command resolved %q", actor, resolvedActor)
-			}
+			return fmt.Errorf("owner sessions cannot sign as %q. Launch agents with OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID", actor)
+		}
+		if binding.Project != cfg.ProjectID || actor != binding.Actor {
+			return fmt.Errorf("this process is launch-bound to %q in project %s", binding.Actor, binding.Project)
 		}
 		if registering == model.PrincipalAgent && actor != cfg.Owner {
 			return nil
@@ -116,4 +105,5 @@ func (c *cli) configureSigner(cfg store.Config, binding identity.LaunchBinding, 
 		}
 		return nil
 	}
+	c.svc.CheckDraftWrite = func() error { return c.svc.CheckSigner(sessionActor, "") }
 }

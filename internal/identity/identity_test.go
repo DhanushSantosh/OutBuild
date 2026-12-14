@@ -117,6 +117,7 @@ func TestResolveActorPrecedence(t *testing.T) {
 	config := UserConfig{
 		ActiveProfile: "project:alex",
 		Profiles: map[string]Profile{
+			"project:owner":  {Name: "project:owner", ProjectID: "project", Actor: "owner", PrincipalType: PrincipalTypeHuman},
 			"project:alex":   {Name: "project:alex", ProjectID: "project", Actor: "alex", PrincipalType: PrincipalTypeHuman},
 			"project:claude": {Name: "project:claude", ProjectID: "project", Actor: "claude", PrincipalType: PrincipalTypeAgent},
 			"other:sam":      {Name: "other:sam", ProjectID: "other", Actor: "sam", PrincipalType: PrincipalTypeHuman},
@@ -129,12 +130,12 @@ func TestResolveActorPrecedence(t *testing.T) {
 		actor, source string
 	}{
 		{"launch binding beats everything", func(r *ActorResolutionRequest) {
-			r.Binding = LaunchBinding{Actor: "claude"}
-			r.ExplicitActor = "someone-else"
+			r.Binding = LaunchBinding{Actor: "claude", Project: "project"}
+			r.ExplicitActor = "claude"
 		}, "claude", ActorSourceLaunchBinding},
-		{"explicit actor", func(r *ActorResolutionRequest) { r.ExplicitActor = "codex" }, "codex", ActorSourceFlag},
-		{"deprecated profile flag", func(r *ActorResolutionRequest) { r.ExplicitProfile = "project:claude" }, "claude", ActorSourceProfileFlag},
-		{"human primary profile", func(*ActorResolutionRequest) {}, "alex", ActorSourcePrimaryProfile},
+		{"explicit actor", func(r *ActorResolutionRequest) { r.ExplicitActor = "owner" }, "owner", ActorSourceFlag},
+		{"deprecated profile flag", func(r *ActorResolutionRequest) { r.ExplicitProfile = "project:owner" }, "owner", ActorSourceProfileFlag},
+		{"other human primary ignored", func(*ActorResolutionRequest) {}, "owner", ActorSourceProjectOwner},
 		{"agent primary profile is never used", func(r *ActorResolutionRequest) {
 			r.UserConfig.ActiveProfile = "project:claude"
 		}, "owner", ActorSourceProjectOwner},

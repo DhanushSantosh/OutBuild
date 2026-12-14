@@ -6,14 +6,14 @@ struct WorkView: View {
     enum Filter: String, CaseIterable, Identifiable {
         case active = "Active"
         case mine = "Mine"
+        case blocked = "Blocked"
         case all = "All"
         case archived = "Archived"
         var id: String { rawValue }
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var filter: Filter = .active
-    @State private var navPath: [String] = []
+    private var filter: Filter { workspace.workFilter }
     @State private var offerSheetTaskID: String?
     @State private var handoffSheetTaskID: String?
     @State private var reviewSheetTaskID: String?
@@ -25,6 +25,8 @@ struct WorkView: View {
             base = workspace.allTasks.filter { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" }
         case .mine:
             base = workspace.allTasks.filter { !$0.isArchived && $0.owner == workspace.currentActor }
+        case .blocked:
+            base = workspace.allTasks.filter { $0.status == "BLOCKED" }
         case .all:
             base = workspace.allTasks.filter { !$0.isArchived }
         case .archived:
@@ -65,18 +67,20 @@ struct WorkView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $navPath) {
+        NavigationStack(path: $workspace.workPath) {
             VStack(spacing: 0) {
+                PageHeading(workspace.page.rawValue, "Follow tasks from assignment through review.")
                 // Clean Linear-style header bar
                 HStack(spacing: 12) {
                     QuietFilterTabs(
                         options: Filter.allCases,
-                        selection: $filter,
+                        selection: $workspace.workFilter,
                         label: \.rawValue,
                         count: {
                             switch $0 {
                             case .active: return workspace.allTasks.filter { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" }.count
                             case .mine: return workspace.allTasks.filter { !$0.isArchived && $0.owner == workspace.currentActor }.count
+                            case .blocked: return workspace.allTasks.filter { $0.status == "BLOCKED" }.count
                             case .all: return workspace.allTasks.filter { !$0.isArchived }.count
                             case .archived: return workspace.allTasks.filter(\.isArchived).count
                             }
@@ -136,7 +140,20 @@ struct WorkView: View {
                         onHandoff: { handoffSheetTaskID = task.id },
                         onReview: { reviewSheetTaskID = task.id }
                     )
+                } else if workspace.hydratingDetails {
+                    ProgressView("Loading task…")
+                } else {
+                    ContentUnavailableView {
+                        Label("Task unavailable", systemImage: "checklist")
+                    } actions: {
+                        Button("All Work") { workspace.workPath = [] }
+                    }
                 }
+            }
+        }
+        .onChange(of: workspace.pendingTaskNavigation, initial: true) {
+            if let taskID = workspace.consumeTaskNavigation() {
+                workspace.workPath = [taskID]
             }
         }
         .sheet(item: Binding(
@@ -159,56 +176,32 @@ struct WorkView: View {
         }
     }
 
-    /// Linear-benchmarked single-line 36pt operational scan row.
     private func taskRow(_ task: DetailedTask) -> some View {
         let selected = workspace.selectedTaskID == task.id
-        return HStack(spacing: 11) {
-            StatusGlyph(status: task.status, size: 13)
-                .frame(width: 16)
-
-            Text(task.id)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 170, alignment: .leading)
-
-            Text(task.title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let branch = task.branch, !branch.isEmpty {
-                Text(branch)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 160, alignment: .trailing)
-            }
-
-            Text(task.owner ?? "Unassigned")
-                .font(.system(size: 12))
-                .foregroundStyle(task.owner == nil ? .tertiary : .secondary)
-                .lineLimit(1)
-                .frame(width: 92, alignment: .trailing)
-
-            Text(OutBuildDates.shortStamp(task.updatedDate))
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(width: 34, alignment: .trailing)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.quaternary)
-        }
-        .padding(.horizontal, 28)
-        .frame(height: 36)
-        .background(selected ? OutBuildTheme.selectionFill : Color.clear)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        return Button {
             workspace.selectedTaskID = task.id
-            navPath = [task.id]
+            workspace.workPath = [task.id]
+        } label: {
+            HStack(spacing: 12) {
+                StatusGlyph(status: task.status)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(task.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text([task.id, task.branch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if let owner = task.owner { ProviderMark(actor: owner) }
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(task.owner ?? "Unassigned")
+                    Text(OutBuildDates.shortStamp(task.updatedDate)).font(.caption)
+                }.foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 28).padding(.vertical, 12)
+            .background(selected ? OutBuildTheme.selectionFill : Color.clear)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .contextMenu {
             taskContextMenu(task)
         }
@@ -218,7 +211,7 @@ struct WorkView: View {
     private func taskContextMenu(_ task: DetailedTask) -> some View {
         Button("Open Details") {
             workspace.selectedTaskID = task.id
-            navPath = [task.id]
+            workspace.workPath = [task.id]
         }
         Button("Inspect Metadata") {
             workspace.selectedTaskID = task.id
@@ -287,7 +280,7 @@ private struct TaskDetailView: View {
                     }
 
                     Text(task.title)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.largeTitle.bold())
                         .textSelection(.enabled)
                 }
 
@@ -300,6 +293,21 @@ private struct TaskDetailView: View {
                 } else {
                     MarkdownDocumentView(markdown: task.cleanSummary) { code in
                         workspace.copyToClipboard(code, label: "code")
+                    }
+                }
+
+                if let owner = task.owner {
+                    Button { workspace.jump(to: .agent(owner)) } label: {
+                        HStack { ProviderMark(actor: owner); Text("View \(owner)’s work") }
+                    }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal)
+                }
+                let linked = workspace.allInboxEntries.filter { $0.taskID == task.id && $0.target != .review(id: task.id) }
+                if !linked.isEmpty {
+                    Text("Inbox discussion").font(.headline)
+                    ForEach(linked) { entry in
+                        Button { workspace.jump(to: .inbox(entry.id)) } label: {
+                            HStack { ProviderMark(actor: entry.sender); Text(entry.title); Spacer(); Text(entry.sender).foregroundStyle(.secondary) }
+                        }.buttonStyle(.plain)
                     }
                 }
 
@@ -322,7 +330,7 @@ private struct TaskDetailView: View {
 
                 // Clean transition controls
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Lifecycle Actions")
+                    Text("Update Task")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.secondary)
 
@@ -330,7 +338,8 @@ private struct TaskDetailView: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 480)
 
-                    HStack(spacing: 8) {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
                         Button("Claim") { Task { _ = await workspace.claimTask(id: task.id) } }
                         Button("Start") { run("start") }
                         Button("Renew") { Task { _ = await workspace.renewTask(id: task.id, progress: note) } }
@@ -352,7 +361,9 @@ private struct TaskDetailView: View {
                         }
                         .fixedSize()
                     }
-                    .disabled(workspace.busy || workspace.isReadOnly)
+                        .padding(.vertical, 6)
+                    }
+                    .disabled(!workspace.canMutate || task.isArchived || ["CANCELLED", "COMPLETED"].contains(task.status))
                 }
             }
             .frame(maxWidth: 700, alignment: .leading)
@@ -392,7 +403,7 @@ private struct TaskOfferSheet: View {
                 .font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Recipient", selection: $target) {
-                ForEach(workspace.allAgents) { Text($0.display_name).tag($0.id) }
+                ForEach(workspace.allAgents) { Text($0.displayLabel).tag($0.id) }
             }
             HStack {
                 Button("Cancel") { dismiss() }
@@ -433,7 +444,7 @@ private struct TaskReviewSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Reviewer", selection: $reviewer) {
                 ForEach(candidates) { agent in
-                    Text(agent.role.map { "\(agent.display_name) (\($0.lowercased()))" } ?? agent.display_name).tag(agent.id)
+                    Text(agent.role.map { "\(agent.displayLabel) (\($0.lowercased()))" } ?? agent.displayLabel).tag(agent.id)
                 }
             }
             Text("High-risk tasks, and projects that require review, need an owner or orchestrator.")
@@ -473,7 +484,7 @@ private struct TaskHandoffSheet: View {
                 .font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Handoff To", selection: $target) {
-                ForEach(workspace.allAgents) { Text($0.display_name).tag($0.id) }
+                ForEach(workspace.allAgents) { Text($0.displayLabel).tag($0.id) }
             }
             TextField("Handoff summary", text: $summary)
                 .textFieldStyle(.roundedBorder)

@@ -305,6 +305,9 @@ func (c *cli) agentEnvCmd() *cobra.Command {
 		} else if e = model.RegistrableProviders(state).ValidateAgentActorID(id); e != nil {
 			return e
 		}
+		if c.actorResolution.Source == identity.ActorSourceLaunchBinding && id != c.actor {
+			return fmt.Errorf("this process is launch-bound to %q", c.actor)
+		}
 		env := identity.LaunchEnvironment(cfg.ProjectID, id)
 		if c.json {
 			return c.emit("agent.env", map[string]any{"actor": id, "project_id": cfg.ProjectID, "registered": registered, "env": env})

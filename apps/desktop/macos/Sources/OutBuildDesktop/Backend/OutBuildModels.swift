@@ -132,6 +132,7 @@ struct DetailedTask: Decodable, Identifiable, Hashable, Sendable {
     let risk: String?
     let lease_until: String?
     let stale_until: String?
+    let reviewer: String?
     let handoff_to: String?
     let offers: [TaskOffer]?
     let completed_at: String?
@@ -302,6 +303,11 @@ struct DetailedAgent: Decodable, Identifiable, Hashable, Sendable {
     let created_at: String?
     let updated_at: String?
 
+    var displayLabel: String {
+        let name = display_name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? id : name
+    }
+
     var isHuman: Bool { (principal_type ?? "").uppercased() == "HUMAN" }
     var scopeList: [String] { scopes ?? [] }
     var capabilityList: [String] { capabilities ?? [] }
@@ -357,6 +363,12 @@ struct HistoryEntry: Decodable, Identifiable, Hashable, Sendable {
 
     let event: Event
     let receipt: AuthorityReceipt?
+
+    func belongs(to task: String, messages: Set<String>) -> Bool {
+        guard !task.isEmpty, let id = event.entity_id else { return false }
+        return (event.type.hasPrefix("task.") && id == task)
+            || (event.type.hasPrefix("message.") && messages.contains(id))
+    }
 
     var id: String { event.id }
     var date: Date? { event.time.flatMap(OutBuildDates.parse) }
@@ -471,6 +483,21 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
         }
         return host
     }
+
+    var monogram: String { Self.makeMonogram(from: name) }
+
+    static func makeMonogram(from name: String) -> String {
+        let words = name.split { !$0.isLetter && !$0.isNumber }
+        if words.count >= 2 {
+            return String(words[0].prefix(1) + words[1].prefix(1)).uppercased()
+        }
+        let clean = words.first.map(String.init) ?? name
+        if let first = clean.first,
+           let interiorUpper = clean.dropFirst().first(where: { $0.isUppercase }) {
+            return String([first, interiorUpper]).uppercased()
+        }
+        return String(clean.prefix(2)).uppercased()
+    }
 }
 
 /// Cached live telemetry populated strictly when a project is explicitly opened by the user.
@@ -509,6 +536,7 @@ struct RemoveProjectResult: Decodable, Sendable {
 // MARK: - Unified UI Projections
 
 enum InboxItemKind: Hashable {
+    case review(id: String)
     case action(id: String)
     case message(id: String)
     case approval(id: String)
@@ -553,16 +581,24 @@ struct LiveStreamEvent: Identifiable, Hashable {
     let line: String
 }
 
+enum GlobalSearchScope: String, CaseIterable {
+    case all = "All"
+    case cli = "CLI Commands"
+    case currentView = "This View"
+}
+
 enum CommandDestination: Hashable {
+    case cliCommand(CatalogCommand)
+    case filterCurrentView(String)
     case showProjectsHub
     case switchProject(URL)
+    case page(ProjectPage)
     case section(WorkspaceSection)
     case inbox(String)
     case task(String)
     case document(String)
     case agent(String)
     case approval(String)
-    case profile(String)
     case composeMessage
     case createTask
     case createDocument
@@ -626,5 +662,11 @@ enum OutBuildDates {
         if interval < 86400 { return "\(Int(interval / 3600))h" }
         if interval < 86400 * 30 { return "\(Int(interval / 86400))d" }
         return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+}
+
+extension DetailedTask {
+    func requiresReview(by actor: String) -> Bool {
+        !isArchived && status == "REVIEW" && reviewer == actor
     }
 }

@@ -10,6 +10,9 @@ related: [guide/communication, agents/integrations]
 
 Tasks turn planned work into explicit ownership. A claim carries a lease and declared resources so overlap is rejected before conflicting work commits.
 
+Run agent examples in the corresponding [bound agent session](/guide/agents/).
+The `--actor` flag checks the current identity and cannot switch it.
+
 ## Create and offer work
 
 ```sh

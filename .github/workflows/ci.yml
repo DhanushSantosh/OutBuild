@@ -90,9 +90,9 @@ jobs:
           "${project_cli[@]}" init --owner fixture-owner --yes
           "${project_cli[@]}" agent register --provider codex --id codex-fixture
           "${project_cli[@]}" agent activate --id codex-fixture --role Backend-Designer --scope docs
-          "${project_cli[@]}" message post --id "$OUTBUILD_DESKTOP_TEST_ACTION" --kind ACTION --to codex-fixture --subject "CI acceptance" --body "Read the fixture."
           project_id=$("${project_cli[@]}" --json profile current | jq -er .result.project_id)
-          export OUTBUILD_DESKTOP_TEST_PROFILE="$project_id:codex-fixture"
+          OUTBUILD_ACTOR=codex-fixture OUTBUILD_PROJECT_ID="$project_id" "$OUTBUILD_DESKTOP_CLI" --non-interactive --project "$OUTBUILD_DESKTOP_TEST_PROJECT" message post --id "$OUTBUILD_DESKTOP_TEST_ACTION" --kind ACTION --to fixture-owner --subject "CI acceptance" --body "Read the fixture."
+          export OUTBUILD_DESKTOP_TEST_PROFILE="$project_id:fixture-owner"
           swift test --package-path apps/desktop/macos
       - name: Build and verify the macOS preview
         run: |

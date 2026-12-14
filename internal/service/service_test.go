@@ -515,8 +515,8 @@ func TestAgentRevokeNeverPermitsOwnerTarget(t *testing.T) {
 
 // TestAgentRevokeOfOrchestratorRequiresHumanActor is the revoke-side
 // sibling of TestGrantingOrchestratorRoleRequiresHumanPrincipal: an
-// AGENT-principal orchestrator must not be able to unilaterally revoke a
-// *different* orchestrator or any human principal, only a human actor can.
+// AGENT-principal orchestrator must not be able to revoke any other
+// principal, because revocation cannot be undone; only a human actor can.
 func TestAgentRevokeOfOrchestratorRequiresHumanActor(t *testing.T) {
 	s := setup(t)
 	if _, err := s.Register("claude-agent-lead", "Agent Lead", model.PrincipalAgent); err != nil {
@@ -533,10 +533,13 @@ func TestAgentRevokeOfOrchestratorRequiresHumanActor(t *testing.T) {
 	}
 	must(t, s, "owner", "agent.revoke", "claude-other-orchestrator", model.AgentRevoked{Reason: "human-approved removal"})
 
+	// Revoking is permanent, so even a plain agent needs a human; the
+	// agent orchestrator can suspend it instead, which can be undone.
 	activate(t, s, "claude-bystander", model.PrincipalAgent)
-	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-bystander", model.AgentRevoked{}); err != nil {
-		t.Fatalf("expected an agent-principal orchestrator to revoke a plain agent: %v", err)
+	if _, err := s.Execute("claude-agent-lead", "agent.revoke", "claude-bystander", model.AgentRevoked{}); err == nil {
+		t.Fatal("expected an agent-principal orchestrator to be rejected revoking a plain agent")
 	}
+	must(t, s, "claude-agent-lead", "agent.suspend", "claude-bystander", model.TaskStatus{})
 }
 
 // TestAgentRevokeSelfOrchestratorBypassesHumanGate proves self-revocation

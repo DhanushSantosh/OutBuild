@@ -158,6 +158,9 @@ func (KeyringStore) Put(c Credential) error {
 	if e != nil {
 		return e
 	}
+	if !c.Encrypted && c.Actor != PersonalAuthorityActor && c.Actor != AuthorityAccessActor {
+		return putPrimary(c.ProjectID, c.Actor, b)
+	}
 	return keyring.Set(Service, account(c.ProjectID, c.Actor), string(b))
 }
 func (KeyringStore) Get(p, a string) (Credential, error) {
@@ -302,9 +305,8 @@ func LaunchEnvironment(projectID, actor string) []string {
 }
 
 // agentMarkers are variables agent tools set in the shells they run. They
-// are a safety net only: an unbound process carrying one must name its
-// identity rather than fall through to the owner (RFC 0051). Nothing
-// depends on this list being complete.
+// prevent recognized agent processes from using owner defaults to write.
+// Environment markers are cooperative, not an OS security boundary.
 var agentMarkers = []string{
 	"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", // Claude Code
 	"CODEX_THREAD_ID",                 // Codex
@@ -330,8 +332,7 @@ type ActorResolutionRequest struct {
 	ProjectID    string
 	ProjectOwner string
 	// Binding, when bound, is the only identity this process resolves to.
-	// ExplicitActor is then ignored here: the caller resolves display names
-	// against project state and refuses any other actor.
+	// Callers resolve display names against project state before this check.
 	Binding         LaunchBinding
 	ExplicitActor   string
 	ExplicitProfile string
@@ -345,10 +346,8 @@ type ActorResolution struct {
 	ProjectID string `json:"project_id"`
 }
 
-// ResolveActor picks the actor for one command (RFC 0051): the launch
-// binding, then --actor, then the deprecated --profile, then the primary
-// profile when it belongs to this project and is not an agent, then the
-// project owner.
+// ResolveActor fixes a session to the owner or one project-bound agent.
+// Explicit flags can confirm that identity but cannot change it.
 func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 	request.ExplicitActor = strings.TrimSpace(request.ExplicitActor)
 	request.ExplicitProfile = strings.TrimSpace(request.ExplicitProfile)
@@ -357,13 +356,26 @@ func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 	}
 	result := ActorResolution{ProjectID: request.ProjectID}
 	if request.Binding.Bound() {
+		if request.Binding.Project != request.ProjectID || request.Binding.Actor == request.ProjectOwner {
+			return ActorResolution{}, fmt.Errorf("launch-bound to project %s: only a registered agent of the current project may act here", request.Binding.Project)
+		}
+		if request.ExplicitActor != "" && request.ExplicitActor != request.Binding.Actor {
+			return ActorResolution{}, fmt.Errorf("this process is launch-bound to %q (OUTBUILD_ACTOR); it cannot act as %q", request.Binding.Actor, request.ExplicitActor)
+		}
 		if request.ExplicitProfile != "" {
 			return ActorResolution{}, fmt.Errorf("this process is launch-bound to %q (OUTBUILD_ACTOR); --profile is not allowed", request.Binding.Actor)
 		}
 		result.Actor, result.Source = request.Binding.Actor, ActorSourceLaunchBinding
 		return result, nil
 	}
+	if request.ExplicitActor != "" && request.ExplicitProfile != "" {
+		return ActorResolution{}, errors.New("cannot combine --actor and --profile")
+	}
+	ownerOnly := errors.New("owner sessions cannot switch identities. Agent writes require OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID (see outbuild agent env)")
 	if request.ExplicitActor != "" {
+		if request.ExplicitActor != request.ProjectOwner {
+			return ActorResolution{}, ownerOnly
+		}
 		result.Actor, result.Source = request.ExplicitActor, ActorSourceFlag
 		return result, nil
 	}
@@ -378,12 +390,15 @@ func ResolveActor(request ActorResolutionRequest) (ActorResolution, error) {
 				request.ExplicitProfile, profile.ProjectID, request.ProjectID,
 			)
 		}
+		if profile.Actor != request.ProjectOwner || profile.PrincipalType == PrincipalTypeAgent {
+			return ActorResolution{}, ownerOnly
+		}
 		result.Actor, result.Source, result.Profile = profile.Actor, ActorSourceProfileFlag, request.ExplicitProfile
 		return result, nil
 	}
 	if name := request.UserConfig.ActiveProfile; name != "" {
 		profile, found := request.UserConfig.Profiles[name]
-		if found && profile.ProjectID == request.ProjectID && profile.PrincipalType != PrincipalTypeAgent {
+		if found && profile.ProjectID == request.ProjectID && profile.Actor == request.ProjectOwner && profile.PrincipalType != PrincipalTypeAgent {
 			result.Actor, result.Source, result.Profile = profile.Actor, ActorSourcePrimaryProfile, name
 			return result, nil
 		}

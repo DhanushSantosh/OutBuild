@@ -27,12 +27,17 @@ enum OutBuildSnapshotHarness {
 
         let requestedWidth = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_WIDTH"].flatMap(Int.init)
         let width = requestedWidth.map { min(max($0, 920), 1600) } ?? 1280
-        window.setContentSize(NSSize(width: width, height: 800))
+        let requestedHeight = ProcessInfo.processInfo.environment["OUTBUILD_SNAPSHOT_HEIGHT"].flatMap(Int.init)
+        let height = requestedHeight.map { min(max($0, 600), 1200) } ?? 800
+        window.setContentSize(NSSize(width: width, height: height))
         window.displayIfNeeded()
 
         let captures: [(String, Bool, WorkspaceSection, Bool, Bool)] = [
             ("00-projects-hub", true, .inbox, false, false),
+            ("00-overview", false, .overview, false, false),
             ("01-inbox", false, .inbox, false, false),
+            ("01-evidence", false, .inbox, false, false),
+            ("01-timeline", false, .inbox, false, false),
             ("02-work", false, .work, false, false),
             ("03-work-inspector", false, .work, true, false),
             ("05-documents", false, .documents, false, false),
@@ -56,6 +61,13 @@ enum OutBuildSnapshotHarness {
             for (slug, showHub, sec, inspector, palette) in captures {
                 workspace.showProjectsHub = showHub
                 workspace.section = sec
+                if slug == "01-evidence" || slug == "01-timeline" {
+                    guard let linked = workspace.allInboxEntries.first(where: { entry in
+                        entry.taskID.flatMap { workspace.detailedTasks[$0] } != nil
+                    }) else { continue }
+                    workspace.jump(to: .inbox(linked.id))
+                    workspace.inboxSurface = slug == "01-evidence" ? .evidence : .timeline
+                }
                 workspace.showInspector = inspector
                 workspace.showCommandPalette = palette
                 try? await Task.sleep(for: .milliseconds(280))

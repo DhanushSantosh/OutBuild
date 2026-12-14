@@ -150,7 +150,7 @@ to an agent or put it in a message.
 
 ## Revoke and delete
 
-Revocation is terminal for the current principal:
+Revocation is terminal for the current principal. Revoking anyone other than yourself needs a human principal, signed with the elevated key when one is registered. Agent orchestrators can suspend an agent instead, which a human can undo by activating it again. An agent can always revoke itself.
 
 ```sh
 outbuild agent revoke --id <agent-id> --reason "runtime retired"

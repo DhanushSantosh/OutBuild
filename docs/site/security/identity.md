@@ -54,6 +54,10 @@ With a locked key, every command that signs as you would otherwise ask for your 
 
 While a session is open, any program running under your macOS account can reach the daemon and have it sign as you, as with `sudo` or `ssh-agent`. Agent processes started with `OUTBUILD_ACTOR` cannot sign as you through `outbuild` itself. Changes that need your elevated key still ask for its passphrase every time, so a session never covers inviting or removing agents, human-tier approvals, project settings or deleting the project.
 
+### What a stolen agent key can do
+
+Agents share your OS account, so a process that deliberately reads an agent's stored key can sign as that agent. What it can then do is limited to that agent's role and scopes, and every event is recorded under that agent's name. An agent orchestrator keeps only governance that can be undone: granting, activating, suspending and renaming agents, and approvals below the human tier. Revoking another principal, deleting one, changing project settings, granting the orchestrator role and human-tier approvals need a human. Rotating another principal's key is refused for everyone.
+
 The lock is available only in builds compiled with cgo on macOS, such as a local build from source. Release binaries are built without cgo: there, `profile protect` reports that it is unavailable and keys are saved without the lock. Signing sessions work in every build. For a hard boundary between signers, run each one under a separate OS account or on a separate machine.
 
 ## Elevated keys

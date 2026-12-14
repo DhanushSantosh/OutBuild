@@ -632,16 +632,16 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		if target.Role == model.RoleOwner {
 			return nil, errors.New("owner principal cannot be revoked")
 		}
-		// Revoking an orchestrator or any human principal is a hard,
-		// human-only check, symmetric to the human-only check on granting
-		// the orchestrator role above: an AGENT-principal orchestrator must
-		// not be able to unilaterally strip another orchestrator or a human
-		// of standing to entrench itself. Self-revocation (a principal
-		// voluntarily removing itself) is not an escalation and always
-		// bypasses this, mirroring the ordinary elevation bypass above.
-		if id != actor && (target.Role == model.RoleOrchestrator || target.PrincipalType == model.PrincipalHuman) &&
-			st.Agents[actor].PrincipalType != model.PrincipalHuman {
-			return nil, errors.New("human principal required to revoke an orchestrator or human principal")
+		// Revocation is permanent: a revoked principal can never be
+		// activated again. Every agent's key sits in the same OS account,
+		// so an agent key can be read by another process; an agent
+		// orchestrator therefore keeps only governance that can be undone
+		// (grant, activate, suspend, rename, approvals) and revoking anyone
+		// else needs a human, whose elevated key signs it when registered.
+		// Self-revocation (a principal voluntarily removing itself) is not
+		// an escalation and always bypasses this.
+		if id != actor && st.Agents[actor].PrincipalType != model.PrincipalHuman {
+			return nil, errors.New("human principal required to revoke another principal; suspend the agent instead, which can be undone")
 		}
 	}
 	if typ == "agent.delete" {

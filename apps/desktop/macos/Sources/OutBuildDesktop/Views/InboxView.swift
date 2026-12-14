@@ -34,50 +34,35 @@ struct InboxView: View {
         let items = entries
         let selected = items.first { $0.id == workspace.selectedInboxID } ?? items.first
         let linkedTask = selected?.taskID.flatMap { workspace.detailedTasks[$0] }
+        GeometryReader { outer in
+        let showList = outer.size.width >= 760
+        HStack(spacing: 0) {
+        if showList {
+            listColumn(items, selected: selected).frame(width: 290)
+            Divider()
+        }
         VStack(spacing: 0) {
+            if !showList || linkedTask != nil {
             HStack {
-                Button("Inbox (\(items.count))", systemImage: "list.bullet") { workspace.browsingInbox = true }
-                    .popover(isPresented: $workspace.browsingInbox) {
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 4) {
-                                ForEach(items) { item in
-                                    Button {
-                                        workspace.selectedInboxID = item.id
-                                        workspace.expandedEvidence = false
-                                        workspace.browsingInbox = false
-                                    } label: {
-                                        HStack {
-                                            ProviderMark(actor: item.sender)
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(item.title).font(.headline)
-                                                Text("\(item.sender) · \(item.status)").foregroundStyle(.secondary)
-                                            }
-                                            Spacer()
-                                            if selected?.id == item.id { Image(systemName: "checkmark") }
-                                        }.padding(8).contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
-                                }
-                            }.padding(8)
-                        }.frame(width: 350, height: 390)
-                    }.disabled(items.isEmpty)
+                if !showList {
+                    Button("Inbox (\(items.count))", systemImage: "list.bullet") { workspace.browsingInbox = true }
+                        .popover(isPresented: $workspace.browsingInbox) {
+                            listColumn(items, selected: selected).frame(width: 350, height: 420)
+                        }.disabled(items.isEmpty)
+                }
                 Spacer()
                 if linkedTask != nil {
                     Picker("Review section", selection: $workspace.inboxSurface) {
                         ForEach(Workspace.InboxSurface.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.labelsHidden().pickerStyle(.segmented).fixedSize()
                     Spacer()
-                    Menu {
-                        Picker("Filter", selection: $workspace.inboxFilter) {
-                            ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.inline)
-                    } label: {
-                        Label(workspace.inboxFilter.rawValue, systemImage: "line.3.horizontal.decrease.circle")
-                    }.fixedSize().help("Filter inbox")
+                    if !showList { filterMenu }
                 } else {
                     QuietFilterTabs(options: Filter.allCases, selection: $workspace.inboxFilter, label: \.rawValue)
                 }
             }.padding(.horizontal, 22).padding(.vertical, 10)
             Divider()
+            }
             PanelSwap(selection: ReadingPanel(entry: selected?.id, surface: workspace.inboxSurface)) {
                 if let entry = selected {
                     GeometryReader { geo in
@@ -122,6 +107,9 @@ struct InboxView: View {
                 }
             }
         }
+        }
+        }
+        .onChange(of: workspace.selectedInboxID) { workspace.browsingInbox = false }
         .sheet(item: $confirmation) { reply in
             VStack(alignment: .leading, spacing: 14) {
                 Text("Send reply").font(.title2.bold())
@@ -144,6 +132,75 @@ struct InboxView: View {
                 }
             }.padding(24).frame(width: 480).interactiveDismissDisabled(workspace.busy)
         }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("Filter", selection: $workspace.inboxFilter) {
+                ForEach(Filter.allCases) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.inline)
+        } label: {
+            Label(workspace.inboxFilter.rawValue, systemImage: "line.3.horizontal.decrease.circle")
+        }.menuStyle(.borderlessButton).fixedSize().help("Filter inbox")
+    }
+
+    private func listColumn(_ items: [InboxEntry], selected: InboxEntry?) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Inbox").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("\(items.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer()
+                filterMenu
+            }.padding(.horizontal, 16).padding(.vertical, 12)
+            Divider()
+            if items.isEmpty {
+                Text("No messages here").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(items) { item in
+                            listRow(item, selected: selected?.id == item.id)
+                        }
+                    }.padding(.horizontal, 8).padding(.vertical, 6)
+                }.outbuildScrollEdge(.top)
+            }
+        }
+    }
+
+    private func listRow(_ item: InboxEntry, selected: Bool) -> some View {
+        Button {
+            workspace.selectedInboxID = item.id
+            workspace.expandedEvidence = false
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                ProviderMark(actor: item.sender)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(item.sender).font(.callout.weight(item.isUnread ? .semibold : .regular)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let date = item.date {
+                            Text(OutBuildDates.shortStamp(date))
+                                .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.tertiary)
+                        }
+                    }
+                    Text(item.title).font(.system(size: 13, weight: item.isUnread ? .semibold : .medium)).lineLimit(2)
+                    HStack(spacing: 5) {
+                        if item.needsAttention {
+                            Circle().fill(OutBuildTheme.caution).frame(width: 6, height: 6).accessibilityHidden(true)
+                        }
+                        Text("\(item.kind) · \(item.status.capitalized)")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func timeline(_ task: DetailedTask) -> some View {

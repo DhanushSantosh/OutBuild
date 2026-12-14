@@ -136,7 +136,6 @@ func Run(ctx context.Context, cfg RunConfig) error {
 		projectRoot = filepath.Dir(filepath.Dir(cfg.CachePath))
 	}
 	instance.SetProjectRoot(projectRoot)
-	defer instance.CloseSessions()
 	listener, err := ListenLocal(cfg.Endpoint)
 	if err != nil {
 		return err

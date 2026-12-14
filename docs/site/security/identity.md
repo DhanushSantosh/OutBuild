@@ -37,28 +37,13 @@ New agents join with an owner-issued grant (`outbuild agent grant`, then `outbui
 
 These rules stop accidents and misconfiguration. They are not a boundary against a process that deliberately reads another key from the same user's credential store. See RFC 0051.
 
-## Keychain protection on macOS
+## What a stolen key can do
 
-On macOS a person can lock their own signing key so that no app reads it without their Keychain password. Run `outbuild profile protect` once in your own shell and confirm the macOS dialog. `outbuild profile protect --check` reports the state without changing anything. Replacing a protected key keeps the lock.
+Signing keys are stored in the operating system's credential store under your account (the login Keychain on macOS). Any program running as the same OS user can read them, so a program that deliberately reads an agent's key can sign as that agent. What it can then do is limited to that agent's role and scopes, and every event is recorded under that agent's name.
 
-Agent keys are not locked. Agents sign unattended, and an agent's key can do only what that agent's role and scopes allow, with every event recorded under its name. `profile protect` refuses agent identities.
+An agent orchestrator keeps only governance that can be undone: granting, activating, suspending and renaming agents, and approvals below the human tier. Revoking another principal, deleting one, changing project settings, granting the orchestrator role and human-tier approvals need a human. Rotating another principal's key is refused for everyone. A person's everyday key can do routine work in their name; changes to who is in the project and how it is governed need their elevated key's passphrase.
 
-### Signing sessions
-
-With a locked key, every command that signs as you would otherwise ask for your Keychain password. To sign without a prompt for each action, unlock a signing session:
-
-- `outbuild profile unlock` reads your key once, which shows one Keychain dialog, and hands it to the project's local daemon. Choose **Allow**, never **Always Allow**, which would remove the lock for good.
-- Until the session ends, the daemon signs for you: the CLI, the TUI, MCP and the Mac app all use it. The daemon keeps the key in memory only.
-- The session ends after 30 minutes by default (`--for 2h` sets another limit, at most 12 hours), when you run `outbuild profile lock`, or when the daemon stops, which it does after 30 minutes without OutBuild activity. The next signature after that asks for your password again.
-- `outbuild profile unlock --check` shows whether a session is open and until when.
-
-While a session is open, any program running under your macOS account can reach the daemon and have it sign as you, as with `sudo` or `ssh-agent`. Agent processes started with `OUTBUILD_ACTOR` cannot sign as you through `outbuild` itself. Changes that need your elevated key still ask for its passphrase every time, so a session never covers inviting or removing agents, human-tier approvals, project settings or deleting the project.
-
-### What a stolen agent key can do
-
-Agents share your OS account, so a process that deliberately reads an agent's stored key can sign as that agent. What it can then do is limited to that agent's role and scopes, and every event is recorded under that agent's name. An agent orchestrator keeps only governance that can be undone: granting, activating, suspending and renaming agents, and approvals below the human tier. Revoking another principal, deleting one, changing project settings, granting the orchestrator role and human-tier approvals need a human. Rotating another principal's key is refused for everyone.
-
-The lock is available only in builds compiled with cgo on macOS, such as a local build from source. Release binaries are built without cgo: there, `profile protect` reports that it is unavailable and keys are saved without the lock. Signing sessions work in every build. For a hard boundary between signers, run each one under a separate OS account or on a separate machine.
+For a hard boundary between signers, run each one under a separate OS account or on a separate machine.
 
 ## Elevated keys
 

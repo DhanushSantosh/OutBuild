@@ -55,10 +55,8 @@
       "outbuild message show",
       "outbuild profile current",
       "outbuild profile list",
-      "outbuild profile lock",
       "outbuild profile relocate",
       "outbuild profile remove-project",
-      "outbuild profile unlock",
       "outbuild profile use",
       "outbuild project upgrade",
       "outbuild project upgrade plan",
@@ -110,7 +108,6 @@
     "terminal_or_process": [
       "outbuild agent join",
       "outbuild completion",
-      "outbuild profile protect",
       "outbuild tui"
     ]
   },

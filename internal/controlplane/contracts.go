@@ -41,9 +41,6 @@ const (
 	CodeAuthorization     ErrorCode = "AUTHORIZATION"
 	CodeValidation        ErrorCode = "VALIDATION"
 	CodeIntegrity         ErrorCode = "INTEGRITY"
-	// CodeLocked means no signing session is unlocked for the actor, so the
-	// caller signs with its own stored key instead.
-	CodeLocked ErrorCode = "LOCKED"
 )
 
 type Error struct {

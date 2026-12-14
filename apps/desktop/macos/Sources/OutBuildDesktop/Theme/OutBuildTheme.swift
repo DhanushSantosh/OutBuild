@@ -29,11 +29,6 @@ enum OutBuildTheme {
         light: NSColor(srgbRed: 0.863, green: 0.149, blue: 0.149, alpha: 1.0)  // #DC2626
     ))
 
-    static let auroraIndigo = Color(nsColor: dynamicColor(
-        dark: NSColor(srgbRed: 0.506, green: 0.549, blue: 0.973, alpha: 1.0),
-        light: NSColor(srgbRed: 0.310, green: 0.275, blue: 0.898, alpha: 1.0)
-    ))
-
     // MARK: - Native System Content Surfaces (Zero Fighting with Liquid Glass Chrome)
 
     static let windowCanvas = Color(nsColor: .windowBackgroundColor)

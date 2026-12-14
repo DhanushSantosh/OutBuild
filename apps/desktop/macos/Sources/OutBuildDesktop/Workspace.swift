@@ -75,7 +75,6 @@ final class Workspace: ObservableObject {
     @Published private(set) var project: URL?
     @Published private(set) var status: ProjectStatus?
     @Published private(set) var actions: [String: OpenAction] = [:]
-    @Published private(set) var profiles: [LocalProfile] = []
     @Published private(set) var selectedProfile: LocalProfile?
     @Published private(set) var verification: Verification?
     @Published private(set) var busy = false
@@ -122,12 +121,16 @@ final class Workspace: ObservableObject {
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
     @Published var showProjectSidebar = true
-    // Restore navigation only. Opening a project always starts without a signer.
+    // Restore navigation only. The owner is resolved independently on each open.
     private struct Stop {
         let section: WorkspaceSection
         let item: String?
         let surface: InboxSurface
         let filter: InboxView.Filter
+        let work: WorkView.Filter
+        let document: DocumentsView.Mode
+        let team: TeamView.Tab
+        let project: ProjectOpsView.Tab
         let openTask: String?
     }
     private struct ProjectNavigation {
@@ -155,6 +158,9 @@ final class Workspace: ObservableObject {
             }
         }
     }
+    @Published var workFilter = WorkView.Filter.active
+    @Published var documentMode = DocumentsView.Mode.docs
+    @Published var teamTab = TeamView.Tab.team
     @Published var projectTab = ProjectOpsView.Tab.overview
     enum InboxSurface: String, CaseIterable {
         case discussion = "Discussion"
@@ -216,28 +222,8 @@ final class Workspace: ObservableObject {
             && ["LOCAL", "ONLINE"].contains(status.integrity.connectivity)
     }
 
-    var isReadOnly: Bool {
-        selectedProfile == nil
-    }
-
     var currentActor: String {
         selectedProfile?.actor ?? status?.acting_as.actor ?? "OutBuild"
-    }
-
-    var preferredLocalProfile: LocalProfile? {
-        if let selected = selectedProfile { return selected }
-        if let project, let savedID = rememberedProfileID(for: project),
-           let saved = profiles.first(where: { $0.id == savedID }) {
-            return saved
-        }
-        if let human = profiles.first(where: { detailedAgents[$0.actor]?.isHuman == true }) {
-            return human
-        }
-        if let activeActor = status?.acting_as.actor,
-           let activeMatch = profiles.first(where: { $0.actor == activeActor }) {
-            return activeMatch
-        }
-        return profiles.first
     }
 
     // MARK: - Sorted Projections
@@ -275,6 +261,7 @@ final class Workspace: ObservableObject {
         default: nil
         }
         return Stop(section: section, item: item, surface: inboxSurface, filter: inboxFilter,
+                    work: workFilter, document: documentMode, team: teamTab, project: projectTab,
                     openTask: section == .work ? pendingTaskNavigation ?? workPath.last : nil)
     }
 
@@ -288,6 +275,10 @@ final class Workspace: ObservableObject {
         isNavigatingHistory = true
         defer { isNavigatingHistory = false }
         section = target.section
+        workFilter = target.work
+        documentMode = target.document
+        teamTab = target.team
+        projectTab = target.project
         searchQuery = ""
         switch section {
         case .inbox:
@@ -512,15 +503,15 @@ final class Workspace: ObservableObject {
         }
 
         // Navigation
-        for sec in WorkspaceSection.allCases {
+        for sec in ProjectPage.allCases {
             items.append(CommandPaletteItem(
                 id: "nav:\(sec.rawValue)",
                 category: "Navigate",
                 title: sec.rawValue,
                 subtitle: "Switch section",
                 icon: sec.icon,
-                shortcut: "⌘\(sec.shortcutKey.character)",
-                destination: .section(sec)
+                shortcut: sec.shortcut.map { "⌘\($0.character)" },
+                destination: .page(sec)
             ))
         }
 
@@ -534,14 +525,6 @@ final class Workspace: ObservableObject {
             items.append(CommandPaletteItem(id: "cmd:inspector", category: "Workspace", title: "Toggle Inspector", subtitle: "Show or hide technical metadata panel", icon: "sidebar.right", shortcut: "⌘I", destination: .toggleInspector))
             items.append(CommandPaletteItem(id: "cmd:tui", category: "Workspace", title: "Launch OutBuild TUI in Terminal", subtitle: "Open interactive terminal interface", icon: "terminal", shortcut: nil, destination: .launchTUI))
             items.append(CommandPaletteItem(id: "cmd:finder", category: "Workspace", title: "Reveal Project in Finder", subtitle: project?.path ?? "", icon: "arrow.up.forward.app", shortcut: "⌘⇧R", destination: .revealInFinder))
-        }
-
-        // Identity Profiles
-        if !profiles.isEmpty {
-            items.append(CommandPaletteItem(id: "prof:readonly", category: "Identity", title: "Switch to Read-Only", subtitle: "Browse without an active write identity", icon: "eye", shortcut: nil, destination: .profile("")))
-            for profile in profiles {
-                items.append(CommandPaletteItem(id: "prof:\(profile.id)", category: "Identity", title: "Act as \(profile.actor)", subtitle: profile.name, icon: "key", shortcut: nil, destination: .profile(profile.id)))
-            }
         }
 
         // Live Entities
@@ -582,7 +565,6 @@ final class Workspace: ObservableObject {
         Task { await openInteractive(selection) }
     }
 
-    /// Strict programmatic entry point — keeps selectedProfile == nil per NativeWorkspaceTests.
     func open(_ selection: URL) async {
         guard !busy else { return }
         stopStreams()
@@ -830,28 +812,6 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func selectProfile(_ id: String) async {
-        guard !busy else { return }
-        stopStreams()
-        hydrationGeneration += 1
-        hydratingDetails = false
-        elevatedRequest = nil
-        selectedInboxID = nil
-        expandedEvidence = false
-        inboxFilter = .all
-        inboxMessages = [:]
-        allMessagesMap = [:]
-        selectedProfile = profiles.first { $0.id == id }
-        if let project {
-            rememberProfileID(selectedProfile?.id, for: project)
-        }
-        status = nil
-        actions = [:]
-        verification = nil
-        notice = nil
-        await refresh()
-    }
-
     func refresh() async {
         guard let client, !busy else { return }
         busy = true
@@ -866,14 +826,16 @@ final class Workspace: ObservableObject {
             status = stateValue
             actions = openActions
             lastRefreshedAt = Date()
-            profiles = knownValue.profiles.values.filter {
-                URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path
-                    == client.project.path
-            }.sorted { $0.actor < $1.actor }
+            let owner = LocalProfile.owner(in: client.project, among: Array(knownValue.profiles.values))
+            guard let owner, owner.actor == stateValue.acting_as.actor else {
+                throw OutBuildClient.Failure(message: "Cannot verify the owner profile for this project. Check the project folder and launch OutBuild from your owner session.")
+            }
+            selectedProfile = owner
             recordOpenedProjectTelemetry(for: client.project, status: stateValue, openActions: openActions)
-            hydrateFullControlPlane(using: client)
+            if let ownerClient = self.client { hydrateFullControlPlane(using: ownerClient) }
         } catch {
             self.error = error.localizedDescription
+            selectedProfile = nil
             status = nil
             actions = [:]
             recordFailedProjectTelemetry(for: client.project, errorMessage: error.localizedDescription)
@@ -995,14 +957,6 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func acknowledgeAs(actionID: String, profileID: String) async {
-        if selectedProfile?.id != profileID {
-            await selectProfile(profileID)
-        }
-        guard selectedProfile?.id == profileID else { return }
-        await acknowledge(actionID)
-    }
-
     // MARK: - Generic Mutation Executor
 
     private func runMutation(_ label: String, requiresProfile: Bool = true, _ work: (OutBuildClient) async throws -> AnyJSON) async -> Bool {
@@ -1012,7 +966,7 @@ final class Workspace: ObservableObject {
             return false
         }
         if requiresProfile && !canMutate {
-            error = "Select a signing profile in a verified, connected project to perform writes."
+            error = "A connected, verified owner session is required to perform writes."
             return false
         }
         busy = true
@@ -1138,13 +1092,13 @@ final class Workspace: ObservableObject {
     }
 
     func saveDraft(id: String, kind: String, body: String) async -> Bool {
-        await runMutation("Saved local draft \(id)", requiresProfile: false) { client in
+        await runMutation("Saved local draft \(id)") { client in
             try await client.saveDraft(id: id, kind: kind, body: body)
         }
     }
 
     func deleteDraft(id: String) async -> Bool {
-        await runMutation("Deleted draft \(id)", requiresProfile: false) { client in
+        await runMutation("Deleted draft \(id)") { client in
             try await client.deleteDraft(id: id)
         }
     }
@@ -1240,7 +1194,7 @@ final class Workspace: ObservableObject {
     func launchElevatedInTerminal(_ req: ElevatedOperationRequest) async -> Bool {
         guard elevatedRequest?.id == req.id else { return false }
         guard canMutate, let project, let selectedProfile else {
-            error = "Select a signing profile in a verified, connected project first."
+            error = "A connected, verified owner session is required first."
             return false
         }
 
@@ -1301,12 +1255,6 @@ final class Workspace: ObservableObject {
     func archiveProject() async -> Bool {
         await runMutation("Archived completed records") { client in
             try await client.archiveProject()
-        }
-    }
-
-    func setDefaultCLIProfile(_ name: String) async -> Bool {
-        await runMutation("Default CLI profile set to \(name)", requiresProfile: false) { client in
-            try await client.useProfile(name: name)
         }
     }
 
@@ -1425,8 +1373,37 @@ final class Workspace: ObservableObject {
                 Task { await openInteractive(url) }
             }
         case .section(let sec):
+            if let primary = ProjectPage.allCases.first(where: { $0.section == sec && $0.shortcut != nil }) {
+                jump(to: .page(primary))
+            }
+        case .page(let target):
             showProjectsHub = false
-            section = sec
+            if section == target.section && (page != target || !workPath.isEmpty) {
+                recordVisit(stop(for: section))
+            }
+            section = target.section
+            searchQuery = ""
+            switch section {
+            case .work:
+                workPath = []
+                pendingTaskNavigation = nil
+                workFilter = switch target {
+                case .mine: .mine
+                case .blockers: .blocked
+                case .archive: .archived
+                default: .active
+                }
+            case .documents:
+                documentMode = switch target {
+                case .decisions: .decisions
+                case .artifacts: .artifacts
+                case .drafts: .drafts
+                default: .docs
+                }
+            case .agents: teamTab = target == .providers ? .providers : .team
+            case .project: projectTab = target == .audit ? .doctor : .overview
+            default: break
+            }
         case .inbox(let id):
             if section == .inbox, let previous = selectedInboxID, previous != id {
                 recordVisit(stop(for: section))
@@ -1450,11 +1427,13 @@ final class Workspace: ObservableObject {
                 recordVisit(stop(for: section))
             }
             section = .documents
+            documentMode = .docs
             selectedDocumentID = id
         case .agent(let id):
             showProjectsHub = false
             searchQuery = ""
             section = .agents
+            teamTab = .team
             selectedAgentID = id
             showInspector = true
         case .approval(let id):
@@ -1463,8 +1442,6 @@ final class Workspace: ObservableObject {
             section = .approvals
             selectedApprovalID = id
             showInspector = false
-        case .profile(let id):
-            Task { await selectProfile(id) }
         case .composeMessage:
             activeSheet = .composeMessage()
         case .createTask:
@@ -1541,6 +1518,9 @@ final class Workspace: ObservableObject {
         section = WorkspaceSection(rawValue: UserDefaults.standard.string(forKey: "dev.outbuild.desktop.landing") ?? "") ?? .inbox
         back = []
         forward = []
+        workFilter = .active
+        documentMode = .docs
+        teamTab = .team
         projectTab = .overview
         selectedCLICommand = nil
         activeSheet = nil
@@ -1551,7 +1531,6 @@ final class Workspace: ObservableObject {
         selectedProfile = nil
         status = nil
         actions = [:]
-        profiles = []
         verification = nil
         detailedTasks = [:]
         allMessagesMap = [:]
@@ -1661,20 +1640,6 @@ final class Workspace: ObservableObject {
         UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
     }
 
-    private func rememberedProfileID(for url: URL) -> String? {
-        let dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        return dict[url.path]
-    }
-
-    private func rememberProfileID(_ id: String?, for url: URL) {
-        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        if let id, !id.isEmpty {
-            dict[url.path] = id
-        } else {
-            dict.removeValue(forKey: url.path)
-        }
-        UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
-    }
 }
 
 extension Workspace {

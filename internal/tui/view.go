@@ -608,12 +608,6 @@ func (m Model) commandRail(p palette, width int) string {
 	}
 	detail := fmt.Sprintf("  %s / %s  ·  %s  ·  seq %d", hub, views[m.view], freshness, sequence)
 	authority := strings.ToLower(string(m.state.Agents[m.actor].Role))
-	// Actor ID alongside role, not role alone -- confirmed live as a real
-	// gap: this rail used to show only "authority <role>", with no way to
-	// see *which* locally-switched identity you're currently acting as
-	// short of opening the actor-switch form again or running a separate
-	// CLI command. That's exactly what let a wrong actor-switch go
-	// unnoticed until an elevation check rejected it downstream.
 	right := m.actor + " · " + empty(authority, "unknown")
 	rightLen := lipgloss.Width(right)
 	toast := ""

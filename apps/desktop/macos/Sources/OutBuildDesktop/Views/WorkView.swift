@@ -6,13 +6,14 @@ struct WorkView: View {
     enum Filter: String, CaseIterable, Identifiable {
         case active = "Active"
         case mine = "Mine"
+        case blocked = "Blocked"
         case all = "All"
         case archived = "Archived"
         var id: String { rawValue }
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var filter: Filter = .active
+    private var filter: Filter { workspace.workFilter }
     @State private var offerSheetTaskID: String?
     @State private var handoffSheetTaskID: String?
     @State private var reviewSheetTaskID: String?
@@ -24,6 +25,8 @@ struct WorkView: View {
             base = workspace.allTasks.filter { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" }
         case .mine:
             base = workspace.allTasks.filter { !$0.isArchived && $0.owner == workspace.currentActor }
+        case .blocked:
+            base = workspace.allTasks.filter { $0.status == "BLOCKED" }
         case .all:
             base = workspace.allTasks.filter { !$0.isArchived }
         case .archived:
@@ -66,17 +69,18 @@ struct WorkView: View {
     var body: some View {
         NavigationStack(path: $workspace.workPath) {
             VStack(spacing: 0) {
-                PageHeading("Work", "Follow tasks from assignment through review.")
+                PageHeading(workspace.page.rawValue, "Follow tasks from assignment through review.")
                 // Clean Linear-style header bar
                 HStack(spacing: 12) {
                     QuietFilterTabs(
                         options: Filter.allCases,
-                        selection: $filter,
+                        selection: $workspace.workFilter,
                         label: \.rawValue,
                         count: {
                             switch $0 {
                             case .active: return workspace.allTasks.filter { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" }.count
                             case .mine: return workspace.allTasks.filter { !$0.isArchived && $0.owner == workspace.currentActor }.count
+                            case .blocked: return workspace.allTasks.filter { $0.status == "BLOCKED" }.count
                             case .all: return workspace.allTasks.filter { !$0.isArchived }.count
                             case .archived: return workspace.allTasks.filter(\.isArchived).count
                             }

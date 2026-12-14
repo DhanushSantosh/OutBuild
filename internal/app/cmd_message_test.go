@@ -25,7 +25,7 @@ func TestInboxUnreadReflectsPerRecipientObligation(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -111,7 +111,7 @@ func TestInboxLimitIsDeterministic(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -162,7 +162,7 @@ func TestInboxLimitSelectsNewestMessageRegardlessOfID(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
+		if err := runFixtureSession(t, args, &out, &stderr); err != nil {
 			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
 		}
 	}
@@ -218,7 +218,7 @@ func TestMessageShow(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -268,7 +268,7 @@ func TestApprovalShowDefaultsIncludeReviewedOperationAndExpiry(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -285,7 +285,7 @@ func TestApprovalShowDefaultsIncludeReviewedOperationAndExpiry(t *testing.T) {
 
 	// Plain human output is the actual bar the audit found too low --
 	// --json always carried the full struct regardless of this bug.
-	if err := Run([]string{"approval", "show", "--project", project, "--actor", "claude-reviewer",
+	if err := runFixtureSession(t, []string{"approval", "show", "--project", project, "--actor", "claude-reviewer",
 		"--id", "bound-contract-approval", "--output", "plain"}, &out, &stderr); err != nil {
 		t.Fatalf("approval show (plain): %v\n%s", err, stderr.String())
 	}
@@ -312,7 +312,7 @@ func TestInboxEmptyStateDistinguishesNothingFromNoMatches(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project)
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -369,7 +369,7 @@ func TestMessagePostAcceptsADisplayNameAndRecordsTheActorID(t *testing.T) {
 	run := func(args ...string) error {
 		stdout.Reset()
 		stderr.Reset()
-		return Run(append(args, "--project", project, "--json"), &stdout, &stderr)
+		return runFixtureSession(t, append(args, "--project", project, "--json"), &stdout, &stderr)
 	}
 	if err := run("init", "--non-interactive", "--owner", "owner"); err != nil {
 		t.Fatal(err)
@@ -505,7 +505,7 @@ func TestRemainingPrincipalReferenceSitesResolveDisplayNames(t *testing.T) {
 	run := func(args ...string) error {
 		stdout.Reset()
 		stderr.Reset()
-		return Run(append(args, "--project", project, "--json"), &stdout, &stderr)
+		return runFixtureSession(t, append(args, "--project", project, "--json"), &stdout, &stderr)
 	}
 	if err := run("init", "--non-interactive", "--owner", "owner"); err != nil {
 		t.Fatal(err)
@@ -555,7 +555,7 @@ func TestExplicitActorNamesTheCandidatesWhenTheDisplayNameIsAmbiguous(t *testing
 	run := func(args ...string) error {
 		stdout.Reset()
 		stderr.Reset()
-		return Run(append(args, "--project", project, "--json"), &stdout, &stderr)
+		return runFixtureSession(t, append(args, "--project", project, "--json"), &stdout, &stderr)
 	}
 	if err := run("init", "--non-interactive", "--owner", "owner"); err != nil {
 		t.Fatal(err)

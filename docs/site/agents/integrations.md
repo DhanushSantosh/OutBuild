@@ -25,7 +25,7 @@ Start each agent bound to its own identity, so everything it runs signs as that 
 eval "$(outbuild agent env --id <agent-id>)" && claude
 ```
 
-For MCP, `--actor <agent-id>` in the server command does the same for that connection.
+For MCP, set both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID` in the server environment.
 
 ## The boundary that matters
 

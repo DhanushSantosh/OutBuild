@@ -19,7 +19,7 @@ struct ProjectOpsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeading("Project Settings", "Manage this project, check its health or perform maintenance.")
+            PageHeading(workspace.page.rawValue, "Manage this project, check its health or perform maintenance.")
             HStack {
                 QuietFilterTabs(
                     options: Tab.allCases,
@@ -91,36 +91,9 @@ struct ProjectOpsView: View {
                 Button("Review Pending Approvals") { workspace.jump(to: .section(.approvals)) }
                 SettingsLink { Text("App Settings…") }
             }
-            Section("Local Profiles") {
-                if workspace.profiles.isEmpty {
-                    Text("No local signing profiles registered for this directory.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(workspace.profiles) { profile in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(profile.actor)
-                                    .font(.system(size: 13, weight: .medium))
-                                Text(profile.name)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            Spacer()
-                            Button("Use in App") {
-                                Task { await workspace.selectProfile(profile.id) }
-                            }
-                            .controlSize(.small)
-                            .disabled(workspace.selectedProfile?.id == profile.id)
-
-                            Button("Set CLI Default") {
-                                Task { _ = await workspace.setDefaultCLIProfile(profile.name) }
-                            }
-                            .controlSize(.small)
-                        }
-                    }
-                }
+            Section("Identity") {
+                LabeledContent("Project owner", value: workspace.currentActor)
             }
-
             Section("Agent Onboarding Instructions") {
                 if let guide = workspace.agentInstructionsText, !guide.isEmpty {
                     HStack {
@@ -156,6 +129,14 @@ struct ProjectOpsView: View {
 
     private var doctorForm: some View {
         Form {
+            if let integrity = workspace.status?.integrity {
+                Section("Signed history") {
+                    LabeledContent("Integrity", value: integrity.verified ? "Verified" : "Unverified")
+                    LabeledContent("Events", value: String(integrity.event_count))
+                    LabeledContent("Connection", value: integrity.connectivity)
+                    Button("Verify signed history") { workspace.jump(to: .verifyHistory) }
+                }
+            }
             if let doc = workspace.doctorReport {
                 Section("Health Summary") {
                     LabeledContent("Overall") {

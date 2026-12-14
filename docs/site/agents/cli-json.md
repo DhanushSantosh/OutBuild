@@ -28,6 +28,9 @@ typed `data`. Bounded commands reject JSONL instead of silently changing their
 document contract. MCP, shell completion, exports, and provider attachment
 retain their native protocol or pass-through output.
 
+Run agent examples in the corresponding [bound agent session](/guide/agents/).
+The `--actor` flag checks the current identity and cannot switch it.
+
 ## Read list order from `order`
 
 List commands (`message inbox`, `task list`, `agent list`, `approval list`, `document list`) keep `result` as a map keyed by ID, which carries no order. The envelope adds a top-level `order` array with exactly the displayed IDs, after filtering and `--limit`, in display order. It is empty (`[]`) when nothing matches and absent on commands that are not lists.

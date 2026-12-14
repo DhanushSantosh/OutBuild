@@ -27,14 +27,11 @@ Scopes bound the resources an actor may claim or affect. A command must satisfy 
 
 ## Credential resolution
 
-Keys live in the platform credential store, not project history. A command signs as one actor, chosen in this order:
+Keys live in the platform credential store. The CLI, terminal workspace and Mac app use the project owner for human sessions. A saved profile for another human or agent cannot replace the owner. The owner can manage agents without using their signing keys.
 
-1. **Launch binding.** An agent process started with both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID` set resolves and signs only as that actor. `--actor` naming anyone else, `--profile` and `profile use` `profile use`, `profile relocate` and `profile remove-project` are refused, and every write in another project is refused. `outbuild agent env --id <agent-id>` prints the variables.
-2. **`--actor`.** Succeeds only with the matching credential.
-3. **Primary profile.** Set with `outbuild profile use`. It can only name a human principal, and an agent process can't change it.
-4. **Project owner.** The default for an ordinary terminal.
+Every agent write requires both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID`. Launch each agent in a separate process with the values printed by `outbuild agent env --id <agent-id>`. MCP and recognized agent processes without a binding cannot write. A binding to the owner or another project is refused.
 
-An agent process that isn't launch-bound must pass `--actor` on every write. If it carries an agent tool's marker variable (`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `OPENCODE`, `OPENCODE_SESSION_ID`, `AI_AGENT`) or serves MCP, a write that would fall through to the owner is refused. In every agent process the signer must be a registered agent, never a human.
+`--actor` only confirms the session identity. The deprecated `--profile` flag can only name the matching owner profile in a human session. The history command's local actor filter still searches events by any participant.
 
 New agents join with an owner-issued grant (`outbuild agent grant`, then `outbuild agent join` in the agent's process). The join is signed only by the agent's new key, so onboarding never loads the owner's key. The grant is single-use, expires, records only a hash of its token, and can't confer OWNER or ORCHESTRATOR. See RFC 0052.
 

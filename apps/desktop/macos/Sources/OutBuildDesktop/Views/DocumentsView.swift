@@ -5,21 +5,27 @@ import SwiftUI
 struct DocumentsView: View {
     enum Mode: String, CaseIterable, Identifiable {
         case docs = "Docs"
+        case decisions = "Decisions"
         case drafts = "Drafts"
         case artifacts = "Artifacts"
         var id: String { rawValue }
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var mode: Mode = .docs
+    private var mode: Mode { workspace.documentMode }
     @State private var browsing = false
     @State private var notifyDocID: String?
     @State private var supersedeDocID: String?
 
+    private var decisionDocs: [GovernedDocument] {
+        workspace.allDocuments.filter { $0.tagList.contains("decision") }
+    }
+
     private var filteredDocs: [GovernedDocument] {
         let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return workspace.allDocuments }
-        return workspace.allDocuments.filter {
+        let docs = mode == .decisions ? decisionDocs : workspace.allDocuments
+        guard !q.isEmpty else { return docs }
+        return docs.filter {
             $0.title.localizedCaseInsensitiveContains(q)
                 || $0.id.localizedCaseInsensitiveContains(q)
                 || $0.cleanBody.localizedCaseInsensitiveContains(q)
@@ -53,7 +59,7 @@ struct DocumentsView: View {
 
     private var readingPanel: ReadingPanel {
         switch mode {
-        case .docs: .document(selectedDoc?.id)
+        case .docs, .decisions: .document(selectedDoc?.id)
         case .drafts: .draft(selectedDraft?.id)
         case .artifacts: .artifact(selectedArtifact?.id)
         }
@@ -69,7 +75,7 @@ struct DocumentsView: View {
                 }
                 VStack(spacing: 0) {
                     if narrow {
-                        Button("Browse documents, drafts and artifacts", systemImage: "sidebar.left") { browsing = true }
+                        Button("Browse \(workspace.page.rawValue)", systemImage: "sidebar.left") { browsing = true }
                             .padding(12)
                             .popover(isPresented: $browsing) { listColumn.frame(width: 340, height: 420) }
                     }
@@ -79,7 +85,9 @@ struct DocumentsView: View {
                 }
             }
         }
-        .onChange(of: workspace.selectedDocumentID) { mode = .docs; browsing = false }
+        .onChange(of: workspace.selectedDocumentID) { browsing = false }
+        .onChange(of: workspace.selectedDraftID) { browsing = false }
+        .onChange(of: workspace.selectedArtifactID) { browsing = false }
         .background(OutBuildTheme.editorialCanvas)
         .sheet(item: Binding(
             get: { notifyDocID.map(DocIDBox.init) },
@@ -99,15 +107,16 @@ struct DocumentsView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
-            PageHeading("Documents", "Read, edit or recover a draft.")
+            PageHeading(workspace.page.rawValue, mode == .decisions ? "Open contracts in Inbox or review a decision." : "Read, edit or recover a draft.")
             HStack {
                 QuietFilterTabs(
                     options: Mode.allCases,
-                    selection: $mode,
+                    selection: $workspace.documentMode,
                     label: \.rawValue,
                     count: {
                         switch $0 {
                         case .docs: return workspace.allDocuments.count
+                        case .decisions: return decisionDocs.count
                         case .drafts: return workspace.drafts.count
                         case .artifacts: return workspace.allArtifacts.count
                         }
@@ -116,7 +125,7 @@ struct DocumentsView: View {
                 Spacer()
                 Button {
                     switch mode {
-                    case .docs: workspace.activeSheet = .createDocument
+                    case .docs, .decisions: workspace.activeSheet = .createDocument
                     case .drafts: workspace.activeSheet = .saveDraft()
                     case .artifacts: workspace.addArtifactFromPanel()
                     }
@@ -134,7 +143,16 @@ struct DocumentsView: View {
             Divider().overlay(OutBuildTheme.hairline)
 
             switch mode {
-            case .docs:
+            case .docs, .decisions:
+                if mode == .decisions {
+                    Menu("Contracts in Inbox") {
+                        let contracts = workspace.allInboxEntries.filter { $0.kind == "CONTRACT" }
+                        if contracts.isEmpty { Text("No contracts") }
+                        ForEach(contracts) { entry in
+                            Button(entry.title) { workspace.jump(to: .inbox(entry.id)) }
+                        }
+                    }.padding(.horizontal, 12)
+                }
                 docsList
             case .drafts:
                 draftsList
@@ -287,7 +305,7 @@ struct DocumentsView: View {
     @ViewBuilder
     private var detailCanvas: some View {
         switch mode {
-        case .docs:
+        case .docs, .decisions:
             if let doc = selectedDoc {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {

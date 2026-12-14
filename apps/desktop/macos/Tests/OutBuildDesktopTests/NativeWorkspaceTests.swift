@@ -52,8 +52,8 @@ final class NativeWorkspaceTests: XCTestCase {
         await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
         XCTAssertNil(workspace.error)
         XCTAssertEqual(workspace.section, .inbox)
-        XCTAssertFalse(workspace.canAcknowledge)
-        await workspace.selectProfile(profile)
+        XCTAssertEqual(workspace.selectedProfile?.id, profile)
+        XCTAssertEqual(workspace.currentActor, "fixture-owner")
         XCTAssertNil(workspace.error)
         XCTAssertTrue(workspace.canAcknowledge)
         XCTAssertEqual(workspace.actions[id]?.status, "PENDING")
@@ -110,8 +110,9 @@ final class NativeWorkspaceTests: XCTestCase {
         await workspace.openInteractive(URL(fileURLWithPath: secondPath, isDirectory: true))
         XCTAssertNil(workspace.error)
         XCTAssertEqual(workspace.section, .inbox)
-        XCTAssertNil(workspace.selectedProfile)
-        XCTAssertFalse(workspace.canAcknowledge)
+        XCTAssertEqual(workspace.selectedProfile?.actor, "fixture-owner")
+        XCTAssertNotEqual(workspace.selectedProfile?.id, profile)
+        XCTAssertTrue(workspace.canMutate)
         XCTAssertFalse(workspace.watchActive)
         XCTAssertTrue(workspace.liveStreamEvents.isEmpty)
         XCTAssertFalse(workspace.canGoBack)
@@ -121,7 +122,7 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.section, .work)
         XCTAssertEqual(workspace.selectedTaskID, "native-fixture-task")
         XCTAssertEqual(workspace.workPath, ["native-fixture-task"])
-        XCTAssertNil(workspace.selectedProfile, "Navigation must never re-enable signing")
+        XCTAssertEqual(workspace.selectedProfile?.id, profile)
         workspace.goBack()
         XCTAssertEqual(workspace.section, .overview)
         XCTAssertTrue(workspace.workPath.isEmpty)
@@ -144,7 +145,7 @@ final class NativeWorkspaceTests: XCTestCase {
         let workspace = Workspace()
 
         await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
-        await workspace.selectProfile(profile)
+        XCTAssertEqual(workspace.selectedProfile?.id, profile)
         XCTAssertNil(workspace.error)
         let before = try XCTUnwrap(workspace.status?.integrity)
         XCTAssertTrue(before.verified)
@@ -167,25 +168,16 @@ final class NativeWorkspaceTests: XCTestCase {
         }
         let path = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_PROJECT"])
         let other = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_OTHER_PROJECT"])
-        let agent = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_PROFILE"])
         let approval = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_APPROVAL"])
         let resultFile = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_SIGNING_COMMAND"])
         let workspace = Workspace()
         let command = ["approval", "approve", "--id", approval]
 
         await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
-        await workspace.selectProfile(agent)
+        XCTAssertEqual(workspace.selectedProfile?.id, human)
         let client = try XCTUnwrap(workspace.client)
         let before: Verification = try await client.request(["verify"])
 
-        workspace.promptElevated(title: "Approve fixture", summary: "", impact: "", command: command)
-        let agentRequest = try XCTUnwrap(workspace.elevatedRequest)
-        let approvedAsAgent = await workspace.executeElevatedDirect(agentRequest)
-        XCTAssertFalse(approvedAsAgent)
-
-        await workspace.selectProfile(human)
-        let replayed = await workspace.executeElevatedDirect(agentRequest)
-        XCTAssertFalse(replayed)
         workspace.promptElevated(title: "Approve fixture", summary: "", impact: "", command: command)
         let humanRequest = try XCTUnwrap(workspace.elevatedRequest)
         let approvedWithoutTTY = await workspace.executeElevatedDirect(humanRequest)
@@ -202,9 +194,31 @@ final class NativeWorkspaceTests: XCTestCase {
 
         await workspace.openInteractive(URL(fileURLWithPath: other, isDirectory: true))
         XCTAssertNil(workspace.elevatedRequest)
-        XCTAssertNil(workspace.selectedProfile)
+        XCTAssertNotEqual(workspace.selectedProfile?.id, human)
         let launchedAfterSwitch = await workspace.launchElevatedInTerminal(humanRequest)
         XCTAssertFalse(launchedAfterSwitch)
+    }
+
+    @MainActor
+    func testTerminalNavigationOrderAndHistory() {
+        let workspace = Workspace()
+        let pages = ProjectPage.hubs.flatMap(\.pages)
+        XCTAssertEqual(ProjectPage.hubs.map(\.id), ["Command", "Work", "Team", "Relay", "Project"])
+        XCTAssertEqual(pages.map(\.rawValue), [
+            "Overview", "My work", "Blockers", "Approvals", "Tasks", "Documents",
+            "Contracts & decisions", "Artifacts", "Drafts", "Archive search",
+            "Agents", "Providers", "Inbox", "Activity", "Project settings", "Audit & health"
+        ])
+        for page in pages {
+            workspace.jump(to: .page(page))
+            XCTAssertEqual(workspace.page, page)
+        }
+        for page in pages.dropLast().reversed() {
+            workspace.goBack()
+            XCTAssertEqual(workspace.page, page)
+        }
+        workspace.goForward()
+        XCTAssertEqual(workspace.page, .mine)
     }
 
     func testToolbarAccountsForBothSidebars() {

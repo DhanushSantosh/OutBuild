@@ -497,15 +497,6 @@ func (c *cli) root() *cobra.Command {
 					fmt.Fprintln(c.err, "warning: "+warning)
 				}
 			}
-			c.actorResolution, e = identity.ResolveActor(identity.ActorResolutionRequest{
-				ProjectID: cfg.ProjectID, ProjectOwner: cfg.Owner,
-				Binding: binding, ExplicitActor: explicitActor, ExplicitProfile: c.profile,
-				UserConfig: userConfig,
-			})
-			if e != nil {
-				return e
-			}
-			c.actor = c.actorResolution.Actor
 			// RFC 0039 section 4: --actor may name a principal by display
 			// name. Resolved here, against project state, rather than in
 			// identity.ResolveActor. A reference that resolves to nothing is
@@ -523,18 +514,23 @@ func (c *cli) root() *cobra.Command {
 						return resolveErr
 					}
 				}
-				if binding.Bound() && named != binding.Actor {
-					return &controlplane.Error{Code: controlplane.CodeAuthorization, Message: fmt.Sprintf(
-						"this process is launch-bound to %q (OUTBUILD_ACTOR); it cannot act as %q", binding.Actor, named)}
-				}
-				c.actor, c.actorResolution.Actor = named, named
+				explicitActor = named
 			}
+			c.actorResolution, e = identity.ResolveActor(identity.ActorResolutionRequest{
+				ProjectID: cfg.ProjectID, ProjectOwner: cfg.Owner,
+				Binding: binding, ExplicitActor: explicitActor, ExplicitProfile: c.profile,
+				UserConfig: userConfig,
+			})
+			if e != nil {
+				return &controlplane.Error{Code: controlplane.CodeAuthorization, Message: e.Error()}
+			}
+			c.actor = c.actorResolution.Actor
 			if !binding.Bound() && explicitActor == "" {
 				if e = c.reconcileProfiles(cfg, &userConfig); e != nil {
 					return e
 				}
 			}
-			c.configureSigner(cfg, binding, cmd.Name() == "mcp")
+			c.configureSigner(cfg, binding, cmd.Name())
 			return nil
 		}}
 	r.AddGroup(
@@ -547,7 +543,7 @@ func (c *cli) root() *cobra.Command {
 	f := r.PersistentFlags()
 	f.StringVar(&c.project, "project", "", "target project root")
 	f.StringVar(&c.profile, "profile", "", "deprecated: use --actor")
-	f.StringVar(&c.actor, "actor", "", "actor override (credential must match)")
+	f.StringVar(&c.actor, "actor", "", "confirm the owner or launch-bound agent ID")
 	f.BoolVar(&c.json, "json", false, "emit a versioned JSON envelope")
 	f.StringVar(&c.output, "output", "human", "output format: human, plain, json, or jsonl")
 	f.BoolVar(&c.nonInteractive, "non-interactive", false, "never prompt")

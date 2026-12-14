@@ -19,13 +19,17 @@ Use the equivalent fields supported by your MCP client:
   "mcpServers": {
     "outbuild": {
       "command": "outbuild",
-      "args": ["--project", "/absolute/project/path", "--actor", "<agent-id>", "mcp"]
+      "args": ["--project", "/absolute/project/path", "mcp"],
+      "env": {
+        "OUTBUILD_ACTOR": "<agent-id>",
+        "OUTBUILD_PROJECT_ID": "<project-id>"
+      }
     }
   }
 }
 ```
 
-Use an absolute project path and an explicit registered agent ID with a matching local credential. If the host resolves binaries from a different PATH, set `command` to the absolute path of the OutBuild executable. A detected agent connection needs an agent signer to perform governed writes.
+Use an absolute project path and an explicit registered agent ID with a matching local credential. If the host resolves binaries from a different PATH, set `command` to the absolute path of the OutBuild executable. Get both environment values from `outbuild agent env --id <agent-id>`. An unbound MCP server cannot write.
 
 ## First tool calls
 

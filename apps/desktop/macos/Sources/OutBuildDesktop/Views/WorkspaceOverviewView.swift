@@ -73,43 +73,15 @@ struct WorkspaceOverviewView: View {
                     .foregroundStyle(status.integrity.verified && !isOffline ? OutBuildTheme.verified : OutBuildTheme.caution)
             }
             .font(.callout)
-            if workspace.isReadOnly {
-                if workspace.profiles.isEmpty {
-                    Text("No local signing profile is available.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else {
-                    profilePicker
-                }
-            } else if let profile = workspace.selectedProfile {
-                HStack(spacing: 12) {
-                    Label("Signing as \(profile.actor)", systemImage: "signature")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    profilePicker
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var profilePicker: some View {
-        if !workspace.profiles.isEmpty {
-            Menu(workspace.isReadOnly ? "Choose Signing Profile" : "Change Profile") {
-                ForEach(workspace.profiles) { profile in
-                    Button(profile.actor) {
-                        workspace.jump(to: .profile(profile.id))
-                    }
-                }
-            }
-            .disabled(workspace.busy)
+            Label("Owner · \(workspace.currentActor)", systemImage: "signature")
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private var projectState: String {
         if !status.integrity.verified { return "Unverified history · Writes unavailable" }
         if isOffline { return "Offline · Verified local history" }
-        return workspace.isReadOnly ? "Verified history · Read-only" : "Verified history"
+        return "Verified history"
     }
 
     private var projectStateIcon: String {

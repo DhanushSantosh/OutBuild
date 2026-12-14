@@ -106,12 +106,7 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "join", Args: cobra.NoArgs, Short: "Join the project as a new agent by redeeming the owner's grant", RunE: func(cmd *cobra.Command, args []string) error {
 		id = strings.TrimSpace(id)
 		if id == "" {
-			switch c.actorResolution.Source {
-			case identity.ActorSourceLaunchBinding, identity.ActorSourceFlag:
-				id = c.actor
-			default:
-				return fmt.Errorf("agent join: name the agent with --id, or run the launch line `outbuild agent grant` printed")
-			}
+			id = c.actor
 		}
 		if token == "" {
 			token = os.Getenv(identity.JoinTokenVariable)
@@ -166,6 +161,13 @@ func (c *cli) agentJoinCmd() *cobra.Command {
 // authority without the shared token (R1 L8). Access already stored for
 // other agents in this checkout is kept.
 func (c *cli) prepareTeamJoin(cmd *cobra.Command, root string) error {
+	binding, err := identity.LaunchBindingFromEnvironment()
+	if err != nil {
+		return err
+	}
+	if !binding.Bound() {
+		return fmt.Errorf("agent join requires OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID from the grant launch line")
+	}
 	value, _ := cmd.Flags().GetString("token")
 	if strings.TrimSpace(value) == "" {
 		value = os.Getenv(identity.JoinTokenVariable)
@@ -173,6 +175,9 @@ func (c *cli) prepareTeamJoin(cmd *cobra.Command, root string) error {
 	grant, team, err := identity.ParseJoinGrant(value)
 	if err != nil || !team {
 		return err
+	}
+	if binding.Project != grant.ProjectID || binding.Actor != grant.Agent {
+		return fmt.Errorf("agent join: launch-bound identity does not match this grant")
 	}
 	agent, _ := cmd.Flags().GetString("id")
 	if agent = strings.TrimSpace(agent); agent == "" {

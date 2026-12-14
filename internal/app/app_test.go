@@ -241,13 +241,13 @@ func TestStatusShowsActingIdentity(t *testing.T) {
 	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(project, "credentials"))
 	cleanupProjectDaemon(t, project)
 	var stdout, stderr bytes.Buffer
-	if err := Run([]string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
+	if err := runFixtureSession(t, []string{"init", "--project", project, "--non-interactive", "--owner", "owner", "--json"}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 
 	stdout.Reset()
 	stderr.Reset()
-	if err := Run([]string{"status", "--project", project, "--output", "plain"}, &stdout, &stderr); err != nil {
+	if err := runFixtureSession(t, []string{"status", "--project", project, "--output", "plain"}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	plain := stdout.String()
@@ -259,7 +259,7 @@ func TestStatusShowsActingIdentity(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	if err := Run([]string{"status", "--project", project, "--actor", "nobody-registered", "--json"}, &stdout, &stderr); err != nil {
+	if err := runFixtureSession(t, []string{"status", "--project", project, "--actor", "nobody-registered", "--json"}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	var envelope struct {
@@ -709,7 +709,7 @@ func TestAgentSwitchRoleIsSelfServiceThroughTheRealCLI(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
+		if err := runFixtureSession(t, args, &out, &stderr); err != nil {
 			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
 		}
 	}
@@ -1291,7 +1291,7 @@ func TestAgentRegisterCLIEnforcesSponsorshipRule(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -1306,9 +1306,11 @@ func TestAgentRegisterCLIEnforcesSponsorshipRule(t *testing.T) {
 	must("agent", "register", "--actor", "owner", "--id", "claude-lead")
 	grantOrchestratorCLI(t, must, "owner", "claude-lead")
 
-	// An active ORCHESTRATOR-role agent principal may also sponsor a
+	// The signer boundary also applies to an orchestrator sponsoring a
 	// registration on behalf of a different id.
-	must("agent", "register", "--actor", "claude-lead", "--id", "claude-sponsored-agent")
+	if err := run("agent", "register", "--actor", "claude-lead", "--id", "claude-sponsored-agent"); err == nil || !strings.Contains(err.Error(), "launch-bound") {
+		t.Fatalf("even an orchestrator cannot sign a different registration: %v", err)
+	}
 
 	must("agent", "register", "--actor", "owner", "--id", "claude-reviewer")
 	must("agent", "activate", "--actor", "owner", "--id", "claude-reviewer", "--role", "AGENT", "--scope", "src")
@@ -1347,7 +1349,7 @@ func TestAgentActivateCLIRequiresHumanToGrantOrchestratorRole(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -1397,7 +1399,7 @@ func TestAgentRevokeCLIRejectsAgentOrchestratorRevokingAnotherOrchestrator(t *te
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()
@@ -1510,7 +1512,7 @@ func TestTaskLockCreatesAndClaimsInOneStep(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		if err := Run(args, &out, &stderr); err != nil {
+		if err := runFixtureSession(t, args, &out, &stderr); err != nil {
 			t.Fatalf("%v: %v\n%s", args, err, stderr.String())
 		}
 	}
@@ -1578,7 +1580,7 @@ func TestTaskLockConflictsOnlyForTheSameWorktree(t *testing.T) {
 		out.Reset()
 		stderr.Reset()
 		args = append(args, "--project", project, "--json")
-		return Run(args, &out, &stderr)
+		return runFixtureSession(t, args, &out, &stderr)
 	}
 	must := func(args ...string) {
 		t.Helper()

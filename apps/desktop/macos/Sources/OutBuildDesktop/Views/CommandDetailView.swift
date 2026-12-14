@@ -7,21 +7,15 @@ struct CommandDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var profiles: [LocalProfile] = []
     @State private var directory: URL?
-    @State private var profileName = ""
     @State private var argumentText = ""
     @State private var result: OutBuildSystemClient.RawOutput?
     @State private var error: String?
     @State private var running = false
 
     private var folder: URL? { directory ?? workspace.project }
-    private var folderProfiles: [LocalProfile] {
-        guard let folder else { return [] }
-        let path = folder.standardizedFileURL.resolvingSymlinksInPath().path
-        return profiles.filter {
-            URL(fileURLWithPath: $0.project_root).standardizedFileURL.resolvingSymlinksInPath().path == path
-        }
+    private var profile: LocalProfile? {
+        folder.flatMap { LocalProfile.owner(in: $0, among: profiles) }
     }
-    private var profile: LocalProfile? { folderProfiles.first { $0.name == profileName } }
     var body: some View {
         VStack(spacing: 0) {
             detail(command)
@@ -39,13 +33,10 @@ struct CommandDetailView: View {
         .task {
             profiles = await OutBuildSystemClient.fetchGlobalProfiles()?.profiles?.values
                 .map(\.asLocalProfile).sorted { $0.name < $1.name } ?? []
-            useWorkspaceProfile()
         }
         .onChange(of: folder) {
-            useWorkspaceProfile()
             clearResult()
         }
-        .onChange(of: profileName) { clearResult() }
     }
 
     private func detail(_ command: CatalogCommand) -> some View {
@@ -129,10 +120,7 @@ struct CommandDetailView: View {
                     }
                 }
             }
-            Picker("Signing Profile", selection: $profileName) {
-                Text("None").tag("")
-                ForEach(folderProfiles) { Text($0.name).tag($0.name) }
-            }
+            LabeledContent("Project owner", value: profile?.actor ?? "Unavailable")
         }
         .disabled(running)
     }
@@ -146,14 +134,10 @@ struct CommandDetailView: View {
                         || (command.path == "outbuild init" && folder == nil))
             }
             Button("Open in Terminal", systemImage: "terminal") { Task { await openInTerminal(command) } }
-                .disabled(running || (command.requires_project && folder == nil)
+                .disabled(running || (command.requires_project && profile == nil)
                     || (command.path == "outbuild init" && folder == nil))
             if running { ProgressView().controlSize(.small).accessibilityLabel("Running command") }
         }
-    }
-
-    private func useWorkspaceProfile() {
-        profileName = folderProfiles.first { $0.name == workspace.selectedProfile?.name }?.name ?? ""
     }
 
     private func chooseFolder() {

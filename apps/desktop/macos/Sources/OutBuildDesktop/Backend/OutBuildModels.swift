@@ -592,13 +592,13 @@ enum CommandDestination: Hashable {
     case filterCurrentView(String)
     case showProjectsHub
     case switchProject(URL)
+    case page(ProjectPage)
     case section(WorkspaceSection)
     case inbox(String)
     case task(String)
     case document(String)
     case agent(String)
     case approval(String)
-    case profile(String)
     case composeMessage
     case createTask
     case createDocument

@@ -44,6 +44,8 @@ type Service struct {
 	PassphrasePrompt func(actor string) (string, error)
 	// CheckSigner authorizes the caller context before any signing key is loaded.
 	CheckSigner func(actor string, registering model.PrincipalType) error
+	// Draft writes bypass signed events but still require a valid session.
+	CheckDraftWrite func() error
 }
 
 func New(root string) *Service {
@@ -266,6 +268,11 @@ func (s *Service) Sync() (controlplane.ResultMetadata, error) {
 }
 
 func (s *Service) SaveDraft(id, kind string, body json.RawMessage) error {
+	if s.CheckDraftWrite != nil {
+		if err := s.CheckDraftWrite(); err != nil {
+			return err
+		}
+	}
 	if s.remoteErr != nil {
 		return s.remoteErr
 	}
@@ -298,6 +305,11 @@ func (s *Service) Drafts(limit int) ([]controlplane.Draft, error) {
 }
 
 func (s *Service) DeleteDraft(id string) error {
+	if s.CheckDraftWrite != nil {
+		if err := s.CheckDraftWrite(); err != nil {
+			return err
+		}
+	}
 	if s.remoteErr != nil {
 		return s.remoteErr
 	}

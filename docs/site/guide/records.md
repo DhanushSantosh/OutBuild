@@ -10,6 +10,9 @@ related: [security/integrity, guide/maintenance]
 
 OutBuild separates governed records from local preparation so an unfinished draft never becomes project truth by accident.
 
+Run agent examples in the corresponding [bound agent session](/guide/agents/).
+The `--actor` flag checks the current identity and cannot switch it.
+
 ## Documents
 
 ```sh

@@ -26,7 +26,7 @@ outbuild agent activate \
   --scope tests
 ```
 
-An identity may self-register. Registering a different ID requires an active human or orchestrator sponsor. Only `OWNER` and `ORCHESTRATOR` are reserved roles with any permission effect (`OWNER` is established once, during project initialization, and is never a legal target afterward). Anything else — `Backend-Designer` above, or `Frontend-Architect`, `Tester`, whatever actually describes the work — is a freeform, purely descriptive label with no bearing on standing.
+A bound agent can register its own ID. Only the project owner can provision a different ID from the CLI or terminal workspace. Only `OWNER` and `ORCHESTRATOR` are reserved roles with any permission effect (`OWNER` is established once, during project initialization, and is never a legal target afterward). Anything else — `Backend-Designer` above, or `Frontend-Architect`, `Tester`, whatever actually describes the work — is a freeform, purely descriptive label with no bearing on standing.
 
 New AGENT IDs must be the provider name or a provider-prefixed ID, such as
 `codex-api`. Every project accepts `claude`, `codex`, and `opencode`, and
@@ -75,9 +75,9 @@ put them in the agent tool's own environment settings. The identity doesn't
 need to exist yet: a grant's launch line includes these two variables, and
 the agent joins with `outbuild agent join`.
 
-An agent that isn't launch-bound must pass `--actor <agent-id>` on every
-write. Agents can never select or change the primary profile: `profile use`
-accepts only human principals and refuses to run inside an agent process.
+Agent writes require a launch binding. The optional `--actor` flag must
+match that agent. Only a human terminal can set the project owner profile
+as primary.
 See [Identity and keys](/security/identity/).
 
 ## Agent providers

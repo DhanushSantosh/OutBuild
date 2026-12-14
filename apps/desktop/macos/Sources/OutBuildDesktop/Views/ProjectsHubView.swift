@@ -559,8 +559,7 @@ struct ProjectsHubView: View {
                 Button {
                     showIdentity.toggle()
                 } label: {
-                    Label(workspace.isReadOnly ? "Read-Only" : workspace.currentActor,
-                          systemImage: workspace.isReadOnly ? "eye" : "person.crop.circle")
+                    Label(workspace.currentActor, systemImage: "person.crop.circle")
                         .lineLimit(1)
                         .frame(minHeight: 34)
                         .padding(.horizontal, 12)
@@ -573,17 +572,6 @@ struct ProjectsHubView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(project.lastPathComponent).font(.headline)
                         Text(identitySubtitle).foregroundStyle(.secondary)
-                        Picker("Signing identity", selection: Binding(
-                            get: { workspace.selectedProfile?.id ?? "" },
-                            set: { id in Task { await workspace.selectProfile(id) } }
-                        )) {
-                            Text("Read-Only").tag("")
-                            ForEach(workspace.profiles) { profile in
-                                Text("Sign as \(profile.actor) (\(profile.name))").tag(profile.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .disabled(workspace.busy || workspace.profiles.isEmpty)
                     }
                     .padding(16)
                     .frame(width: 300)
@@ -632,9 +620,6 @@ struct ProjectsHubView: View {
     }
 
     private var identitySubtitle: String {
-        if workspace.isReadOnly {
-            return "Read-Only View"
-        }
         if workspace.canMutate {
             return "Signing active · Keys ready"
         }

@@ -3,12 +3,10 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
-	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 )
 
@@ -439,85 +437,4 @@ func (agentRowSource) Actions(id string, st model.State, actor string) []RowActi
 		return nil
 	}
 	return agentActionsFor(a, id, actor, st.Agents[actor].Role, st.Agents[actor].ElevatedPublicKey != "")
-}
-
-// openActorSwitchForm lists only actor identities whose private key was
-// generated on this machine for this project (identity.LoadUserConfig's
-// profiles) — those are the only actors this session can actually sign
-// events as; switching to anyone else would fail at the first Execute call.
-func (m Model) openActorSwitchForm() (tea.Model, tea.Cmd) {
-	cfg, err := m.svc.Store.Config()
-	if err != nil {
-		m.err = err
-		return m, nil
-	}
-	uc, _ := identity.LoadUserConfig()
-	var options []string
-	for _, p := range uc.Profiles {
-		if p.ProjectID == cfg.ProjectID {
-			options = append(options, p.Actor)
-		}
-	}
-	sort.Strings(options)
-	return m.openActionForm(actorSwitchForm(m.actor, options, m.state.Agents), "actor.switch", "")
-}
-
-// actorRoleLabel is the picker's own defense against the confirmed-live
-// trap of picking the wrong locally-saved credential blind: every candidate
-// this project's own state actually knows about is shown with its role
-// (and non-ACTIVE status, if any) right next to its ID, so "which of these
-// is actually my owner/orchestrator identity" doesn't require leaving this
-// form to check `agent list` first. A candidate with a locally-saved
-// credential but no entry in current project state at all (registered
-// elsewhere, or since revoked/deleted) is labeled accordingly rather than
-// silently omitted.
-func actorRoleLabel(id string, agents map[string]model.Agent) string {
-	a, ok := agents[id]
-	if !ok {
-		return id + " (unregistered here)"
-	}
-	label := id + " (" + strings.ToLower(string(a.Role)) + ")"
-	if a.Status != "" && a.Status != "ACTIVE" {
-		label += " [" + strings.ToLower(a.Status) + "]"
-	}
-	return label
-}
-
-func actorSwitchForm(current string, options []string, agents map[string]model.Agent) *ActionForm {
-	hint := "No other local identities registered on this machine."
-	if len(options) > 0 {
-		labeled := make([]string, len(options))
-		for i, o := range options {
-			labeled[i] = actorRoleLabel(o, agents)
-		}
-		hint = "Available locally: " + strings.Join(labeled, ", ")
-	}
-	return &ActionForm{
-		Title:  "Switch actor",
-		Hint:   hint,
-		Fields: []FormField{{Label: "Actor ID", Placeholder: current, Required: true}},
-		Dispatch: func(m Model, v []string, _ string) (tea.Model, tea.Cmd) {
-			candidate := strings.TrimSpace(v[0])
-			found := false
-			for _, o := range options {
-				if o == candidate {
-					found = true
-					break
-				}
-			}
-			if !found {
-				m.err = fmt.Errorf("no local credential for actor %q; available: %s", candidate, strings.Join(options, ", "))
-				return m, nil
-			}
-			m.actor = candidate
-			// A deliberate, human-picked switch through this form (which
-			// already shows each candidate's real role, not a blind list)
-			// is never ambiguous, regardless of how the TUI's actor was
-			// resolved at startup -- see RFC 0017.
-			m.form, m.inputs, m.formSpec, m.err = "", nil, nil, nil
-			m.notice = "Switched to " + candidate
-			m.refreshState()
-			return m, nil
-		},
-	}
 }

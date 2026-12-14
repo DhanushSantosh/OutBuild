@@ -272,6 +272,9 @@ func (c *cli) initCmd() *cobra.Command {
 	var yes, force bool
 	var authorityURL, servicePublicKey, daemonEndpoint string
 	cmd := &cobra.Command{Use: "init", Short: "Initialize an OutBuild project", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		if err := refuseInAgentProcess("initialize an owner"); err != nil {
+			return err
+		}
 		root := c.project
 		if root == "" {
 			root, _ = os.Getwd()

@@ -2,18 +2,21 @@ package app
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // TestAgentIdentityIsolation proves RFC 0051's guarantees end to end:
 // launch-bound agents sign only as themselves, never as each other or the
-// owner; an unbound agent process must name its identity; and no agent can
+// owner; an unbound agent process cannot write; and no agent can
 // change the human's primary profile.
 func TestAgentIdentityIsolation(t *testing.T) {
 	project := t.TempDir()
@@ -73,10 +76,24 @@ func TestAgentIdentityIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// MCP is an agent transport even without a provider-specific marker.
+	connection := cli{svc: service.New(project), actor: "owner"}
+	connection.configureSigner(cfg, identity.LaunchBinding{}, "mcp")
+	if err := connection.svc.CheckSigner("owner", ""); err == nil {
+		t.Fatal("unbound MCP signed as owner")
+	}
+	if err := connection.svc.CheckSigner("codex-fresh", model.PrincipalAgent); err == nil {
+		t.Fatal("unbound MCP provisioned a key")
+	}
+	if err := connection.svc.CheckDraftWrite(); err == nil {
+		t.Fatal("unbound MCP modified drafts")
+	}
+	refused("OUTBUILD_ACTOR", "agent", "join", "--id", "codex-one", "--token", "unused")
 	// Two launch-bound agents in the same project.
 	for _, pair := range [][2]string{{"codex-one", "codex-two"}, {"codex-two", "codex-one"}} {
 		self, other := pair[0], pair[1]
 		bind(self, cfg.ProjectID)
+		refused("launch-bound", "agent", "env", "--id", other)
 		signedBy(self, post("from-"+self)...)
 		signedBy(self, append(post("explicit-"+self), "--actor", self)...)
 		refused("launch-bound", append(post("as-other-"+self), "--actor", other)...)
@@ -141,19 +158,24 @@ func TestAgentIdentityIsolation(t *testing.T) {
 	refused("needs both OUTBUILD_ACTOR and OUTBUILD_PROJECT_ID", post("actor-only")...)
 	t.Setenv("OUTBUILD_ACTOR", "")
 
-	// Unbound agent processes must name an agent identity.
+	// Unbound agent processes cannot write even with explicit flags.
 	for _, marker := range []string{"CODEX_THREAD_ID", "OPENCODE", "AI_AGENT"} {
 		t.Setenv(marker, "1")
-		refused("must name its own identity", post("unnamed-"+marker)...)
-		refused("registered agent", append(post("owner-"+marker), "--actor", "owner")...)
+		refused("OUTBUILD_ACTOR", "draft", "save", "--id", "blocked", "--kind", "document", "--body", "notes")
+		refused("OUTBUILD_ACTOR", "agent", "register", "--id", "codex-fresh")
+		refused("OUTBUILD_ACTOR", post("unnamed-"+marker)...)
+		refused("OUTBUILD_ACTOR", append(post("owner-"+marker), "--actor", "owner")...)
 		refused("agent process", "profile", "use", cfg.ProjectID+":owner")
 		refused("agent process", "profile", "remove-project", "--project-id", cfg.ProjectID)
-		signedBy("codex-two", append(post("named-"+marker), "--actor", "codex-two")...)
+		refused("cannot switch", append(post("named-"+marker), "--actor", "codex-two")...)
 		t.Setenv(marker, "")
 	}
 
 	// The human terminal: owner by default, and only a human can be primary.
 	signedBy("owner", post("human-default")...)
+	refused("cannot switch", append(post("impersonation"), "--actor", "codex-one")...)
+	refused("cannot switch", append(post("profile-swap"), "--profile", cfg.ProjectID+":codex-one")...)
+	refused("cannot switch", "whoami", "--actor", "codex-one")
 	refused("only a human", "profile", "use", cfg.ProjectID+":codex-one")
 	must("profile", "use", cfg.ProjectID+":owner")
 	must("approval", "approve", "--id", "human-review")
@@ -241,4 +263,39 @@ func TestHumanReceiptShowsIdentitySource(t *testing.T) {
 	if !strings.Contains(out.String(), "explicit --actor") {
 		t.Fatalf("receipt must say the signer was explicit:\n%s", out.String())
 	}
+}
+
+// runFixtureSession launches each simulated participant with a separate binding.
+// Identity boundary tests use Run directly so they can exercise invalid bindings.
+func runFixtureSession(t *testing.T, args []string, out, stderr io.Writer) error {
+	t.Helper()
+	var actor, root string
+	for i, arg := range args[:len(args)-1] {
+		switch arg {
+		case "--actor":
+			actor = args[i+1]
+		case "--project":
+			root = args[i+1]
+		}
+	}
+	if actor != "" && actor != "owner" {
+		cfg, err := store.Open(root).Config()
+		if err != nil {
+			return err
+		}
+		switch actor {
+		case "Atlas":
+			actor = "claude"
+		case "Beacon":
+			actor = "codex"
+		}
+		if actor != cfg.Owner {
+			oldActor, oldProject := os.Getenv("OUTBUILD_ACTOR"), os.Getenv("OUTBUILD_PROJECT_ID")
+			t.Setenv("OUTBUILD_ACTOR", actor)
+			t.Setenv("OUTBUILD_PROJECT_ID", cfg.ProjectID)
+			defer os.Setenv("OUTBUILD_ACTOR", oldActor)
+			defer os.Setenv("OUTBUILD_PROJECT_ID", oldProject)
+		}
+	}
+	return Run(args, out, stderr)
 }

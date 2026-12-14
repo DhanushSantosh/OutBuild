@@ -10,17 +10,17 @@ struct TeamView: View {
     }
 
     @ObservedObject var workspace: Workspace
-    @State private var tab: Tab = .team
+    private var tab: Tab { workspace.teamTab }
     @State private var renamingAgent: DetailedAgent?
     @State private var roleChange: AgentRoleChange?
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeading("Agents", "Select a participant to see their work, permissions and signing keys.")
+            PageHeading(workspace.page.rawValue, "Select a participant to see their work, permissions and signing keys.")
             HStack(spacing: 12) {
                 QuietFilterTabs(
                     options: Tab.allCases,
-                    selection: $tab,
+                    selection: $workspace.teamTab,
                     label: \.rawValue,
                     count: {
                         switch $0 {
@@ -98,7 +98,6 @@ struct TeamView: View {
 
     private func agentRow(_ agent: DetailedAgent) -> some View {
         let selected = workspace.selectedAgentID == agent.id
-        let localProfile = workspace.profiles.first { $0.actor == agent.id }
         let activeTasks = workspace.allTasks.filter { $0.owner == agent.id && !$0.isArchived && !["COMPLETED", "CANCELLED"].contains($0.status) }.count
 
         return VStack(spacing: 0) {
@@ -116,15 +115,10 @@ struct TeamView: View {
                     workspace.activeSheet = .composeMessage(replyTo: agent.id)
                 }.labelStyle(.iconOnly).help("Message \(agent.displayLabel)")
                 Menu("Agent actions", systemImage: "ellipsis.circle") {
-                    agentContextMenu(agent, localProfile: localProfile)
+                    agentContextMenu(agent)
                 }.labelStyle(.iconOnly).fixedSize()
-                if let prof = localProfile, workspace.selectedProfile?.id != prof.id {
-                    Button("Act As") {
-                        Task { await workspace.selectProfile(prof.id) }
-                    }
-                    .controlSize(.small)
-                } else if localProfile != nil {
-                    Text("Active")
+                if workspace.selectedProfile?.actor == agent.id {
+                    Text("Owner")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(OutBuildTheme.verified)
                         .frame(width: 48, alignment: .trailing)
@@ -143,7 +137,7 @@ struct TeamView: View {
                 workspace.showInspector = true
             }
             .contextMenu {
-                agentContextMenu(agent, localProfile: localProfile)
+                agentContextMenu(agent)
             }
 
             Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
@@ -151,15 +145,12 @@ struct TeamView: View {
     }
 
     @ViewBuilder
-    private func agentContextMenu(_ agent: DetailedAgent, localProfile: LocalProfile?) -> some View {
+    private func agentContextMenu(_ agent: DetailedAgent) -> some View {
         Button("Inspect Keys & Scopes") {
             workspace.selectedAgentID = agent.id
             workspace.showInspector = true
         }
         Button("Send Message…") { workspace.activeSheet = .composeMessage(replyTo: agent.id) }
-        if let prof = localProfile {
-            Button("Act as \(agent.displayLabel)") { Task { await workspace.selectProfile(prof.id) } }
-        }
         Divider()
         Button("Rename…") { renamingAgent = agent }
         Button("Suspend") { Task { _ = await workspace.suspendAgent(id: agent.id) } }

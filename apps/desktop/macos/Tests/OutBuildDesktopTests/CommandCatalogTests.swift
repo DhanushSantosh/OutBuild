@@ -39,6 +39,18 @@ final class CommandCatalogTests: XCTestCase {
         let project = URL(fileURLWithPath: path)
         let profiles: Profiles = try await OutBuildClient(executable: executable, project: project).request(["profile", "list"])
         let profile = try XCTUnwrap(profiles.profiles[name])
+        let agent = try XCTUnwrap(profiles.profiles.values.first { $0.actor == "codex-fixture" })
+        XCTAssertNil(LocalProfile.owner(in: project, among: [agent]))
+        XCTAssertEqual(LocalProfile.owner(in: project, among: [agent, profile]), profile)
+        do {
+            _ = try await OutBuildSystemClient.runCatalogCommand(
+                task, input: "--id refused --title refused --branch dev --resource docs",
+                project: project, profile: agent, executable: executable
+            )
+            XCTFail("The command runner accepted an agent profile")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("owner"))
+        }
         let taskOutput = try await OutBuildSystemClient.runCatalogCommand(
             task, input: #"--json --id catalog-fixture --title 'Catalog task' --branch dev --resource docs"#,
             project: project, profile: profile, executable: executable

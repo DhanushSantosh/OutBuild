@@ -167,7 +167,7 @@ private struct ComposeMessageSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: "New Message", subtitle: workspace.canMutate ? "Signing as \(workspace.currentActor)" : "Choose a signing profile in a connected project before sending.")
+            SheetHeader(title: "New Message", subtitle: workspace.canMutate ? "Signing as \(workspace.currentActor)" : "Connect and verify the project owner before sending.")
 
             Form {
                 Section("Routing") {
@@ -356,7 +356,7 @@ private struct DocumentEditorSheet: View {
         _id = State(initialValue: existing?.id ?? "")
         _title = State(initialValue: existing?.title ?? "")
         _bodyText = State(initialValue: existing?.cleanBody ?? "")
-        _tags = State(initialValue: existing?.tagList.joined(separator: ", ") ?? "")
+        _tags = State(initialValue: existing?.tagList.joined(separator: ", ") ?? (workspace.documentMode == .decisions ? "decision" : ""))
     }
 
     var body: some View {

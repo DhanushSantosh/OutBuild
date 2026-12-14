@@ -13,8 +13,8 @@ related: [agents/cli-json, guide/maintenance]
 | Flag | Meaning |
 |---|---|
 | `--project` | Target project root instead of the working directory. |
-| `--actor` | Select an actor only when its credential matches. Refused in a launch-bound process unless it names the bound actor. |
-| `--profile` | Deprecated: use `--actor`. Selects a saved profile in this project. |
+| `--actor` | Confirm the project owner or the launch-bound agent. |
+| `--profile` | Deprecated. Only a matching owner profile is accepted in a human session. |
 | `--output human\|plain\|json\|jsonl` | Select the presentation contract. JSONL is accepted only by supported streams. |
 | `--json` | Emit the versioned JSON envelope. |
 | `--non-interactive` | Refuse prompts. |

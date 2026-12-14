@@ -328,18 +328,8 @@ struct InboxView: View {
                                 Button("Reject", role: .destructive) { Task { _ = await workspace.respondToMessage(id: id, verb: "reject") } }
                             }
                         }.fixedSize().disabled(!workspace.canMutate)
-                        if workspace.isReadOnly {
-                            if workspace.profiles.isEmpty {
-                                Button("Manage Profiles…") { workspace.jump(to: .section(.project)) }
-                            } else {
-                                Menu("Choose Signer") {
-                                    ForEach(workspace.profiles) { profile in
-                                        Button(profile.actor) { workspace.jump(to: .profile(profile.id)) }
-                                    }
-                                }.fixedSize()
-                            }
-                        } else if !workspace.canMutate {
-                            Text(workspace.busy ? "Updating…" : "Read-only · Connect and verify to send").foregroundStyle(.secondary)
+                        if !workspace.canMutate {
+                            Text(workspace.busy ? "Updating…" : "Connect and verify to send").foregroundStyle(.secondary)
                         } else if entry.status == "PENDING", case .action = entry.target {
                             Button("Acknowledge") { Task { await workspace.acknowledge(id) } }
                         }

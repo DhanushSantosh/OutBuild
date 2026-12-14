@@ -170,22 +170,14 @@ private struct OutBuildCommands: Commands {
 
             Divider()
 
-            Button("Inbox") { Task { @MainActor in workspace.jump(to: .section(.inbox)) } }
-                .keyboardShortcut("1", modifiers: .command)
-            Button("Work") { Task { @MainActor in workspace.jump(to: .section(.work)) } }
-                .keyboardShortcut("2", modifiers: .command)
-            Button("Documents") { Task { @MainActor in workspace.jump(to: .section(.documents)) } }
-                .keyboardShortcut("3", modifiers: .command)
-            Button("Activity") { Task { @MainActor in workspace.jump(to: .section(.activity)) } }
-                .keyboardShortcut("4", modifiers: .command)
-            Button("Agents") { Task { @MainActor in workspace.jump(to: .section(.agents)) } }
-                .keyboardShortcut("5", modifiers: .command)
-            Button("Approvals") { Task { @MainActor in workspace.jump(to: .section(.approvals)) } }
-                .keyboardShortcut("6", modifiers: .command)
-            Button("Project") { Task { @MainActor in workspace.jump(to: .section(.project)) } }
-                .keyboardShortcut("7", modifiers: .command)
-            Button("Overview") { Task { @MainActor in workspace.jump(to: .section(.overview)) } }
-                .keyboardShortcut("8", modifiers: .command)
+            ForEach(ProjectPage.hubs) { hub in
+                Section(hub.id) {
+                    ForEach(hub.pages) { page in
+                        Button(page.rawValue) { workspace.jump(to: .page(page)) }
+                            .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
+                    }
+                }
+            }
         }
     }
 }
@@ -196,14 +188,18 @@ private extension Workspace {
             activeSheet = .initProject
             return
         }
-        switch section {
+        switch page {
+        case .drafts: activeSheet = .saveDraft()
+        case .artifacts: addArtifactFromPanel()
+        case .providers: activeSheet = .addProvider
+        case .archive: openGlobalSearch(.currentView)
         case .inbox: activeSheet = .composeMessage()
-        case .overview, .work: activeSheet = .createTask
-        case .documents: activeSheet = .createDocument
+        case .overview, .tasks, .mine, .blockers: activeSheet = .createTask
+        case .documents, .decisions: activeSheet = .createDocument
         case .activity: Task { await verify() }
         case .agents: activeSheet = .registerAgent
         case .approvals: activeSheet = .requestApproval
-        case .project: jump(to: .runDoctor)
+        case .settings, .audit: jump(to: .runDoctor)
         }
     }
 }
@@ -568,7 +564,7 @@ struct WorkspaceRootView: View {
             showProfilePopover.toggle()
         } label: {
             ZStack(alignment: .bottomTrailing) {
-                Image(systemName: workspace.isReadOnly ? "eye.circle" : "person.crop.circle")
+                Image(systemName: "person.crop.circle")
                     .font(.system(size: 17))
                     .foregroundStyle(workspace.canMutate ? .primary : .secondary)
                     .frame(width: 44, height: 36)
@@ -582,94 +578,15 @@ struct WorkspaceRootView: View {
         }
         .buttonStyle(.plain)
         .disabled(workspace.busy)
-        .help("\(workspace.currentActor) — \(workspace.isReadOnly ? "Read-Only" : workspace.canMutate ? "Signing active" : "Select workspace to sign")")
+        .help("Project owner · \(workspace.currentActor)")
         .accessibilityLabel("Signing Identity: \(workspace.currentActor)")
         .popover(isPresented: $showProfilePopover, arrowEdge: .trailing) {
-            profileSwitcherPopover
+            VStack(alignment: .leading, spacing: 6) {
+                Text(workspace.project?.lastPathComponent ?? "OutBuild").font(.headline)
+                Text(workspace.selectedProfile.map { "Owner · " + $0.actor } ?? "No active owner")
+                Text(workspace.canMutate ? "Signing active" : "Writes unavailable").foregroundStyle(.secondary)
+            }.padding(16)
         }
-    }
-
-    private var profileSwitcherPopover: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Signing Identity")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
-
-            if workspace.project == nil {
-                Text("Open a project workspace to choose its local signing profile or switch between Signing and Read-Only.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-            } else {
-                profileChoiceRow(
-                    title: "Read-Only View",
-                    subtitle: "Browse without writes",
-                    active: workspace.isReadOnly,
-                    icon: "eye"
-                ) {
-                    showProfilePopover = false
-                    Task { await workspace.selectProfile("") }
-                }
-
-                if !workspace.profiles.isEmpty {
-                    Divider().overlay(OutBuildTheme.hairline).padding(.vertical, 4)
-                    ForEach(workspace.profiles) { profile in
-                        profileChoiceRow(
-                            title: profile.actor,
-                            subtitle: profile.name,
-                            active: workspace.selectedProfile?.id == profile.id,
-                            icon: "key"
-                        ) {
-                            showProfilePopover = false
-                            Task { await workspace.selectProfile(profile.id) }
-                        }
-                    }
-                }
-            }
-        }
-        .padding(8)
-        .frame(width: 245)
-    }
-
-    private func profileChoiceRow(
-        title: String,
-        subtitle: String,
-        active: Bool,
-        icon: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: active ? "checkmark" : icon)
-                    .font(.system(size: 11.5, weight: active ? .semibold : .regular))
-                    .foregroundStyle(active ? OutBuildTheme.signal : .secondary)
-                    .frame(width: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.system(size: 12.5, weight: active ? .semibold : .regular))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(subtitle)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer(minLength: 4)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                active ? OutBuildTheme.selectionFill : Color.clear,
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private func popoverActionRow(
@@ -735,162 +652,50 @@ struct WorkspaceRootView: View {
 
             Divider().padding(.horizontal, 16)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Discussions")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    let discussions = Array(workspace.allInboxEntries.prefix(5))
-                    if discussions.isEmpty {
-                        Button {
-                            workspace.jump(to: .section(.inbox))
-                        } label: {
-                            Label("Open Inbox", systemImage: "tray")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(workspace.section == .inbox ? OutBuildTheme.signal : .secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        ForEach(discussions) { entry in
-                            let selected = workspace.section == .inbox && workspace.selectedInboxID == entry.id
-                            Button {
-                                workspace.jump(to: .inbox(entry.id))
-                            } label: {
-                                HStack(spacing: 10) {
-                                    ProviderMark(actor: entry.sender, size: 19)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(entry.title)
-                                            .font(.system(size: 13, weight: .medium))
-                                            .lineLimit(2)
-                                        Text(entry.sender)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    Spacer(minLength: 0)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(ProjectPage.hubs) { hub in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(hub.id)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .padding(.bottom, 4)
+                                ForEach(hub.pages) { page in
+                                    sidebarNavLink(page).id(page)
                                 }
-                                .padding(9)
-                                .background(
-                                    selected ? OutBuildTheme.signal.opacity(0.14) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                )
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
-                            .help(entry.title)
-                        }
-
-                        if workspace.allInboxEntries.count > 5 {
-                            Button("All Discussions (\(workspace.allInboxEntries.count))") {
-                                workspace.jump(to: .section(.inbox))
-                                workspace.inboxFilter = .all
-                                workspace.searchQuery = ""
-                                workspace.inboxSurface = .discussion
-                                workspace.browsingInbox = true
-                            }
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(OutBuildTheme.signal)
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 4)
                         }
                     }
-
-                    Divider().padding(.vertical, 4)
-
-                    Text("Documents")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    let docs = Array(workspace.allDocuments.prefix(4))
-                    if docs.isEmpty {
-                        Button {
-                            workspace.jump(to: .section(.documents))
-                        } label: {
-                            Label("Open Documents", systemImage: "doc.text")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(workspace.section == .documents ? OutBuildTheme.signal : .secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 3)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        ForEach(docs) { doc in
-                            let selected = workspace.section == .documents && workspace.selectedDocumentID == doc.id
-                            Button {
-                                workspace.jump(to: .document(doc.id))
-                            } label: {
-                                Label(doc.title, systemImage: "doc.text")
-                                    .font(.system(size: 13))
-                                    .lineLimit(2)
-                                    .foregroundStyle(selected ? OutBuildTheme.signal : .primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 2)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    Text("Agents")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 10)
-
-                    let agents = Array(workspace.allAgents.prefix(4))
-                    ForEach(agents) { agent in
-                        let selected = workspace.section == .agents && workspace.selectedAgentID == agent.id
-                        Button {
-                            workspace.jump(to: .agent(agent.id))
-                        } label: {
-                            HStack(spacing: 10) {
-                                ProviderMark(actor: agent.id, size: 18, human: agent.isHuman)
-                                Text(agent.displayLabel)
-                                    .font(.system(size: 13))
-                                    .lineLimit(1)
-                                Spacer()
-                            }
-                            .foregroundStyle(selected ? OutBuildTheme.signal : .primary)
-                            .padding(.vertical, 2)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Divider().padding(.vertical, 4)
-
-                    Text("Workspace")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    sidebarNavLink(.work, title: "Work", count: activeTasksCount)
-                    sidebarNavLink(.approvals, title: "Approvals", count: workspace.pendingApprovals.count)
-                    sidebarNavLink(.activity, title: "Activity", count: 0)
-                    sidebarNavLink(.overview, title: "Overview", count: 0)
-                    sidebarNavLink(.project, title: "Project Settings", count: 0)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
                 }
-                .padding(16)
+                .outbuildScrollEdge(.top)
+                .onChange(of: workspace.page, initial: true) { proxy.scrollTo(workspace.page) }
             }
-            .outbuildScrollEdge(.top)
             .id(workspace.project?.path ?? "none")
         }
     }
 
-    private func sidebarNavLink(_ sec: WorkspaceSection, title: String, count: Int) -> some View {
-        let active = workspace.section == sec
+    private func sidebarNavLink(_ sec: ProjectPage) -> some View {
+        let active = workspace.page == sec
+        let count = switch sec {
+        case .tasks: activeTasksCount
+        case .approvals: workspace.pendingApprovals.count
+        case .inbox: workspace.pendingActionCount
+        case .blockers: workspace.allTasks.filter { $0.status == "BLOCKED" }.count
+        default: 0
+        }
         return Button {
-            workspace.jump(to: .section(sec))
+            workspace.jump(to: .page(sec))
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: sec.icon)
                     .font(.system(size: 12.5))
                     .foregroundStyle(active ? OutBuildTheme.signal : .secondary)
                     .frame(width: 18)
-                Text(title)
+                Text(sec.rawValue)
                     .font(.system(size: 13, weight: active ? .semibold : .regular))
                     .foregroundStyle(active ? OutBuildTheme.signal : .primary)
                 Spacer()
@@ -900,10 +705,12 @@ struct WorkspaceRootView: View {
                         .foregroundStyle(active ? OutBuildTheme.signal : .secondary)
                 }
             }
-            .padding(.vertical, 3)
+            .frame(minHeight: 28)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .help(sec.rawValue + (sec.shortcut.map { "  ⌘\($0.character)" } ?? ""))
     }
 
     private var projectSidebarSubtitle: String {
@@ -921,14 +728,6 @@ struct WorkspaceRootView: View {
     }
 
     // MARK: - Project Mode Floating Liquid Glass Top Bar
-
-    private var primarySectionPills: [WorkspaceSection] {
-        var list: [WorkspaceSection] = [.inbox, .work, .documents, .activity]
-        if !list.contains(workspace.section) {
-            list.append(workspace.section)
-        }
-        return list
-    }
 
     private var projectFloatingTopBar: some View {
         HStack(spacing: 12) {
@@ -991,48 +790,25 @@ struct WorkspaceRootView: View {
 
             Spacer(minLength: 8)
 
-            if compactToolbar {
-                Menu(
-                    workspace.section == .project ? "Project Settings" : workspace.section.rawValue,
-                    systemImage: workspace.section.icon
-                ) {
-                    ForEach(WorkspaceSection.allCases) { sec in
-                        Button(sec == .project ? "Project Settings" : sec.rawValue) {
-                            workspace.jump(to: .section(sec))
+            Menu {
+                ForEach(ProjectPage.hubs) { hub in
+                    Section(hub.id) {
+                        ForEach(hub.pages) { page in
+                            Button(page.rawValue, systemImage: page == workspace.page ? "checkmark" : page.icon) {
+                                workspace.jump(to: .page(page))
+                            }
                         }
                     }
                 }
-                .labelStyle(.titleAndIcon)
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .outbuildFloatingGlassCapsule()
-            } else {
-                HStack(spacing: 2) {
-                    ForEach(primarySectionPills) { tab in
-                        let active = workspace.section == tab
-                        Button {
-                            workspace.jump(to: .section(tab))
-                        } label: {
-                            Text(tab == .project ? "Settings" : tab.rawValue)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .font(.system(size: 12.5, weight: active ? .semibold : .regular))
-                                .foregroundStyle(active ? .primary : .secondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    active ? Color.primary.opacity(0.11) : Color.clear,
-                                    in: Capsule()
-                                )
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(3)
-                .outbuildFloatingGlassCapsule()
+            } label: {
+                Label(workspace.page.rawValue, systemImage: workspace.page.icon)
+                    .lineLimit(1)
             }
+            .menuStyle(.borderlessButton)
+            .frame(maxWidth: compactToolbar ? 164 : 220)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .outbuildFloatingGlassCapsule()
 
             Spacer(minLength: 8)
 
@@ -1041,7 +817,7 @@ struct WorkspaceRootView: View {
                     Button {
                         workspace.triggerPrimaryCreate()
                     } label: {
-                        Image(systemName: primaryCreateSymbol)
+                        Image(systemName: primaryAction.symbol)
                             .frame(minWidth: 18, minHeight: 22)
                             .contentShape(Circle())
                     }
@@ -1049,8 +825,8 @@ struct WorkspaceRootView: View {
                     .tint(OutBuildTheme.actionTint)
                     .buttonBorderShape(.circle)
                     .controlSize(.large)
-                    .help("\(primaryCreateLabel) (⌘N)")
-                    .accessibilityLabel(primaryCreateLabel)
+                    .help("\(primaryAction.label) (⌘N)")
+                    .accessibilityLabel(primaryAction.label)
 
                     HStack(spacing: 2) {
                     Button {
@@ -1132,32 +908,25 @@ struct WorkspaceRootView: View {
     }
 
     private var floatingSubtitleText: String {
-        let sectionLabel = workspace.section == .project ? "Project Settings" : workspace.section.rawValue
+        let sectionLabel = workspace.page.rawValue
         guard let status = workspace.status else { return sectionLabel }
         return "\(sectionLabel) · \(status.integrity.event_count) events"
     }
 
-    private var primaryCreateLabel: String {
-        switch workspace.section {
-        case .inbox: return "Compose Message"
-        case .overview, .work: return "New Task"
-        case .documents: return "New Document"
-        case .activity: return "Verify Signed History"
-        case .agents: return "Register Principal"
-        case .approvals: return "Request Approval"
-        case .project: return "Run Doctor"
-        }
-    }
-
-    private var primaryCreateSymbol: String {
-        switch workspace.section {
-        case .inbox: return "square.and.pencil"
-        case .overview, .work: return "plus"
-        case .documents: return "doc.badge.plus"
-        case .activity: return "checkmark.seal"
-        case .agents: return "person.badge.plus"
-        case .approvals: return "plus.circle"
-        case .project: return "stethoscope"
+    private var primaryAction: (label: String, symbol: String) {
+        switch workspace.page {
+        case .inbox: ("Compose Message", "square.and.pencil")
+        case .overview, .tasks, .mine, .blockers: ("New Task", "plus")
+        case .archive: ("Search Archive", "magnifyingglass")
+        case .documents: ("New Document", "doc.badge.plus")
+        case .decisions: ("Record Decision", "doc.append")
+        case .artifacts: ("Add Artifact", "paperclip")
+        case .drafts: ("New Draft", "square.and.pencil")
+        case .activity: ("Verify Signed History", "checkmark.seal")
+        case .agents: ("Register Principal", "person.badge.plus")
+        case .providers: ("Add Provider", "plus")
+        case .approvals: ("Request Approval", "plus.circle")
+        case .settings, .audit: ("Run Doctor", "stethoscope")
         }
     }
 

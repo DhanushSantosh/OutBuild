@@ -77,7 +77,7 @@ func (c *cli) profileCmd() *cobra.Command {
 		return c.emitTable("profile.list", result, []string{"PROFILE", "ACTOR", "PROJECT", "TYPE", "STATE"}, rows)
 	}}
 	var name string
-	use := &cobra.Command{Use: "use [profile]", Args: cobra.MaximumNArgs(1), Short: "Select the primary profile (humans only)", RunE: func(cmd *cobra.Command, args []string) error {
+	use := &cobra.Command{Use: "use [profile]", Args: cobra.MaximumNArgs(1), Short: "Select a project owner profile", RunE: func(cmd *cobra.Command, args []string) error {
 		selected := name
 		if len(args) == 1 {
 			if cmd.Flags().Changed("name") {
@@ -113,7 +113,11 @@ func (c *cli) profileCmd() *cobra.Command {
 			return fmt.Errorf("cannot confirm %q is a human principal yet; run `outbuild profile current` inside project %s once, then retry", selected, profile.ProjectID)
 		}
 		if e = identity.UpdateUserConfig(func(fresh *identity.UserConfig) error {
-			if _, ok := fresh.Profiles[selected]; !ok {
+			cfg, err := store.Open(profile.ProjectRoot).Config()
+			if err != nil || cfg.ProjectID != profile.ProjectID || cfg.Owner != profile.Actor {
+				return fmt.Errorf("only the project owner can be primary")
+			}
+			if current, ok := fresh.Profiles[selected]; !ok || current.Actor != profile.Actor || current.ProjectID != profile.ProjectID {
 				return fmt.Errorf("profile %q not found", selected)
 			}
 			fresh.Profiles[selected] = profile

@@ -108,7 +108,7 @@ func (m Model) globalHints() []keyHint {
 	}
 	return []keyHint{
 		{"↑↓", "hub"}, {"←→", "tab"}, {"⏎", "open"}, {"/", "cmds"},
-		{"r", "refresh"}, {"a", "actor"}, {"?", "help"}, {"q", "quit"},
+		{"r", "refresh"}, {"a", "show identity"}, {"?", "help"}, {"q", "quit"},
 	}
 }
 

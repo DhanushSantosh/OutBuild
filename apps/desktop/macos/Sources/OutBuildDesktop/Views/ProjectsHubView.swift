@@ -149,25 +149,7 @@ struct ProjectsHubView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             if !welcome { Spacer() }
-            Button {
-                workspace.openGlobalSearch(.all)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                    Text("Search projects and commands")
-                    Spacer(minLength: 12)
-                    Text("⌘K").font(.callout.monospaced())
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .frame(width: welcome ? 420 : 300, height: welcome ? 34 : 28)
-                .contentShape(Capsule())
-            }
-            .outbuildGlassButton()
-            .tint(nil)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .help("Search OutBuild and CLI commands (⌘K)")
+            SearchLauncher(workspace: workspace, placement: welcome ? .welcome : .hub)
         }
     }
 

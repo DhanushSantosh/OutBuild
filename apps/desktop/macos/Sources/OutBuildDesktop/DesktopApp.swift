@@ -129,17 +129,17 @@ private struct OutBuildCommands: Commands {
             Divider()
 
             Button("Search OutBuild…") {
-                Task { @MainActor in workspace.openGlobalSearch() }
+                workspace.openGlobalSearch()
             }
             .keyboardShortcut("k", modifiers: .command)
 
             Button("Find CLI Command…") {
-                Task { @MainActor in workspace.openGlobalSearch(.cli) }
+                workspace.openGlobalSearch(.cli)
             }
             .keyboardShortcut("k", modifiers: [.command, .shift])
 
             Button("Filter Current View…") {
-                Task { @MainActor in workspace.openGlobalSearch(.currentView) }
+                workspace.openGlobalSearch(.currentView)
             }
             .keyboardShortcut("f", modifiers: .command)
 
@@ -307,15 +307,16 @@ struct WorkspaceRootView: View {
                     .transition(.opacity)
                 }
             }
-
+        }
+        .overlayPreferenceValue(SearchOriginKey.self) { origin in
             if workspace.showCommandPalette {
-                CommandPaletteView(workspace: workspace, isPresented: $workspace.showCommandPalette)
-                    .id(workspace.globalSearchSession)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                    .zIndex(20)
+                GeometryReader { geometry in
+                    WorkspaceSearch(workspace: workspace, origin: origin.map { geometry[$0] },
+                                    size: geometry.size)
+                }
+                .transition(.identity)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: workspace.showCommandPalette)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: workspace.notice)
         .sheet(item: $workspace.activeSheet) { sheet in
             WorkspaceSheetRouter(workspace: workspace, sheet: sheet)
@@ -880,27 +881,12 @@ struct WorkspaceRootView: View {
                 .padding(.vertical, 3)
                 .outbuildFloatingGlassCapsule()
 
-                Button {
-                    workspace.openGlobalSearch()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                        if !compactToolbar && layout.availableWidth > 1080 && !workspace.showInspector {
-                            Text("Search")
-                            Text("⌘K").font(.callout.monospaced()).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(minWidth: 18, minHeight: 22)
-                    .contentShape(Capsule())
-                }
-                .outbuildGlassButton()
-                .tint(nil)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .help("Search OutBuild (⌘K)")
-                .accessibilityLabel("Search OutBuild")
                 }
             }
+
+            SearchLauncher(workspace: workspace,
+                           placement: !compactToolbar && layout.availableWidth > 1080 && !workspace.showInspector
+                               ? .toolbar : .compact)
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)

@@ -96,10 +96,6 @@ struct WorkspaceBackdrop: View {
                 OutBuildTheme.windowCanvas
             } else {
                 SidebarVibrantBackground()
-                RadialGradient(colors: [OutBuildTheme.signal.opacity(0.15), .clear],
-                               center: .topLeading, startRadius: 0, endRadius: 580)
-                RadialGradient(colors: [OutBuildTheme.auroraIndigo.opacity(0.12), .clear],
-                               center: .bottomTrailing, startRadius: 0, endRadius: 620)
             }
         }
         .ignoresSafeArea()

@@ -192,6 +192,10 @@ private struct OverviewQueueSurface: ViewModifier {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .overlay(alignment: .top) { Divider() }
+            // A bare Divider here takes the enclosing HStack's axis and draws
+            // a vertical rule through the section, so draw the line explicitly.
+            .overlay(alignment: .top) {
+                Rectangle().fill(.separator).frame(height: 1).frame(maxWidth: .infinity)
+            }
     }
 }

@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Linear & Things 3 inspired spacious full-width task canvas with NavigationStack drill-down
+/// Linear & Things 3 inspired spacious full-width task canvas. A task opens in
+/// place of the list; the toolbar's back and forward are the only navigation,
+/// so there is no NavigationStack (it would add a second, title-bar back button).
 /// and full 14-command task & lease lifecycle parity.
 struct WorkView: View {
     enum Filter: String, CaseIterable, Identifiable {
@@ -67,88 +69,73 @@ struct WorkView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $workspace.workPath) {
-            VStack(spacing: 0) {
-                PageHeading(workspace.page.rawValue, "Follow tasks from assignment through review.")
-                // Clean Linear-style header bar
-                HStack(spacing: 12) {
-                    QuietFilterTabs(
-                        options: Filter.allCases,
-                        selection: $workspace.workFilter,
-                        label: \.rawValue,
-                        count: {
-                            switch $0 {
-                            case .active: return workspace.allTasks.filter { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" }.count
-                            case .mine: return workspace.allTasks.filter { !$0.isArchived && $0.owner == workspace.currentActor }.count
-                            case .blocked: return workspace.allTasks.filter { $0.status == "BLOCKED" }.count
-                            case .all: return workspace.allTasks.filter { !$0.isArchived }.count
-                            case .archived: return workspace.allTasks.filter(\.isArchived).count
-                            }
-                        }
-                    )
-                    Spacer()
-                    Button {
-                        workspace.activeSheet = .lockWorktree
-                    } label: {
-                        Label("Lock Worktree", systemImage: "lock")
-                            .font(.system(size: 12))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 11)
-
-                Divider().overlay(OutBuildTheme.hairline)
-
-                if filteredTasks.isEmpty {
-                    ContentUnavailableView(
-                        "No Tasks",
-                        systemImage: "checklist",
-                        description: Text("Create a governed task with ⌘N or adjust the current filter.")
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(groupedTasks, id: \.title) { group in
-                                GroupHeaderRow(
-                                    title: group.title,
-                                    count: group.tasks.count,
-                                    symbol: OutBuildTheme.statusSymbol(group.status),
-                                    tint: OutBuildTheme.statusColor(group.status)
-                                )
-                                .padding(.horizontal, 16)
-
-                                ForEach(group.tasks) { task in
-                                    taskRow(task)
+        Group {
+            if let taskID = workspace.workPath.last {
+                taskDetail(taskID)
+            } else {
+                VStack(spacing: 0) {
+                    PageHeading(workspace.page.rawValue, "Follow tasks from assignment through review.")
+                    // Clean Linear-style header bar
+                    HStack(spacing: 12) {
+                        QuietFilterTabs(
+                            options: Filter.allCases,
+                            selection: $workspace.workFilter,
+                            label: \.rawValue,
+                            count: {
+                                switch $0 {
+                                case .active: return workspace.allTasks.filter { !$0.isArchived && $0.status != "COMPLETED" && $0.status != "CANCELLED" }.count
+                                case .mine: return workspace.allTasks.filter { !$0.isArchived && $0.owner == workspace.currentActor }.count
+                                case .blocked: return workspace.allTasks.filter { $0.status == "BLOCKED" }.count
+                                case .all: return workspace.allTasks.filter { !$0.isArchived }.count
+                                case .archived: return workspace.allTasks.filter(\.isArchived).count
                                 }
                             }
+                        )
+                        Spacer()
+                        Button {
+                            workspace.activeSheet = .lockWorktree
+                        } label: {
+                            Label("Lock Worktree", systemImage: "lock")
+                                .font(.system(size: 12))
                         }
-                        .padding(.bottom, 28)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
                     }
-                    .outbuildScrollEdge(.top)
-                }
-            }
-            .background(OutBuildTheme.windowCanvas)
-            .navigationDestination(for: String.self) { taskID in
-                if let task = workspace.allTasks.first(where: { $0.id == taskID }) {
-                    TaskDetailView(
-                        workspace: workspace,
-                        task: task,
-                        onOffer: { offerSheetTaskID = task.id },
-                        onHandoff: { handoffSheetTaskID = task.id },
-                        onReview: { reviewSheetTaskID = task.id }
-                    )
-                } else if workspace.hydratingDetails {
-                    ProgressView("Loading task…")
-                } else {
-                    ContentUnavailableView {
-                        Label("Task unavailable", systemImage: "checklist")
-                    } actions: {
-                        Button("All Work") { workspace.workPath = [] }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 11)
+
+                    Divider().overlay(OutBuildTheme.hairline)
+
+                    if filteredTasks.isEmpty {
+                        ContentUnavailableView(
+                            "No Tasks",
+                            systemImage: "checklist",
+                            description: Text("Create a governed task with ⌘N or adjust the current filter.")
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(groupedTasks, id: \.title) { group in
+                                    GroupHeaderRow(
+                                        title: group.title,
+                                        count: group.tasks.count,
+                                        symbol: OutBuildTheme.statusSymbol(group.status),
+                                        tint: OutBuildTheme.statusColor(group.status)
+                                    )
+                                    .padding(.horizontal, 16)
+
+                                    ForEach(group.tasks) { task in
+                                        taskRow(task)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 28)
+                        }
+                        .outbuildScrollEdge(.top)
                     }
                 }
+                .background(OutBuildTheme.windowCanvas)
             }
         }
         .onChange(of: workspace.pendingTaskNavigation, initial: true) {
@@ -176,11 +163,32 @@ struct WorkView: View {
         }
     }
 
+    @ViewBuilder
+    private func taskDetail(_ taskID: String) -> some View {
+        if let task = workspace.allTasks.first(where: { $0.id == taskID }) {
+            TaskDetailView(
+                workspace: workspace,
+                task: task,
+                onOffer: { offerSheetTaskID = task.id },
+                onHandoff: { handoffSheetTaskID = task.id },
+                onReview: { reviewSheetTaskID = task.id }
+            )
+        } else if workspace.hydratingDetails {
+            ProgressView("Loading task…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView {
+                Label("Task unavailable", systemImage: "checklist")
+            } actions: {
+                Button("All Work") { workspace.workPath = [] }
+            }
+        }
+    }
+
     private func taskRow(_ task: DetailedTask) -> some View {
         let selected = workspace.selectedTaskID == task.id
         return Button {
-            workspace.selectedTaskID = task.id
-            workspace.workPath = [task.id]
+            workspace.openTaskDetail(task.id)
         } label: {
             HStack(spacing: 12) {
                 StatusGlyph(status: task.status)
@@ -210,8 +218,7 @@ struct WorkView: View {
     @ViewBuilder
     private func taskContextMenu(_ task: DetailedTask) -> some View {
         Button("Open Details") {
-            workspace.selectedTaskID = task.id
-            workspace.workPath = [task.id]
+            workspace.openTaskDetail(task.id)
         }
         Button("Inspect Metadata") {
             workspace.selectedTaskID = task.id

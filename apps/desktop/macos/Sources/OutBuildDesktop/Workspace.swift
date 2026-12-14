@@ -296,6 +296,15 @@ final class Workspace: ObservableObject {
         }
     }
 
+    /// Opens a task from the Work list as a step in back/forward history, so
+    /// the toolbar's back button returns to the list.
+    func openTaskDetail(_ id: String) {
+        selectedTaskID = id
+        guard workPath.last != id else { return }
+        if section == .work { recordVisit(stop(for: section)) }
+        workPath = [id]
+    }
+
     func goBack() {
         guard let target = back.popLast() else { return }
         showProjectsHub = false

@@ -791,27 +791,31 @@ struct WorkspaceRootView: View {
 
             Spacer(minLength: 8)
 
-            Menu {
-                ForEach(ProjectPage.hubs) { hub in
-                    Section(hub.id) {
-                        ForEach(hub.pages) { page in
-                            Button(page.rawValue, systemImage: page == workspace.page ? "checkmark" : page.icon) {
-                                workspace.jump(to: .page(page))
+            // The expanded sidebar already lists every page, so the section
+            // menu only appears when the sidebar is hidden.
+            if !workspace.showProjectSidebar {
+                Menu {
+                    ForEach(ProjectPage.hubs) { hub in
+                        Section(hub.id) {
+                            ForEach(hub.pages) { page in
+                                Button(page.rawValue, systemImage: page == workspace.page ? "checkmark" : page.icon) {
+                                    workspace.jump(to: .page(page))
+                                }
                             }
                         }
                     }
+                } label: {
+                    Label(workspace.page.rawValue, systemImage: workspace.page.icon)
+                        .lineLimit(1)
                 }
-            } label: {
-                Label(workspace.page.rawValue, systemImage: workspace.page.icon)
-                    .lineLimit(1)
-            }
-            .menuStyle(.borderlessButton)
-            .frame(maxWidth: compactToolbar ? 164 : 220)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .outbuildFloatingGlassCapsule()
+                .menuStyle(.borderlessButton)
+                .frame(maxWidth: compactToolbar ? 164 : 220)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .outbuildFloatingGlassCapsule()
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
+            }
 
             OutBuildGlassContainer(spacing: 8) {
                 HStack(spacing: 8) {

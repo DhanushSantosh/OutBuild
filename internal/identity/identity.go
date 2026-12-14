@@ -158,6 +158,9 @@ func (KeyringStore) Put(c Credential) error {
 	if e != nil {
 		return e
 	}
+	if !c.Encrypted && c.Actor != PersonalAuthorityActor && c.Actor != AuthorityAccessActor {
+		return putPrimary(c.ProjectID, c.Actor, b)
+	}
 	return keyring.Set(Service, account(c.ProjectID, c.Actor), string(b))
 }
 func (KeyringStore) Get(p, a string) (Credential, error) {

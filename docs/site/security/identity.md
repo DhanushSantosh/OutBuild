@@ -4,7 +4,7 @@ description: Understand actor credentials, roles, scopes, elevated keys, and the
 section: Security and trust
 order: 1
 audience: Security reviewers
-lastVerified: 2026-10-01
+lastVerified: 2026-12-14
 related: [guide/agents, security/integrity]
 ---
 
@@ -36,6 +36,14 @@ Every agent write requires both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID`. Laun
 New agents join with an owner-issued grant (`outbuild agent grant`, then `outbuild agent join` in the agent's process). The join is signed only by the agent's new key, so onboarding never loads the owner's key. The grant is single-use, expires, records only a hash of its token, and can't confer OWNER or ORCHESTRATOR. See RFC 0052.
 
 These rules stop accidents and misconfiguration. They are not a boundary against a process that deliberately reads another key from the same user's credential store. See RFC 0051.
+
+## Keychain protection on macOS
+
+On macOS, `outbuild profile protect` locks the current session's signing key in the login Keychain so that no app can read it without your Keychain password. Run it once in each identity's own session: the owner's in your shell, each agent's in that agent's environment. macOS asks you to confirm the change. `outbuild profile protect --check` reports the current state without changing anything. New signing keys are saved already locked.
+
+After that, each command that signs as a protected identity shows a Keychain password dialog. Choose **Allow** once for each expected request. Never choose **Always Allow**, which removes the protection. An agent that uses a protected key waits until you answer, so it can't sign while you're away.
+
+This protection is available only in builds compiled with cgo on macOS, such as a local build from source. Release binaries are built without cgo: there, `profile protect` reports that it is unavailable, and keys are saved without this lock. For a stronger boundary on any platform, run each signer under a separate OS account or on a separate machine.
 
 ## Elevated keys
 

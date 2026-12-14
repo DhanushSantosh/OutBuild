@@ -108,6 +108,7 @@
     "terminal_or_process": [
       "outbuild agent join",
       "outbuild completion",
+      "outbuild profile protect",
       "outbuild tui"
     ]
   },

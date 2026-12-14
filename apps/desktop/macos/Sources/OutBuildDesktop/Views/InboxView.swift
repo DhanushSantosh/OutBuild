@@ -296,8 +296,10 @@ struct InboxView: View {
     private func evidence(_ task: DetailedTask, expanded: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Button(expanded ? "Back to discussion" : "Expand evidence",
-                       systemImage: expanded ? "chevron.left" : "arrow.up.left.and.arrow.down.right") {
+                // A toggle, not navigation: the toolbar's back button is the
+                // app's only back control.
+                Button(expanded ? "Collapse evidence" : "Expand evidence",
+                       systemImage: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
                     workspace.expandedEvidence.toggle()
                 }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal).help("Toggle evidence (⌘E)")
                 Divider()

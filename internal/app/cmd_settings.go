@@ -293,7 +293,7 @@ func (c *cli) profileCmd() *cobra.Command {
 	removeProject.Flags().StringVar(&removeProjectID, "project-id", "", "registered OutBuild project ID")
 	removeProject.Flags().BoolVar(&purgeCredentials, "purge-credentials", true, "also delete locally stored signing credentials for the project")
 
-	root.AddCommand(current, list, use, relocate, removeProject, c.protectCmd())
+	root.AddCommand(current, list, use, relocate, removeProject, c.protectCmd(), c.unlockCmd(), c.lockCmd())
 	return root
 }
 func (c *cli) configCmd() *cobra.Command {

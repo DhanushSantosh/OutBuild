@@ -39,11 +39,22 @@ These rules stop accidents and misconfiguration. They are not a boundary against
 
 ## Keychain protection on macOS
 
-On macOS, `outbuild profile protect` locks the current session's signing key in the login Keychain so that no app can read it without your Keychain password. Run it once in each identity's own session: the owner's in your shell, each agent's in that agent's environment. macOS asks you to confirm the change. `outbuild profile protect --check` reports the current state without changing anything. New signing keys are saved already locked.
+On macOS a person can lock their own signing key so that no app reads it without their Keychain password. Run `outbuild profile protect` once in your own shell and confirm the macOS dialog. `outbuild profile protect --check` reports the state without changing anything. Replacing a protected key keeps the lock.
 
-After that, each command that signs as a protected identity shows a Keychain password dialog. Choose **Allow** once for each expected request. Never choose **Always Allow**, which removes the protection. An agent that uses a protected key waits until you answer, so it can't sign while you're away.
+Agent keys are not locked. Agents sign unattended, and an agent's key can do only what that agent's role and scopes allow, with every event recorded under its name. `profile protect` refuses agent identities.
 
-This protection is available only in builds compiled with cgo on macOS, such as a local build from source. Release binaries are built without cgo: there, `profile protect` reports that it is unavailable, and keys are saved without this lock. For a stronger boundary on any platform, run each signer under a separate OS account or on a separate machine.
+### Signing sessions
+
+With a locked key, every command that signs as you would otherwise ask for your Keychain password. To sign without a prompt for each action, unlock a signing session:
+
+- `outbuild profile unlock` reads your key once, which shows one Keychain dialog, and hands it to the project's local daemon. Choose **Allow**, never **Always Allow**, which would remove the lock for good.
+- Until the session ends, the daemon signs for you: the CLI, the TUI, MCP and the Mac app all use it. The daemon keeps the key in memory only.
+- The session ends after 30 minutes by default (`--for 2h` sets another limit, at most 12 hours), when you run `outbuild profile lock`, or when the daemon stops, which it does after 30 minutes without OutBuild activity. The next signature after that asks for your password again.
+- `outbuild profile unlock --check` shows whether a session is open and until when.
+
+While a session is open, any program running under your macOS account can reach the daemon and have it sign as you, as with `sudo` or `ssh-agent`. Agent processes started with `OUTBUILD_ACTOR` cannot sign as you through `outbuild` itself. Changes that need your elevated key still ask for its passphrase every time, so a session never covers inviting or removing agents, human-tier approvals, project settings or deleting the project.
+
+The lock is available only in builds compiled with cgo on macOS, such as a local build from source. Release binaries are built without cgo: there, `profile protect` reports that it is unavailable and keys are saved without the lock. Signing sessions work in every build. For a hard boundary between signers, run each one under a separate OS account or on a separate machine.
 
 ## Elevated keys
 

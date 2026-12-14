@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"strings"
 	"unsafe"
+
+	keyring "github.com/zalando/go-keyring"
 )
 
 func keychainProtection(project, actor string, apply bool) (bool, error) {
@@ -41,8 +43,11 @@ func keychainProtection(project, actor string, apply bool) (bool, error) {
 	return secure == 1, nil
 }
 
-// Keep the go-keyring encoding for compatibility with all readers. No secret
-// appears in command arguments or a temporary file.
+// putPrimary keeps the go-keyring encoding so every reader can decode it,
+// and no secret appears in command arguments or a temporary file. An
+// existing item is updated in place, which keeps a protection added by
+// outbuild profile protect. A new key is saved the ordinary way: agents sign
+// unattended, so only a person chooses to lock their own key.
 func putPrimary(project, actor string, raw []byte) error {
 	name := account(project, actor)
 	if strings.ContainsAny(name, "\x00\n\r") {
@@ -54,7 +59,11 @@ func putPrimary(project, actor string, raw []byte) error {
 	defer C.free(unsafe.Pointer(accountName))
 	encoded := []byte("go-keyring-base64:" + base64.StdEncoding.EncodeToString(raw))
 	defer clear(encoded)
-	if rc := C.writePrimary(0, service, accountName, unsafe.Pointer(&encoded[0]), C.UInt32(len(encoded))); rc != 0 {
+	rc := C.updatePrimary(0, service, accountName, unsafe.Pointer(&encoded[0]), C.UInt32(len(encoded)))
+	if rc == C.errSecItemNotFound {
+		return keyring.Set(Service, name, string(raw))
+	}
+	if rc != 0 {
 		return fmt.Errorf("save primary credential in login Keychain: macOS status %d", int(rc))
 	}
 	return nil

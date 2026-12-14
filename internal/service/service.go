@@ -360,15 +360,57 @@ func (s *Service) execute(actor, typ, id string, payload any, passphrase string,
 	if err != nil {
 		return model.Event{}, err
 	}
-	credential, err := identity.ResolveCredential(s.Store.Credentials, cfg.ProjectID, actor)
-	if err != nil {
-		return model.Event{}, fmt.Errorf("credential for %s: %w", actor, err)
-	}
-	credential, err = s.elevateCredentialIfNeeded(cfg, actor, typ, id, payload, credential, passphrase)
+	credential, elevated, err := s.elevateCredentialIfNeeded(cfg, actor, typ, id, payload, passphrase)
 	if err != nil {
 		return model.Event{}, err
 	}
+	if !elevated {
+		if event, signed, err := s.executeWithSession(cfg, actor, typ, id, payload, expectedSequence); signed {
+			return event, err
+		}
+		credential, err = identity.ResolveCredential(s.Store.Credentials, cfg.ProjectID, actor)
+		if err != nil {
+			return model.Event{}, fmt.Errorf("credential for %s: %w", actor, err)
+		}
+	}
 	return s.executeRemoteWithCredential(cfg, actor, typ, id, payload, credential, expectedSequence)
+}
+
+// executeWithSession signs through the daemon when the person has unlocked
+// a signing session (outbuild profile unlock), so their stored key is not
+// read again. signed is false when no session is open or the daemon cannot
+// sign; the caller then signs with the stored key as before.
+func (s *Service) executeWithSession(cfg store.Config, actor, typ, id string, payload any, expectedSequence uint64) (model.Event, bool, error) {
+	if s.remote == nil || model.SelfRegistration(typ) {
+		return model.Event{}, false, nil
+	}
+	command, err := buildCommand(cfg, actor, typ, id, payload, expectedSequence)
+	if err != nil {
+		return model.Event{}, true, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sessionSignTimeout)
+	signature, err := s.remote.SignWithSession(ctx, command)
+	cancel()
+	if err != nil || signature == "" {
+		return model.Event{}, false, nil
+	}
+	command.Signature = signature
+	event, err := s.submitCommand(command)
+	return event, true, err
+}
+
+const sessionSignTimeout = 2 * time.Second
+
+func buildCommand(cfg store.Config, actor, typ, id string, payload any, expectedSequence uint64) (controlplane.Command, error) {
+	raw, err := model.EncodePayload(typ, payload)
+	if err != nil {
+		return controlplane.Command{}, err
+	}
+	return controlplane.Command{
+		ProjectID: cfg.ProjectID, Actor: actor, Type: typ, EntityID: id,
+		Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC(),
+		ExpectedSequence: expectedSequence,
+	}, nil
 }
 
 // elevateCredentialIfNeeded swaps in actor's elevated credential when
@@ -384,14 +426,14 @@ func (s *Service) execute(actor, typ, id string, payload any, passphrase string,
 // command still gets rejected there with an integrity error, never silently
 // accepted with weaker protection than the record calls for.
 func (s *Service) elevateCredentialIfNeeded(
-	cfg store.Config, actor, typ, id string, payload any, primary identity.Credential, overridePassphrase string,
-) (identity.Credential, error) {
+	cfg store.Config, actor, typ, id string, payload any, overridePassphrase string,
+) (identity.Credential, bool, error) {
 	switch typ {
 	case "agent.elevate-key", "agent.grant", "agent.grant-revoke", "agent.activate", "agent.switch-role", "agent.suspend", "agent.rename",
 		"agent.rotate-key", "agent.revoke", "agent.delete", "approval.approve",
 		"project.settings.update", "provider.register", "provider.retire":
 	default:
-		return primary, nil
+		return identity.Credential{}, false, nil
 	}
 	// st stays the zero-value model.State{} for agent.activate and
 	// agent.switch-role, whose RequiresElevatedKey branches read only the
@@ -404,18 +446,19 @@ func (s *Service) elevateCredentialIfNeeded(
 	if typ == "approval.approve" || typ == "agent.delete" {
 		fetched, err := s.State()
 		if err != nil {
-			return identity.Credential{}, err
+			return identity.Credential{}, false, err
 		}
 		st = fetched
 	}
 	if !protocol.RequiresElevatedKey(st, actor, typ, id, payload) {
-		return primary, nil
+		return identity.Credential{}, false, nil
 	}
 	elevated, err := s.Store.Credentials.Get(cfg.ProjectID, identity.ElevatedActor(actor))
 	if err != nil {
-		return primary, nil
+		return identity.Credential{}, false, nil
 	}
-	return s.decryptElevatedKey(elevated, actor, fmt.Sprintf("%s for %s", typ, actor), overridePassphrase)
+	credential, err := s.decryptElevatedKey(elevated, actor, fmt.Sprintf("%s for %s", typ, actor), overridePassphrase)
+	return credential, true, err
 }
 
 // decryptElevatedKey decrypts an already-resolved elevated credential --
@@ -455,14 +498,9 @@ func (s *Service) executeRemoteWithCredential(
 	credential identity.Credential,
 	expectedSequence uint64,
 ) (model.Event, error) {
-	raw, err := model.EncodePayload(typ, payload)
+	command, err := buildCommand(cfg, actor, typ, id, payload, expectedSequence)
 	if err != nil {
 		return model.Event{}, err
-	}
-	command := controlplane.Command{
-		ProjectID: cfg.ProjectID, Actor: actor, Type: typ, EntityID: id,
-		Payload: raw, IdempotencyKey: uuid.NewString(), IssuedAt: time.Now().UTC(),
-		ExpectedSequence: expectedSequence,
 	}
 	if model.SelfRegistration(typ) {
 		command.PublicKey = credential.PublicKey
@@ -470,6 +508,10 @@ func (s *Service) executeRemoteWithCredential(
 	if err = command.Sign(credential.PrivateKey); err != nil {
 		return model.Event{}, err
 	}
+	return s.submitCommand(command)
+}
+
+func (s *Service) submitCommand(command controlplane.Command) (model.Event, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
 	defer cancel()
 	var event controlplane.Event

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestKeychainBlocksSilentReadsAndDetectsReadableItems(t *testing.T) {
+func TestKeychainProtectionAndInPlaceUpdates(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	dir := t.TempDir()

@@ -45,37 +45,15 @@ static OSStatus restrictRead(SecAccessRef access, CFStringRef label, int apply, 
     return errSecSuccess;
 }
 
-// Set access at creation, so a new primary key never has a window of
-// silent access. Updating only the password bytes retains the existing ACL.
-static OSStatus writePrimary(SecKeychainRef ring, const char *service, const char *name, const void *bytes, UInt32 size) {
+// Replace the data of an existing item in place. Its access list, including
+// any protection added by outbuild profile protect, is kept. A missing item
+// returns errSecItemNotFound so the caller can create it the ordinary way.
+static OSStatus updatePrimary(SecKeychainRef ring, const char *service, const char *name, const void *bytes, UInt32 size) {
     SecKeychainItemRef item = NULL;
     OSStatus rc = SecKeychainFindGenericPassword(ring, strlen(service),service,strlen(name),name,NULL,NULL,&item);
-    if (rc == errSecSuccess) {
-        rc = SecKeychainItemModifyAttributesAndData(item,NULL,size,bytes);
-        CFRelease(item);
-        return rc;
-    }
-    if (rc != errSecItemNotFound) return rc;
-    CFStringRef label = CFStringCreateWithCString(NULL,name,kCFStringEncodingUTF8);
-    if (!label) return errSecParam;
-    SecAccessRef access = NULL;
-    rc = SecAccessCreate(label,NULL,&access);
-    if (rc == errSecSuccess) {
-        int secure = 0;
-        rc = restrictRead(access,label,1,&secure);
-        if (rc == errSecSuccess) rc = restrictRead(access,label,0,&secure);
-        if (rc == errSecSuccess && !secure) rc = errSecInvalidACL;
-        if (rc == errSecSuccess) {
-            SecKeychainAttribute attrs[] = {
-                { kSecServiceItemAttr, (UInt32)strlen(service), (void *)service },
-                { kSecAccountItemAttr, (UInt32)strlen(name), (void *)name }
-            };
-            SecKeychainAttributeList list = {2,attrs};
-            rc = SecKeychainItemCreateFromContent(kSecGenericPasswordItemClass,&list,size,bytes,ring,access,NULL);
-        }
-        CFRelease(access);
-    }
-    CFRelease(label);
+    if (rc != errSecSuccess) return rc;
+    rc = SecKeychainItemModifyAttributesAndData(item,NULL,size,bytes);
+    CFRelease(item);
     return rc;
 }
 

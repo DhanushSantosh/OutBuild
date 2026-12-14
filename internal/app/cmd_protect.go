@@ -6,15 +6,25 @@ import (
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/spf13/cobra"
 )
 
 func (c *cli) protectCmd() *cobra.Command {
 	var check bool
 	cmd := &cobra.Command{
-		Use: "protect", Short: "Require macOS Keychain authentication to read this session's signing key", Args: cobra.NoArgs,
+		Use: "protect", Short: "Require your macOS Keychain password to read your own signing key", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !check {
+				// Agents sign unattended. Locking an agent's key would make
+				// every one of its writes wait for a person at the Mac.
+				state, err := c.svc.State()
+				if err != nil {
+					return err
+				}
+				if principal, ok := state.Agents[c.actor]; !ok || principal.PrincipalType != model.PrincipalHuman {
+					return fmt.Errorf("only a person's signing key can be protected; %q signs unattended", c.actor)
+				}
 				if c.nonInteractive {
 					return errors.New("run profile protect interactively to authorize the Keychain change")
 				}

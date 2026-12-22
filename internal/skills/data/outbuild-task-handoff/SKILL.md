@@ -62,5 +62,9 @@ When you can continue, start it again with
 - Never take over someone else's live lease.
   `outbuild task takeover --id <task-id>` needs an owner-approved approval.
   Ask the human instead.
+- A takeover approval names the task in its action:
+  `outbuild approval request --id <approval-id> --action task.takeover:<task-id> --tier HUMAN --reason "<why>"`.
+  After an owner approves it, `outbuild task takeover --id <task-id>` consumes it.
+  A bare `--action task.takeover` is refused, and `--subject-json` doesn't count.
 - Don't hold a task you aren't working on. Hand it off, or release it with
   the `outbuild-release` skill.

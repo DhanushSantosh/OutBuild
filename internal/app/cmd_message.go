@@ -191,7 +191,7 @@ func (c *cli) approvalCmd() *cobra.Command {
 	}}
 	request.Flags().String("id", "", "approval ID (auto-generated if omitted)")
 	request.Flags().StringVar(&tier, "tier", "ORCHESTRATOR", "ORCHESTRATOR or HUMAN")
-	request.Flags().StringVar(&action, "action", "", "proposed action")
+	request.Flags().StringVar(&action, "action", "", "proposed action, e.g. task.takeover:<task-id> to take over that task")
 	request.Flags().StringVar(&reason, "reason", "", "reason")
 	request.Flags().StringSliceVar(&affected, "affected", nil, "affected principal")
 	request.Flags().StringVar(&subjectDigest, "subject-digest", "", "canonical operation digest for a bound approval")

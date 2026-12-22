@@ -99,7 +99,8 @@ Lists return 100 items per page. Pass `--cursor <next_cursor>` for more.
 - `outbuild task block --id <task-id> --summary "<blocker>"`, then
   `outbuild task start --id <task-id>` when unblocked.
 - Never take over a live lease yourself. `outbuild task takeover --id <task-id>` needs an
-  owner-approved approval.
+  owner-approved approval whose action is `task.takeover:<task-id>`
+  (`outbuild approval request --action task.takeover:<task-id>`).
 
 ## 5. Reviews (skill `outbuild-review`)
 

@@ -22,6 +22,12 @@ func TestTakeoverGuidanceRequiresCurrentApproval(t *testing.T) {
 			t.Fatalf("expired takeover error missing %q: %v", want, err)
 		}
 	}
+	// When the authority's error already names the command, the TUI must
+	// not repeat it.
+	authority := errors.New("approved takeover is required: request one with outbuild approval request --action task.takeover:task-1")
+	if got := actTakeover.OnError(authority, "task-1"); got.Error() != authority.Error() {
+		t.Fatalf("TUI repeated the authority's guidance: %v", got)
+	}
 }
 
 func newTestService(t *testing.T) *service.Service {

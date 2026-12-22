@@ -171,6 +171,12 @@ func (c *cli) taskCmd() *cobra.Command {
 	handoff.Flags().StringVar(&handSummary, "summary", "", "handoff summary")
 	handoff.Flags().Bool("accept", false, "accept pending handoff")
 	takeover := statusWithSummary(c, "task", "takeover")
+	takeover.Long = "Take over a task another principal holds. It needs an approved, unexpired approval\n" +
+		"whose action is task.takeover:<task-id>, and consumes it:\n\n" +
+		"  outbuild approval request --id <approval-id> --action task.takeover:<task-id> --tier HUMAN --reason \"<why>\"\n" +
+		"  outbuild approval approve --id <approval-id>   (a human owner or human orchestrator, for --tier HUMAN)\n" +
+		"  outbuild task takeover --id <task-id> --summary \"<state>\"\n\n" +
+		"The approval is matched by its action alone; --subject-json and --subject-digest are not used for takeover."
 	var listRequest model.ViewRequest
 	list := &cobra.Command{Use: "list", Short: "List tasks, most recently updated first, one page at a time", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		listRequest.View = model.ViewTasks

@@ -430,6 +430,53 @@ func TestTaskTakeoverRequiresApproval(t *testing.T) {
 	}
 }
 
+// The 2026-12 Little Systems report: an approval with the bare action
+// "task.takeover" and the task named only in its subject JSON was approved
+// but could never be consumed. Such requests are now refused up front, and a
+// takeover without a matching approval names the exact action to request.
+func TestTakeoverApprovalMustNameTaskInAction(t *testing.T) {
+	now := time.Now().UTC()
+	future := now.Add(72 * time.Hour)
+	st := taskState(func(s *model.State) {
+		s.Tasks["t1"] = model.Task{ID: "t1", Status: "IN_PROGRESS", Owner: "claude-builder", Resources: []string{"repo/a"}}
+	})
+	for _, action := range []string{"task.takeover", " task.takeover ", "task.takeover:"} {
+		_, err := ValidateTransition(st, "other", "approval.request", "takeover-bare", model.ApprovalRequested{
+			Tier: "HUMAN", Action: action, Reason: "recover", ExpiresAt: &future,
+			Subject: `{"operation":"task.takeover","task":"t1","to":"other"}`,
+		}, now)
+		if err == nil || !strings.Contains(err.Error(), "--action task.takeover:<task-id>") {
+			t.Fatalf("action %q: expected a refusal naming task.takeover:<task-id>, got %v", action, err)
+		}
+	}
+	if _, err := ValidateTransition(st, "other", "approval.request", "takeover-t1", model.ApprovalRequested{
+		Tier: "HUMAN", Action: TakeoverApprovalAction("t1"), Reason: "recover", ExpiresAt: &future,
+	}, now); err != nil {
+		t.Fatalf("expected a task-scoped takeover approval request to be accepted: %v", err)
+	}
+
+	// An approved approval for a different action does not count, and the
+	// error says which action would.
+	st.Approvals = map[string]model.Approval{"legacy": {Action: "task.takeover", Status: "APPROVED", ExpiresAt: &future}}
+	_, err := ValidateTransition(st, "other", "task.takeover", "t1", model.TaskStatus{}, now)
+	if err == nil {
+		t.Fatal("expected a bare task.takeover approval not to authorize a takeover")
+	}
+	for _, want := range []string{"approved takeover is required", `"task.takeover:t1"`, "outbuild approval request --action task.takeover:t1"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("takeover error missing %q: %v", want, err)
+		}
+	}
+	past := now.Add(-time.Second)
+	st.Approvals = map[string]model.Approval{"old": {Action: "task.takeover:t1", Status: "APPROVED", ExpiresAt: &past}}
+	_, err = ValidateTransition(st, "other", "task.takeover", "t1", model.TaskStatus{}, now)
+	for _, want := range []string{"takeover approval has expired", "--id <new-id>", "--action task.takeover:t1"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("expired takeover error missing %q: %v", want, err)
+		}
+	}
+}
+
 func TestTaskStatusCannotClaimUnrelatedApprovalID(t *testing.T) {
 	now := time.Now().UTC()
 	st := taskState(func(s *model.State) {

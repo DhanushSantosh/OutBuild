@@ -45,6 +45,12 @@ func elevated(typ string) bool {
 		// RFC 0052: inviting or uninviting an agent.
 		typ == "agent.grant" || typ == "agent.grant-revoke"
 }
+
+// TakeoverApprovalAction is the approval action that authorizes
+// `task.takeover` of one task. Takeover matches approvals by this action
+// alone; it does not read the approval's subject or digest.
+func TakeoverApprovalAction(taskID string) string { return "task.takeover:" + taskID }
+
 func eligibleActionApprovalID(st model.State, action string, now time.Time) (string, bool) {
 	chosen := ""
 	expired := false
@@ -802,12 +808,16 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 				return nil, fmt.Errorf("%s is invalid while task is %s", typ, t.Status)
 			}
 			if typ == "task.takeover" {
-				approvalID, expired := eligibleActionApprovalID(st, "task.takeover:"+id, now)
+				action := TakeoverApprovalAction(id)
+				approvalID, expired := eligibleActionApprovalID(st, action, now)
 				if approvalID == "" {
+					// Name the exact action: a takeover only matches an
+					// approval whose action is task.takeover:<task-id>. The
+					// subject JSON and digest are not consulted here.
 					if expired {
-						return nil, errors.New("takeover approval has expired; request a fresh approval")
+						return nil, fmt.Errorf("takeover approval has expired; request a fresh approval with a new ID: outbuild approval request --id <new-id> --action %s, then have an owner or orchestrator approve it (a human one if the approval is HUMAN tier)", action)
 					}
-					return nil, errors.New("approved takeover is required")
+					return nil, fmt.Errorf("approved takeover is required: no approved, unexpired approval has action %q; request one with outbuild approval request --action %s, then have an owner or orchestrator approve it (a human one if the approval is HUMAN tier)", action, action)
 				}
 				p.ApprovalID = approvalID
 				payload = p
@@ -1024,6 +1034,12 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 		if !ok || (request.Tier != "ORCHESTRATOR" && request.Tier != "HUMAN") ||
 			strings.TrimSpace(request.Action) == "" {
 			return nil, errors.New("approval tier and action are required")
+		}
+		// A takeover approval is matched only by its action, which must
+		// carry the task ID. A bare "task.takeover" (with the task named
+		// in the subject instead) could be approved but never consumed.
+		if action := strings.TrimSpace(request.Action); action == "task.takeover" || action == TakeoverApprovalAction("") {
+			return nil, errors.New("a takeover approval names its task in the action: use --action task.takeover:<task-id>")
 		}
 		boundAction := strings.HasPrefix(request.Action, "contract:")
 		if request.ExpiresAt != nil && !request.ExpiresAt.After(now) {

@@ -100,6 +100,10 @@ var (
 			return "Take over " + id + "? This requires an approved, unexpired `task.takeover:" + id + "` approval."
 		},
 		OnError: func(err error, id string) error {
+			// The authority's own error already names the command to run.
+			if strings.Contains(err.Error(), "outbuild approval request") {
+				return err
+			}
 			if strings.Contains(err.Error(), "takeover approval has expired") {
 				return fmt.Errorf("%w — request a fresh approval with a new ID via `outbuild approval request --action task.takeover:%s`", err, id)
 			}

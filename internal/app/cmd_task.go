@@ -174,7 +174,7 @@ func (c *cli) taskCmd() *cobra.Command {
 	takeover.Long = "Take over a task another principal holds. It needs an approved, unexpired approval\n" +
 		"whose action is task.takeover:<task-id>, and consumes it:\n\n" +
 		"  outbuild approval request --id <approval-id> --action task.takeover:<task-id> --tier HUMAN --reason \"<why>\"\n" +
-		"  outbuild approval approve --id <approval-id>   (an owner or orchestrator)\n" +
+		"  outbuild approval approve --id <approval-id>   (a human owner or human orchestrator, for --tier HUMAN)\n" +
 		"  outbuild task takeover --id <task-id> --summary \"<state>\"\n\n" +
 		"The approval is matched by its action alone; --subject-json and --subject-digest are not used for takeover."
 	var listRequest model.ViewRequest

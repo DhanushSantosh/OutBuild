@@ -815,9 +815,9 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 					// approval whose action is task.takeover:<task-id>. The
 					// subject JSON and digest are not consulted here.
 					if expired {
-						return nil, fmt.Errorf("takeover approval has expired; request a fresh approval with a new ID: outbuild approval request --id <new-id> --action %s, then have an owner or orchestrator approve it", action)
+						return nil, fmt.Errorf("takeover approval has expired; request a fresh approval with a new ID: outbuild approval request --id <new-id> --action %s, then have an owner or orchestrator approve it (a human one if the approval is HUMAN tier)", action)
 					}
-					return nil, fmt.Errorf("approved takeover is required: no approved, unexpired approval has action %q; request one with outbuild approval request --action %s, then have an owner or orchestrator approve it", action, action)
+					return nil, fmt.Errorf("approved takeover is required: no approved, unexpired approval has action %q; request one with outbuild approval request --action %s, then have an owner or orchestrator approve it (a human one if the approval is HUMAN tier)", action, action)
 				}
 				p.ApprovalID = approvalID
 				payload = p

@@ -7763,7 +7763,7 @@
       "path": "outbuild task takeover",
       "use": "outbuild task takeover [flags]",
       "summary": "Move this task to takeover",
-      "description": "Take over a task another principal holds. It needs an approved, unexpired approval\nwhose action is task.takeover:\u003ctask-id\u003e, and consumes it:\n\n  outbuild approval request --id \u003capproval-id\u003e --action task.takeover:\u003ctask-id\u003e --tier HUMAN --reason \"\u003cwhy\u003e\"\n  outbuild approval approve --id \u003capproval-id\u003e   (an owner or orchestrator)\n  outbuild task takeover --id \u003ctask-id\u003e --summary \"\u003cstate\u003e\"\n\nThe approval is matched by its action alone; --subject-json and --subject-digest are not used for takeover.",
+      "description": "Take over a task another principal holds. It needs an approved, unexpired approval\nwhose action is task.takeover:\u003ctask-id\u003e, and consumes it:\n\n  outbuild approval request --id \u003capproval-id\u003e --action task.takeover:\u003ctask-id\u003e --tier HUMAN --reason \"\u003cwhy\u003e\"\n  outbuild approval approve --id \u003capproval-id\u003e   (a human owner or human orchestrator, for --tier HUMAN)\n  outbuild task takeover --id \u003ctask-id\u003e --summary \"\u003cstate\u003e\"\n\nThe approval is matched by its action alone; --subject-json and --subject-digest are not used for takeover.",
       "flags": [
         {
           "name": "actor",

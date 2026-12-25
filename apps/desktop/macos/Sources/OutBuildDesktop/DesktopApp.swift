@@ -227,6 +227,7 @@ struct WorkspaceRootView: View {
         WorkspaceLayout(window: windowWidth, sidebar: workspace.showProjectSidebar)
     }
     private var compactToolbar: Bool { layout.useSectionMenu(inspecting: workspace.showInspector) }
+    @State private var collapsedHubs = Set<String>()
     @State private var hoveredHome = false
     @State private var hoveredProjectID: String?
     @State private var hoveredAdd = false
@@ -657,15 +658,22 @@ struct WorkspaceRootView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(ProjectPage.hubs) { hub in
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(hub.id)
-                                    .font(.subheadline.weight(.semibold))
+                            DisclosureGroup(isExpanded: Binding(
+                                get: { !collapsedHubs.contains(hub.id) },
+                                set: { expanded in
+                                    if expanded { collapsedHubs.remove(hub.id) }
+                                    else { collapsedHubs.insert(hub.id) }
+                                }
+                            )) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(hub.pages) { page in
+                                        sidebarNavLink(page).id(page)
+                                    }
+                                }
+                            } label: {
+                                Text(hub.id).font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                     .accessibilityAddTraits(.isHeader)
-                                    .padding(.bottom, 4)
-                                ForEach(hub.pages) { page in
-                                    sidebarNavLink(page).id(page)
-                                }
                             }
                         }
                     }
@@ -673,7 +681,12 @@ struct WorkspaceRootView: View {
                     .padding(.vertical, 16)
                 }
                 .outbuildScrollEdge(.top)
-                .onChange(of: workspace.page, initial: true) { proxy.scrollTo(workspace.page) }
+                .onChange(of: workspace.page, initial: true) {
+                    if let hub = ProjectPage.hubs.first(where: { $0.pages.contains(workspace.page) }) {
+                        collapsedHubs.remove(hub.id)
+                    }
+                    Task { @MainActor in proxy.scrollTo(workspace.page) }
+                }
             }
             .id(workspace.project?.path ?? "none")
         }
@@ -706,7 +719,9 @@ struct WorkspaceRootView: View {
                         .foregroundStyle(active ? OutBuildTheme.signal : .secondary)
                 }
             }
-            .frame(minHeight: 28)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 30)
+            .background(active ? OutBuildTheme.selectionFill : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -777,12 +792,14 @@ struct WorkspaceRootView: View {
                 .outbuildFloatingGlassCapsule()
             }
 
-            if !compactToolbar || !workspace.showProjectSidebar {
+            if workspace.showProjectSidebar {
+                Text(workspace.page.rawValue).font(.headline).lineLimit(1)
+            } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(workspace.project?.lastPathComponent ?? "OutBuild")
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
-                    Text(floatingSubtitleText)
+                    Text(workspace.page.rawValue)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -895,12 +912,6 @@ struct WorkspaceRootView: View {
         .padding(.horizontal, 20)
         .padding(.top, 12)
         .padding(.bottom, 8)
-    }
-
-    private var floatingSubtitleText: String {
-        let sectionLabel = workspace.page.rawValue
-        guard let status = workspace.status else { return sectionLabel }
-        return "\(sectionLabel) · \(status.integrity.event_count) events"
     }
 
     private var primaryAction: (label: String, symbol: String) {

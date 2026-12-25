@@ -177,19 +177,18 @@ struct InboxView: View {
                 ProviderMark(actor: item.sender)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(item.sender).font(.callout.weight(item.isUnread ? .semibold : .regular)).lineLimit(1)
+                        Text(item.title).font(.headline.weight(item.isUnread ? .bold : .semibold)).lineLimit(2)
                         Spacer(minLength: 4)
                         if let date = item.date {
                             Text(OutBuildDates.shortStamp(date))
                                 .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.tertiary)
                         }
                     }
-                    Text(item.title).font(.system(size: 13, weight: item.isUnread ? .semibold : .medium)).lineLimit(2)
                     HStack(spacing: 5) {
                         if item.needsAttention {
                             Circle().fill(OutBuildTheme.caution).frame(width: 6, height: 6).accessibilityHidden(true)
                         }
-                        Text("\(item.kind) · \(item.status.capitalized)")
+                        Text("\(item.sender) · \(item.kind) · \(item.status.capitalized)")
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
@@ -247,18 +246,9 @@ struct InboxView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Label("\(entry.kind) · \(entry.status)", systemImage: "arrow.turn.down.right")
-                        .font(.callout.weight(.medium)).foregroundStyle(OutBuildTheme.signal)
-                    Text(entry.title).font(.largeTitle.bold()).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                    if let id = entry.taskID {
-                        Button {
-                            if workspace.detailedTasks[id] != nil { workspace.expandedEvidence.toggle() }
-                            else { workspace.jump(to: .task(id)) }
-                        } label: {
-                            Label(workspace.detailedTasks[id]?.title ?? id, systemImage: "checklist")
-                        }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal)
-                    }
-                    Divider()
+                    Text("\(entry.kind) · \(entry.status.capitalized)")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Text(entry.title).font(.title.bold()).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                     HStack {
                         ProviderMark(actor: entry.sender, size: 26)
                         Text(entry.sender).bold()
@@ -268,22 +258,34 @@ struct InboxView: View {
                         Text("Sent by you · Waiting on " + entry.sender).foregroundStyle(.secondary)
                     }
                     detailBody(for: entry)
+                    if let id = entry.taskID {
+                        Divider()
+                        Button {
+                            workspace.jump(to: .task(id))
+                        } label: {
+                            Label(workspace.detailedTasks[id]?.title ?? id, systemImage: "checklist")
+                                .multilineTextAlignment(.leading)
+                        }.buttonStyle(.link).help("Open linked task")
+                    }
                     if !compact, let task = entry.taskID, !task.isEmpty {
                         let related = workspace.messages(for: task).filter { msg in
                             entry.target != .message(id: msg.id) && entry.target != .action(id: msg.id)
                         }
                         if !related.isEmpty {
                             Divider()
-                            Text("Task discussion").font(.headline)
-                            ForEach(related) { msg in
-                                HStack(alignment: .top, spacing: 12) {
-                                    ProviderMark(actor: msg.from)
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(msg.from).bold()
-                                        Text(msg.subject).foregroundStyle(.secondary)
-                                        Text(msg.cleanBody).lineSpacing(4).textSelection(.enabled)
+                            DisclosureGroup {
+                                ForEach(related) { msg in
+                                    HStack(alignment: .top, spacing: 12) {
+                                        ProviderMark(actor: msg.from)
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(msg.from).bold()
+                                            Text(msg.subject).foregroundStyle(.secondary)
+                                            Text(msg.cleanBody).lineSpacing(4).textSelection(.enabled)
+                                        }
                                     }
                                 }
+                            } label: {
+                                Text("Task discussion (\(related.count))").font(.headline)
                             }
                         }
                     }
@@ -379,18 +381,20 @@ struct InboxView: View {
                     HStack {
                         Menu("Respond") {
                             Button("Compose Message…") { workspace.activeSheet = .composeMessage(replyTo: entry.sender, taskID: entry.taskID) }
-                            if entry.needsAttention {
-                                if entry.status != "ACCEPTED" {
+                            if entry.status == "PENDING" || entry.status == "ACCEPTED" {
+                                if entry.status == "PENDING" {
                                     Button("Acknowledge") { Task { _ = await workspace.respondToMessage(id: id, verb: "ack") } }
                                 }
-                                Button("Complete") { Task { _ = await workspace.respondToMessage(id: id, verb: "complete") } }
+                                if entry.kind == "ACTION", entry.status == "ACCEPTED" {
+                                    Button("Complete") { Task { _ = await workspace.respondToMessage(id: id, verb: "complete") } }
+                                }
                                 Button("Reject", role: .destructive) { Task { _ = await workspace.respondToMessage(id: id, verb: "reject") } }
                             }
                         }.fixedSize().disabled(!workspace.canMutate)
                         if !workspace.canMutate {
                             Text(workspace.busy ? "Updating…" : "Connect and verify to send").foregroundStyle(.secondary)
                         } else if entry.status == "PENDING", case .action = entry.target {
-                            Button("Acknowledge") { Task { await workspace.acknowledge(id) } }
+                            Text("Awaiting acknowledgement").font(.callout).foregroundStyle(.secondary)
                         }
                     }
                     HStack {

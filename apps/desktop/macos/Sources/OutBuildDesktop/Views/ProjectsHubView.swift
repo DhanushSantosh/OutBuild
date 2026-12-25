@@ -5,22 +5,16 @@ import SwiftUI
 struct ProjectsHubView: View {
     enum AttentionFilter: String, CaseIterable, Identifiable {
         case all = "All"
-        case reviews = "Reviews"
+        case reviews = "Inbox"
         case approvals = "Approvals"
         var id: String { rawValue }
     }
 
     @ObservedObject var workspace: Workspace
     @State private var attentionFilter: AttentionFilter = .all
-    @State private var isWelcomeLayout: Bool
     @State private var hoveredProject: String?
     @State private var showIdentity = false
     @State private var pendingRemoval: DiscoveredProject?
-
-    init(workspace: Workspace) {
-        self.workspace = workspace
-        _isWelcomeLayout = State(initialValue: workspace.project == nil)
-    }
 
     private var activeProjects: [DiscoveredProject] {
         workspace.knownProjects.filter(\.existsOnDisk)
@@ -64,7 +58,7 @@ struct ProjectsHubView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let welcome = isWelcomeLayout
+            let welcome = workspace.project == nil && activeProjects.isEmpty
             let inset = min(welcome ? 152 : 88, max(40, geo.size.height * (welcome ? 0.15 : 0.09)))
             VStack(spacing: 0) {
                 header(welcome: welcome)
@@ -95,9 +89,7 @@ struct ProjectsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .onChange(of: workspace.project == nil) { _, isNil in
-            if isNil { isWelcomeLayout = true }
-        }
+
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {
@@ -444,7 +436,7 @@ struct ProjectsHubView: View {
                 let visibleReviews = attentionFilter == .approvals ? [] : attentionReviews
 
                 if visibleReviews.isEmpty && visibleApprovals.isEmpty {
-                    Text(attentionFilter == .approvals ? "No pending approvals." : "No pending reviews.")
+                    Text(attentionFilter == .approvals ? "No pending approvals." : "No inbox requests.")
                         .foregroundStyle(.secondary)
                 }
 

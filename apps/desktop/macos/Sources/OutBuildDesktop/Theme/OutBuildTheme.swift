@@ -228,48 +228,23 @@ struct QuietFilterTabs<Option: Hashable & Identifiable>: View {
     @Binding var selection: Option
     let label: (Option) -> String
     var count: ((Option) -> Int?)? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            tabs.fixedSize(horizontal: true, vertical: false)
-            Picker("Filter", selection: $selection) {
-                ForEach(options) { Text(label($0)).tag($0) }
-            }.labelsHidden().pickerStyle(.menu)
+            filterPicker.pickerStyle(.segmented).fixedSize()
+            filterPicker.pickerStyle(.menu)
         }
     }
 
-    private var tabs: some View {
-        HStack(spacing: 4) {
+    private var filterPicker: some View {
+        Picker("Filter", selection: $selection) {
             ForEach(options) { option in
-                let active = option == selection
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                        selection = option
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(label(option))
-                            .font(.system(size: 12, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? .primary : .secondary)
-                        if let n = count?(option), n > 0 {
-                            Text("\(n)")
-                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(active ? .secondary : .tertiary)
-                        }
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(
-                        active ? OutBuildTheme.signal.opacity(0.14) : Color.clear,
-                        in: Capsule()
-                    )
-                    .contentShape(Capsule())
+                if let total = count?(option), total > 0 {
+                    Text("\(label(option)) (\(total))").tag(option)
+                } else {
+                    Text(label(option)).tag(option)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(active ? .isSelected : [])
             }
-        }
+        }.labelsHidden()
     }
 }
 

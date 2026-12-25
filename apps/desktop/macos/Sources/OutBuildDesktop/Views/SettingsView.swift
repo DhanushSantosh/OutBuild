@@ -43,6 +43,11 @@ struct SettingsView: View {
                     Stepper("Reading size · \(Int(readingSize)) pt", value: $readingSize, in: 13...22)
                 }
 
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("General", systemImage: "gearshape") }
+
+            Form {
                 Section("System Integration") {
                     Toggle("Show OutBuild in Menu Bar", isOn: $showMenuBar)
                     Toggle("Show request previews in the menu bar", isOn: $menuPreview).disabled(!showMenuBar)
@@ -88,7 +93,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .task { cliVersion = await OutBuildSystemClient.fetchVersion() }
             .tabItem {
-                Label("General", systemImage: "gearshape")
+                Label("Integrations", systemImage: "puzzlepiece.extension")
             }
 
             Form {

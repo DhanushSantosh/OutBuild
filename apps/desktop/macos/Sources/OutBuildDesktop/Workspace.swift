@@ -103,7 +103,7 @@ final class Workspace: ObservableObject {
     @Published private(set) var resolvedConfigJSON: String?
     @Published private(set) var upgradePlanJSON: String?
     @Published private(set) var agentInstructionsText: String?
-    @Published private(set) var cliVersionString: String = ""
+    @Published private(set) var cliVersion: OutBuildSystemClient.CLIVersion?
     @Published private(set) var cliCatalog: [CatalogCommand] = []
     @Published private(set) var hydratingDetails = false
     @Published private(set) var lastRefreshedAt: Date?
@@ -112,6 +112,8 @@ final class Workspace: ObservableObject {
     @Published private(set) var knownProjects: [DiscoveredProject] = []
     @Published private(set) var projectProbes: [String: ProjectSummaryProbe] = [:]
     @Published private(set) var loadingProjects = false
+    /// True once project discovery has finished at least once.
+    @Published private(set) var projectsLoaded = false
 
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false
@@ -320,8 +322,8 @@ final class Workspace: ObservableObject {
     }
 
     func loadGlobalSystemInfo() async {
-        if cliVersionString.isEmpty {
-            cliVersionString = await OutBuildSystemClient.fetchVersion()
+        if cliVersion == nil {
+            cliVersion = await OutBuildSystemClient.fetchVersion()
         }
         if cliCatalog.isEmpty, let fetched = try? await OutBuildSystemClient.commandCatalog() {
             cliCatalog = fetched
@@ -660,6 +662,7 @@ final class Workspace: ObservableObject {
         }
         let projectsByPath = Dictionary(uniqueKeysWithValues: discovered.map { ($0.id, $0) })
         knownProjects = ProjectOrder().ordered(discovered.map(\.id)).compactMap { projectsByPath[$0] }
+        projectsLoaded = true
     }
 
     func moveProject(_ source: String, onto target: String) -> Bool {
@@ -1252,7 +1255,7 @@ final class Workspace: ObservableObject {
         resolvedConfigJSON = c?.prettyPrinted
         upgradePlanJSON = u?.prettyPrinted
         agentInstructionsText = i?.instructions
-        cliVersionString = v
+        cliVersion = v
     }
 
     func runProjectUpgrade() async -> Bool {

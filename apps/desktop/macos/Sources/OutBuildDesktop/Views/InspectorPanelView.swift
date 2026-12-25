@@ -28,7 +28,7 @@ struct InspectorPanelView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(OutBuildMetrics.columnGutter)
         }
         .outbuildScrollEdge(.top)
     }
@@ -312,8 +312,8 @@ struct InspectorPanelView: View {
             if let head = workspace.detailedIntegrity?.head, !head.isEmpty {
                 InspectorRow(label: "Head Hash", value: String(head.prefix(18)) + "…", monospaced: true, onCopy: { _, l in workspace.copyToClipboard(head, label: l) })
             }
-            if !workspace.cliVersionString.isEmpty {
-                InspectorRow(label: "CLI Version", value: workspace.cliVersionString, monospaced: true)
+            if let cli = workspace.cliVersion {
+                InspectorRow(label: "CLI Version", value: cli.version, monospaced: true)
             }
         }
     }
@@ -326,7 +326,7 @@ struct InspectorPanelView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             content()
-            Divider().overlay(OutBuildTheme.hairline).padding(.top, 6)
+            Hairline().padding(.top, 6)
         }
     }
 

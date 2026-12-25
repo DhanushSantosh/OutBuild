@@ -33,10 +33,7 @@ struct TeamView: View {
                 Spacer()
                 tabPrimaryAction
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 11)
-
-            Divider().overlay(OutBuildTheme.hairline)
+            .outbuildBar()
 
             PanelSwap(selection: tab) {
                 switch tab {
@@ -82,16 +79,14 @@ struct TeamView: View {
 
                 if !owners.isEmpty {
                     GroupHeaderRow(title: "Owners & People", count: owners.count)
-                        .padding(.horizontal, 16)
                     ForEach(owners) { agentRow($0) }
                 }
                 if !agents.isEmpty {
                     GroupHeaderRow(title: "Coding Agents", count: agents.count)
-                        .padding(.horizontal, 16)
                     ForEach(agents) { agentRow($0) }
                 }
             }
-            .padding(.bottom, 28)
+            .padding(.bottom, OutBuildMetrics.gutter)
         }
         .outbuildScrollEdge(.top)
     }
@@ -124,7 +119,7 @@ struct TeamView: View {
                         .frame(width: 48, alignment: .trailing)
                 }
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, OutBuildMetrics.gutter)
             .padding(.vertical, 12)
             .background(selected ? OutBuildTheme.selectionFill : Color.clear)
             .contentShape(Rectangle())
@@ -140,7 +135,7 @@ struct TeamView: View {
                 agentContextMenu(agent)
             }
 
-            Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+            Hairline().padding(.leading, OutBuildMetrics.gutter)
         }
     }
 
@@ -241,9 +236,9 @@ struct TeamView: View {
                             .controlSize(.small)
                         }
                     }
-                    .padding(.horizontal, 28)
+                    .padding(.horizontal, OutBuildMetrics.gutter)
                     .padding(.vertical, 12)
-                    Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+                    Hairline().padding(.leading, OutBuildMetrics.gutter)
                 }
             }
         }
@@ -269,8 +264,8 @@ struct TeamView: View {
                 .disabled(workspace.project == nil)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
+            .padding(.horizontal, OutBuildMetrics.gutter)
+            .padding(.vertical, OutBuildMetrics.gutter)
         }
         .outbuildScrollEdge(.top)
     }
@@ -309,7 +304,7 @@ private struct RenameAgentSheet: View {
                 .disabled(newName.isEmpty)
             }
         }
-        .padding(20)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 380)
         .onAppear { newName = agent.display_name }
     }

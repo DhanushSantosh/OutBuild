@@ -41,7 +41,7 @@ struct WorkspaceOverviewView: View {
                     }
                 }
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 18) {
+                    HStack(alignment: .top, spacing: OutBuildMetrics.gutter) {
                         attentionSection.frame(minWidth: 270, maxWidth: .infinity, alignment: .topLeading)
                         workSection.frame(minWidth: 225, maxWidth: .infinity, alignment: .topLeading)
                     }
@@ -51,9 +51,7 @@ struct WorkspaceOverviewView: View {
                     }
                 }
             }
-            .padding(.horizontal, 36)
-            .padding(.vertical, 28)
-            .frame(maxWidth: 1000, alignment: .leading)
+            .padding(OutBuildMetrics.gutter)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .outbuildScrollEdge(.top)
@@ -182,7 +180,7 @@ struct WorkspaceOverviewView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Divider()
+            Hairline()
         }
     }
 }
@@ -190,12 +188,8 @@ struct WorkspaceOverviewView: View {
 private struct OverviewQueueSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(16)
+            .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            // A bare Divider here takes the enclosing HStack's axis and draws
-            // a vertical rule through the section, so draw the line explicitly.
-            .overlay(alignment: .top) {
-                Rectangle().fill(.separator).frame(height: 1).frame(maxWidth: .infinity)
-            }
+            .overlay(alignment: .top) { Hairline() }
     }
 }

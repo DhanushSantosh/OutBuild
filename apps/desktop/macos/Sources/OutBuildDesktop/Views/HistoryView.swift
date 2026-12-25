@@ -82,10 +82,7 @@ struct HistoryView: View {
                     .controlSize(.small)
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 10)
-
-            Divider().overlay(OutBuildTheme.hairline)
+            .outbuildBar()
 
             if let v = workspace.verification {
                 HStack(spacing: 8) {
@@ -98,10 +95,10 @@ struct HistoryView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, OutBuildMetrics.gutter)
                 .padding(.vertical, 7)
                 .background((v.verified ? OutBuildTheme.verified : OutBuildTheme.halted).opacity(0.08))
-                Divider().overlay(OutBuildTheme.hairline)
+                Hairline()
             }
 
             PanelSwap(selection: mode) {
@@ -146,14 +143,14 @@ struct HistoryView: View {
                                     Text(OutBuildDates.shortStamp(entry.date)).font(.caption)
                                 }.foregroundStyle(.secondary)
                             }
-                            .padding(.horizontal, 28).padding(.vertical, 10)
+                            .padding(.horizontal, OutBuildMetrics.gutter).padding(.vertical, 10)
                             .background(selected ? OutBuildTheme.selectionFill : Color.clear)
                             .contentShape(Rectangle())
                         }.buttonStyle(.plain)
-                        Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+                        Hairline().padding(.leading, OutBuildMetrics.gutter)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.bottom, OutBuildMetrics.gutter)
             }
             .outbuildScrollEdge(.top)
         }
@@ -186,7 +183,7 @@ struct HistoryView: View {
                                 .foregroundStyle(.primary.opacity(0.9))
                                 .textSelection(.enabled)
                         }
-                        .padding(.horizontal, 28)
+                        .padding(.horizontal, OutBuildMetrics.gutter)
                         .padding(.vertical, 3)
                     }
                 }

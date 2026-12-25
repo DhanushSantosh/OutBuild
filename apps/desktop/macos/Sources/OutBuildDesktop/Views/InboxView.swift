@@ -38,8 +38,8 @@ struct InboxView: View {
         let showList = outer.size.width >= 760
         HStack(spacing: 0) {
         if showList {
-            listColumn(items, selected: selected).frame(width: 290)
-            Divider()
+            listColumn(items, selected: selected).frame(width: OutBuildMetrics.listColumn)
+            Hairline(axis: .vertical)
         }
         VStack(spacing: 0) {
             if !showList || linkedTask != nil {
@@ -60,8 +60,7 @@ struct InboxView: View {
                 } else {
                     QuietFilterTabs(options: Filter.allCases, selection: $workspace.inboxFilter, label: \.rawValue)
                 }
-            }.padding(.horizontal, 22).padding(.vertical, 10)
-            Divider()
+            }.outbuildBar()
             }
             PanelSwap(selection: ReadingPanel(entry: selected?.id, surface: workspace.inboxSurface)) {
                 if let entry = selected {
@@ -72,19 +71,19 @@ struct InboxView: View {
                             if workspace.inboxSurface == .timeline, let task {
                                 timeline(task)
                                 if wide {
-                                    Divider()
+                                    Hairline(axis: .vertical)
                                     discussion(entry, compact: true).frame(width: 355)
                                 }
                             } else if workspace.expandedEvidence, let task {
                                 evidence(task, expanded: true)
                                 if wide {
-                                    Divider()
+                                    Hairline(axis: .vertical)
                                     discussion(entry, compact: true).frame(width: 355)
                                 }
                             } else {
                                 discussion(entry, compact: false)
                                 if wide, showEvidence, let task {
-                                    Divider()
+                                    Hairline(axis: .vertical)
                                     evidence(task, expanded: false).frame(width: min(420, geo.size.width * 0.41))
                                 }
                             }
@@ -130,7 +129,7 @@ struct InboxView: View {
                         }
                     }.keyboardShortcut(.defaultAction).disabled(!workspace.canMutate)
                 }
-            }.padding(24).frame(width: 480).interactiveDismissDisabled(workspace.busy)
+            }.padding(OutBuildMetrics.sheet).frame(width: 480).interactiveDismissDisabled(workspace.busy)
         }
     }
 
@@ -151,8 +150,7 @@ struct InboxView: View {
                 Text("\(items.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 filterMenu
-            }.padding(.horizontal, 16).padding(.vertical, 12)
-            Divider()
+            }.outbuildBar(gutter: OutBuildMetrics.columnGutter)
             if items.isEmpty {
                 Text("No messages here").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -162,7 +160,7 @@ struct InboxView: View {
                         ForEach(items) { item in
                             listRow(item, selected: selected?.id == item.id)
                         }
-                    }.padding(.horizontal, 8).padding(.vertical, 6)
+                    }.padding(.horizontal, OutBuildMetrics.rowInset).padding(.vertical, 6)
                 }.outbuildScrollEdge(.top)
             }
         }
@@ -193,9 +191,9 @@ struct InboxView: View {
                     }
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, OutBuildMetrics.rowInset).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: OutBuildMetrics.rowRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -238,7 +236,7 @@ struct InboxView: View {
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help("Inspect signed event")
                 }
-            }.padding(30).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity)
+            }.outbuildReading().padding(.vertical, OutBuildMetrics.gutter)
         }.id(task.id)
     }
 
@@ -259,7 +257,7 @@ struct InboxView: View {
                     }
                     detailBody(for: entry)
                     if let id = entry.taskID {
-                        Divider()
+                        Hairline()
                         Button {
                             workspace.jump(to: .task(id))
                         } label: {
@@ -272,7 +270,7 @@ struct InboxView: View {
                             entry.target != .message(id: msg.id) && entry.target != .action(id: msg.id)
                         }
                         if !related.isEmpty {
-                            Divider()
+                            Hairline()
                             DisclosureGroup {
                                 ForEach(related) { msg in
                                     HStack(alignment: .top, spacing: 12) {
@@ -289,10 +287,10 @@ struct InboxView: View {
                             }
                         }
                     }
-                }.frame(maxWidth: 660, alignment: .leading).padding(compact ? 20 : 30).frame(maxWidth: .infinity)
+                }.outbuildReading().padding(.vertical, OutBuildMetrics.gutter)
             }
-            responseBar(entry)
-        }.id(entry.id)
+            responseBar(entry).outbuildNoticeArea(\.bottomBar)
+        }.outbuildNoticeArea(\.page).id(entry.id)
     }
 
     private func evidence(_ task: DetailedTask, expanded: Bool) -> some View {
@@ -304,7 +302,7 @@ struct InboxView: View {
                        systemImage: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
                     workspace.expandedEvidence.toggle()
                 }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal).help("Toggle evidence (⌘E)")
-                Divider()
+                Hairline()
                 Text("Linked task · \(task.status)").foregroundStyle(.secondary)
                 Text(task.title).font(.system(size: expanded ? 30 : 22, weight: .semibold, design: .serif))
                 if let owner = task.owner {
@@ -317,7 +315,7 @@ struct InboxView: View {
                 if let ref = task.external_ref, !ref.isEmpty { Text(ref).foregroundStyle(.secondary) }
                 ForEach(task.declaredResources, id: \.self) { Text($0).font(.body.monospaced()) }
                 Button("Open Task") { workspace.jump(to: .task(task.id)) }
-            }.textSelection(.enabled).frame(maxWidth: 650, alignment: .leading).padding(28).frame(maxWidth: .infinity)
+            }.textSelection(.enabled).outbuildReading().padding(.vertical, OutBuildMetrics.gutter)
         }.background(OutBuildTheme.editorialCanvas)
     }
 
@@ -394,7 +392,7 @@ struct InboxView: View {
                         if !workspace.canMutate {
                             Text(workspace.busy ? "Updating…" : "Connect and verify to send").foregroundStyle(.secondary)
                         } else if entry.status == "PENDING", case .action = entry.target {
-                            Text("Awaiting acknowledgement").font(.callout).foregroundStyle(.secondary)
+                            Button("Acknowledge") { Task { await workspace.acknowledge(id) } }
                         }
                     }
                     HStack {
@@ -407,7 +405,10 @@ struct InboxView: View {
                         }.labelStyle(.iconOnly).outbuildGlassButton(prominent: true).keyboardShortcut(.return, modifiers: .command)
                         .disabled(!workspace.canMutate || draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                }.padding(16).background(OutBuildTheme.windowCanvas)
+                }
+                .outbuildReading().padding(.vertical, 16)
+                .background(OutBuildTheme.windowCanvas)
+                .overlay(alignment: .top) { Hairline() }
             }
         }
     }

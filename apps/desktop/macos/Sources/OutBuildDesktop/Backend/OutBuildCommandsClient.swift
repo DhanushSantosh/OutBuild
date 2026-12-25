@@ -371,11 +371,48 @@ enum OutBuildSystemClient {
         }
     }
 
-    static func fetchVersion() async -> String {
-        guard let result = try? await runRaw(arguments: ["version"]), result.status == 0 else {
-            return "Unknown"
+    /// What `outbuild version --json` reports. Only the version is required, so
+    /// a CLI that adds or drops a detail still shows the rest.
+    struct CLIVersion: Decodable, Equatable, Sendable {
+        let version: String
+        let build_id: String?
+        let schema_version: String?
+        let project_format_version: Int?
+        let go: String?
+        let os: String?
+        let arch: String?
+
+        struct Detail: Identifiable, Equatable {
+            let label: String
+            let value: String
+            var id: String { label }
         }
-        return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        /// One labeled row per value, leaving out anything the CLI didn't report.
+        var details: [Detail] {
+            let platform = [os, arch].compactMap { $0 }.joined(separator: "/")
+            let rows: [(String, String?)] = [
+                ("Version", version),
+                ("Build", build_id),
+                ("Schema", schema_version),
+                ("Project Format", project_format_version.map(String.init)),
+                ("Runtime", go),
+                ("Platform", platform),
+            ]
+            return rows.compactMap { label, value in
+                guard let value, !value.isEmpty else { return nil }
+                return Detail(label: label, value: value)
+            }
+        }
+    }
+
+    static func fetchVersion() async -> CLIVersion? {
+        guard let raw = try? await runRaw(arguments: ["--json", "version"]), raw.status == 0 else { return nil }
+        return decodeVersion(from: raw)
+    }
+
+    static func decodeVersion(from raw: RawOutput) -> CLIVersion? {
+        try? decodeGlobalEnvelope(CLIVersion.self, from: raw, fallbackError: "Failed to read the CLI version.")
     }
 
     static func generateCompletion(shell: String) async throws -> String {

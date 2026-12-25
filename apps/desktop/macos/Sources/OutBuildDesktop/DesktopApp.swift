@@ -219,6 +219,36 @@ struct WorkspaceLayout {
     }
 }
 
+/// The system style clips its content to the chevron's edge, which cuts off the
+/// selected row's fill. This keeps the heading on the column gutter and lets rows
+/// reach past it, and the whole heading toggles the group.
+private struct SidebarGroupStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { configuration.isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    configuration.label
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, OutBuildMetrics.rowInset)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            if configuration.isExpanded { configuration.content }
+        }
+    }
+}
+
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -273,40 +303,19 @@ struct WorkspaceRootView: View {
                         Spacer()
                         Button("Done") { workspace.showInspector = false }.keyboardShortcut(.cancelAction)
                     }
-                    .padding()
-                    Divider()
+                    .padding(.horizontal, OutBuildMetrics.columnGutter)
+                    .frame(height: OutBuildMetrics.header)
+                    Hairline()
                     InspectorPanelView(workspace: workspace)
                 }
                 .frame(width: 440, height: 450)
             }
             .accessibilityHidden(workspace.showCommandPalette)
-
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let notice = workspace.notice {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(OutBuildTheme.verified)
-                        Text(notice)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .lineLimit(3)
-                            .help(notice)
-                        Button {
-                            workspace.dismissNotice()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Dismiss Notification")
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .outbuildFloatingGlassCapsule()
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
+        }
+        .overlayPreferenceValue(NoticePlacementKey.self) { placement in
+            if let notice = workspace.notice {
+                NoticeOverlay(message: notice, placement: placement, dismiss: workspace.dismissNotice)
                     .transition(.opacity)
-                }
             }
         }
         .overlayPreferenceValue(SearchOriginKey.self) { origin in
@@ -364,7 +373,7 @@ struct WorkspaceRootView: View {
 
     private var projectRail: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 10) {
+            Group {
                 let homeShape = RoundedRectangle(
                     cornerRadius: hoveredHome ? 14 : 22,
                     style: .continuous
@@ -412,14 +421,8 @@ struct WorkspaceRootView: View {
                 .accessibilityLabel("OutBuild Global Home")
                 .onHover { inside in hoveredHome = inside }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hoveredHome)
-
-                Rectangle()
-                    .fill(OutBuildTheme.hairline)
-                    .frame(width: 30, height: 1)
-                    .padding(.vertical, 2)
             }
-            .padding(.top, 42)
-            .padding(.bottom, 10)
+            .frame(height: OutBuildMetrics.header)
 
             ScrollView(.vertical) {
                 VStack(spacing: 10) {
@@ -521,7 +524,7 @@ struct WorkspaceRootView: View {
                                 showAddMenu = false
                                 workspace.activeSheet = .initProject
                             }
-                            Divider().overlay(OutBuildTheme.hairline)
+                            Hairline()
                             popoverActionRow(title: "All Projects…", shortcut: "⌘0", icon: "square.grid.2x2") {
                                 showAddMenu = false
                                 workspace.jump(to: .showProjectsHub)
@@ -532,11 +535,11 @@ struct WorkspaceRootView: View {
                     }
                 }
                 .modifier(ProjectListDrag(workspace: workspace))
-                .padding(.bottom, 12)
+                .padding(.vertical, 12)
             }
             .scrollIndicators(.hidden)
 
-            Divider().frame(width: 30)
+            Hairline().frame(width: 30)
 
             railIdentityButton
 
@@ -640,7 +643,7 @@ struct WorkspaceRootView: View {
                     Image(systemName: "sidebar.left")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 28, height: 28, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -648,11 +651,8 @@ struct WorkspaceRootView: View {
                 .accessibilityLabel("Hide Project Sidebar")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
-
-            Divider().padding(.horizontal, 16)
+            .padding(.horizontal, OutBuildMetrics.columnGutter)
+            .frame(height: OutBuildMetrics.header)
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -675,9 +675,10 @@ struct WorkspaceRootView: View {
                                     .foregroundStyle(.secondary)
                                     .accessibilityAddTraits(.isHeader)
                             }
+                            .disclosureGroupStyle(SidebarGroupStyle())
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, OutBuildMetrics.rowInset)
                     .padding(.vertical, 16)
                 }
                 .outbuildScrollEdge(.top)
@@ -719,9 +720,10 @@ struct WorkspaceRootView: View {
                         .foregroundStyle(active ? OutBuildTheme.signal : .secondary)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, OutBuildMetrics.rowInset)
             .frame(minHeight: 30)
-            .background(active ? OutBuildTheme.selectionFill : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(active ? OutBuildTheme.selectionFill : .clear,
+                        in: RoundedRectangle(cornerRadius: OutBuildMetrics.rowRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -762,7 +764,7 @@ struct WorkspaceRootView: View {
                         .help("Show Project Sidebar (⌘\\)")
                         .accessibilityLabel("Show Project Sidebar")
 
-                        Divider().frame(height: 14).padding(.horizontal, 2)
+                        Hairline(axis: .vertical).frame(height: 14).padding(.horizontal, 2)
                     }
 
                     Button { workspace.goBack() } label: {
@@ -909,9 +911,8 @@ struct WorkspaceRootView: View {
                            placement: !compactToolbar && layout.availableWidth > 1080 && !workspace.showInspector
                                ? .toolbar : .compact)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, OutBuildMetrics.gutter)
+        .frame(height: OutBuildMetrics.header)
     }
 
     private var primaryAction: (label: String, symbol: String) {
@@ -944,7 +945,7 @@ struct WorkspaceRootView: View {
                 }
             }
             .background(Color.primary.opacity(0.035).ignoresSafeArea(.container, edges: .top))
-            Divider().opacity(0.35)
+            Hairline(axis: .vertical).ignoresSafeArea(.container, edges: .top)
 
             PanelSwap(selection: workspace.project?.path) {
                 GeometryReader { bounds in
@@ -983,6 +984,7 @@ struct WorkspaceRootView: View {
                     .frame(width: bounds.size.width, height: bounds.size.height)
                 }
             }
+            .outbuildNoticeArea(\.page)
             .safeAreaInset(edge: .top, spacing: 0) {
                 projectFloatingTopBar
             }
@@ -993,13 +995,25 @@ struct WorkspaceRootView: View {
 
             if workspace.showInspector && !layout.inspectorAsSheet {
                 HStack(spacing: 0) {
-                    Divider().opacity(0.35)
-                    InspectorPanelView(workspace: workspace)
-                        .frame(width: 300)
-                        .background(OutBuildTheme.windowCanvas)
+                    Hairline(axis: .vertical).ignoresSafeArea(.container, edges: .top)
+                    VStack(spacing: 0) {
+                        Text("Details").font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, OutBuildMetrics.columnGutter)
+                            .frame(height: OutBuildMetrics.header)
+                        InspectorPanelView(workspace: workspace)
+                    }
+                    .frame(width: 300)
+                    .background(OutBuildTheme.windowCanvas)
                 }
                 .transition(PanelMotion.transition(reduceMotion: reduceMotion))
             }
+        }
+        // One border under every column's header. The shell owns it, so it stays put
+        // while pages load, change or slide a panel in.
+        .overlay(alignment: .top) {
+            Hairline().padding(.top, OutBuildMetrics.header - 1).allowsHitTesting(false)
         }
         .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showProjectSidebar)
         .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showInspector)
@@ -1020,9 +1034,10 @@ struct WorkspaceRootView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, OutBuildMetrics.gutter)
         .padding(.vertical, 8)
         .background(OutBuildTheme.halted.opacity(0.11))
+        .overlay(alignment: .bottom) { Hairline() }
     }
 
     @ViewBuilder

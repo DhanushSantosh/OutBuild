@@ -221,6 +221,15 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.page, .mine)
     }
 
+    @MainActor
+    func testHomeWaitsForDiscoveryBeforeTreatingAnEmptyListAsNoProjects() async {
+        let workspace = Workspace()
+        XCTAssertTrue(workspace.knownProjects.isEmpty)
+        XCTAssertFalse(workspace.projectsLoaded)
+        await workspace.refreshKnownProjects()
+        XCTAssertTrue(workspace.projectsLoaded)
+    }
+
     func testToolbarAccountsForBothSidebars() {
         let narrow = WorkspaceLayout(window: 920, sidebar: true)
         XCTAssertTrue(narrow.inspectorAsSheet)
@@ -303,5 +312,18 @@ final class NativeWorkspaceTests: XCTestCase {
         await workspace.open(URL(fileURLWithPath: "/tmp/outbuild-missing-dir-\(UUID().uuidString)", isDirectory: true))
         XCTAssertTrue(workspace.navBackStack.isEmpty)
         XCTAssertTrue(workspace.navForwardStack.isEmpty)
+    }
+
+    func testCLIVersionBecomesOneRowPerValue() throws {
+        func decode(_ json: String) -> OutBuildSystemClient.CLIVersion? {
+            OutBuildSystemClient.decodeVersion(from: .init(status: 0, stdoutData: Data(json.utf8), stderrData: Data()))
+        }
+        let full = try XCTUnwrap(decode(#"{"api_version":"outbuild/v1","ok":true,"command":"version","result":{"arch":"arm64","build_id":"f8f0dfc","go":"go1.27.4","os":"darwin","project_format_version":1,"schema_version":"2.2.0","version":"1.1.1-rc.1.dev"}}"#))
+        XCTAssertEqual(full.details.map(\.label), ["Version", "Build", "Schema", "Project Format", "Runtime", "Platform"])
+        XCTAssertEqual(full.details.map(\.value), ["1.1.1-rc.1.dev", "f8f0dfc", "2.2.0", "1", "go1.27.4", "darwin/arm64"])
+
+        let partial = try XCTUnwrap(decode(#"{"ok":true,"result":{"version":"1.0.0","build_id":""}}"#))
+        XCTAssertEqual(partial.details.map(\.label), ["Version"])
+        XCTAssertNil(decode("OutBuild\n\nVersion  1.0.0"))
     }
 }

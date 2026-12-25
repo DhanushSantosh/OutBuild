@@ -19,14 +19,14 @@ struct CommandDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             detail(command)
-            Divider()
+            Hairline()
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(running)
             }
-            .padding(16)
+            .padding(OutBuildMetrics.sheet)
         }
         .frame(width: 680, height: 520)
         .interactiveDismissDisabled(running)
@@ -55,7 +55,7 @@ struct CommandDetailView: View {
                 }
 
                 if command.runnable {
-                    Divider()
+                    Hairline()
                     context
                     TextField("Arguments", text: $argumentText, axis: .vertical)
                         .font(.system(.body, design: .monospaced))
@@ -90,7 +90,7 @@ struct CommandDetailView: View {
                         .textSelection(.enabled)
                 }
                 if let result {
-                    Divider()
+                    Hairline()
                     Text("Result · Exit \(result.status)").font(.headline).accessibilityAddTraits(.isHeader)
                     Text(result.stdout.isEmpty && result.stderr.isEmpty ? "The command returned no output." : result.stdout)
                         .font(.system(.callout, design: .monospaced))
@@ -104,7 +104,7 @@ struct CommandDetailView: View {
             }
             .frame(maxWidth: 680, alignment: .leading)
             .frame(maxWidth: .infinity)
-            .padding(32)
+            .padding(OutBuildMetrics.sheet)
         }
     }
 

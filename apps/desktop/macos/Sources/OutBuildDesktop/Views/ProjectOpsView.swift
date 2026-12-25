@@ -38,10 +38,7 @@ struct ProjectOpsView: View {
                         .controlSize(.small)
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 11)
-
-            Divider().overlay(OutBuildTheme.hairline)
+            .outbuildBar()
 
             PanelSwap(selection: tab) {
                 switch tab {
@@ -50,7 +47,6 @@ struct ProjectOpsView: View {
                 case .maintenance: maintenanceForm
                 }
             }
-            .frame(maxWidth: 760)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(OutBuildTheme.windowCanvas)
@@ -62,8 +58,8 @@ struct ProjectOpsView: View {
     // MARK: - Overview & Config
 
     private var overviewForm: some View {
-        Form {
-            Section("Project") {
+        SettingsColumns {
+            SettingsCard("Project") {
                 LabeledContent("Directory") {
                     Text(workspace.project?.path ?? "—")
                         .font(.system(size: 12, design: .monospaced))
@@ -85,16 +81,16 @@ struct ProjectOpsView: View {
                     if let ret = settings.active_retention { LabeledContent("Active Retention") { Text(ret) } }
                 }
             }
-
-            Section("Workspace") {
+        } trailing: {
+            SettingsCard("Workspace") {
                 Button("Browse Agents and Access") { workspace.jump(to: .section(.agents)) }
                 Button("Review Pending Approvals") { workspace.jump(to: .section(.approvals)) }
                 SettingsLink { Text("App Settings…") }
             }
-            Section("Identity") {
+            SettingsCard("Identity") {
                 LabeledContent("Project owner", value: workspace.currentActor)
             }
-            Section("Agent Onboarding Instructions") {
+            SettingsCard("Agent Onboarding Instructions") {
                 if let guide = workspace.agentInstructionsText, !guide.isEmpty {
                     HStack {
                         Text("Copy project participation guide (`outbuild agent-instructions`)")
@@ -110,9 +106,9 @@ struct ProjectOpsView: View {
                     Text("Loading instructions…").foregroundStyle(.tertiary)
                 }
             }
-
+        } footer: {
             if let cfg = workspace.resolvedConfigJSON {
-                Section("Resolved Configuration") {
+                SettingsCard("Resolved Configuration") {
                     DisclosureGroup("Inspect JSON (`outbuild config`)") {
                         Text(cfg)
                             .font(.system(size: 11, design: .monospaced))
@@ -122,23 +118,23 @@ struct ProjectOpsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     // MARK: - Project Doctor (`doctor`)
 
     private var doctorForm: some View {
-        Form {
+        SettingsColumns {
             if let integrity = workspace.status?.integrity {
-                Section("Signed history") {
+                SettingsCard("Signed history") {
                     LabeledContent("Integrity", value: integrity.verified ? "Verified" : "Unverified")
                     LabeledContent("Events", value: String(integrity.event_count))
                     LabeledContent("Connection", value: integrity.connectivity)
                     Button("Verify signed history") { workspace.jump(to: .verifyHistory) }
                 }
             }
+        } trailing: {
             if let doc = workspace.doctorReport {
-                Section("Health Summary") {
+                SettingsCard("Health Summary") {
                     LabeledContent("Overall") {
                         HStack(spacing: 6) {
                             StatusGlyph(status: doc.healthy == true ? "HEALTHY" : "PENDING", size: 11)
@@ -156,8 +152,14 @@ struct ProjectOpsView: View {
                         .outbuildGlassButton(prominent: true)
                     }
                 }
-
-                Section("Findings") {
+            } else {
+                SettingsCard("Diagnostics") {
+                    ProgressView("Running OutBuild Doctor…")
+                }
+            }
+        } footer: {
+            if let doc = workspace.doctorReport {
+                SettingsCard("Findings") {
                     let findings = doc.findings ?? []
                     if findings.isEmpty {
                         Label("No integrity or configuration findings.", systemImage: "checkmark.circle.fill")
@@ -184,31 +186,25 @@ struct ProjectOpsView: View {
                         }
                     }
                 }
-            } else {
-                Section("Diagnostics") {
-                    ProgressView("Running OutBuild Doctor…")
-                }
             }
         }
-        .formStyle(.grouped)
     }
 
     // MARK: - Maintenance, Export, Upgrade, Completions & Danger Zone
 
     private var maintenanceForm: some View {
-        Form {
-            Section("Export & Archive") {
+        SettingsColumns {
+            SettingsCard("Export & Archive") {
                 HStack {
                     Button("Export JSONL…") { workspace.exportProjectWithPanel(format: "jsonl") }
                     Button("Export Markdown…") { workspace.exportProjectWithPanel(format: "markdown") }
-                    Spacer()
-                    Button("Archive Completed") {
-                        Task { _ = await workspace.archiveProject() }
-                    }
+                }
+                Button("Archive Completed") {
+                    Task { _ = await workspace.archiveProject() }
                 }
             }
 
-            Section("Project Schema Upgrade") {
+            SettingsCard("Project Schema Upgrade") {
                 HStack {
                     Button("Run Project Upgrade") {
                         Task { _ = await workspace.runProjectUpgrade() }
@@ -227,8 +223,8 @@ struct ProjectOpsView: View {
                     }
                 }
             }
-
-            Section("CLI Tools & Shell Completions") {
+        } trailing: {
+            SettingsCard("CLI Tools & Shell Completions") {
                 HStack {
                     Picker("Shell", selection: $completionShell) {
                         ForEach(["zsh", "bash", "fish", "powershell"], id: \.self) { Text($0).tag($0) }
@@ -242,14 +238,13 @@ struct ProjectOpsView: View {
                             }
                         }
                     }
-                    Spacer()
-                    Button("Check CLI Update") {
-                        Task {
-                            do {
-                                updateStatus = try await OutBuildSystemClient.checkForCLIUpdate()
-                            } catch {
-                                updateStatus = error.localizedDescription
-                            }
+                }
+                Button("Check CLI Update") {
+                    Task {
+                        do {
+                            updateStatus = try await OutBuildSystemClient.checkForCLIUpdate()
+                        } catch {
+                            updateStatus = error.localizedDescription
                         }
                     }
                 }
@@ -260,7 +255,7 @@ struct ProjectOpsView: View {
                 }
             }
 
-            Section("Danger Zone") {
+            SettingsCard("Danger Zone") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Delete OutBuild Project State")
@@ -281,7 +276,8 @@ struct ProjectOpsView: View {
                     }
                 }
             }
+        } footer: {
+            EmptyView()
         }
-        .formStyle(.grouped)
     }
 }

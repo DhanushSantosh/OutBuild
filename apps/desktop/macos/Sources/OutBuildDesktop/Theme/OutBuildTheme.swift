@@ -35,8 +35,9 @@ enum OutBuildTheme {
     static let editorialCanvas = Color(nsColor: .textBackgroundColor)
     static let subtleFill = Color.primary.opacity(0.05)
     static let selectionFill = Color.primary.opacity(0.085)
-    static let hairline = Color(nsColor: .separatorColor).opacity(0.55)
-    static let hairlineStrong = Color(nsColor: .separatorColor)
+    /// The one border colour. `separatorColor` already follows light, dark and
+    /// Increase Contrast, so nothing needs a second, stronger variant.
+    static let hairline = Color(nsColor: .separatorColor)
 
     static func statusColor(_ status: String) -> Color {
         switch status.uppercased() {
@@ -110,6 +111,43 @@ enum OutBuildTheme {
     }
 }
 
+// MARK: - Borders & Spacing
+
+/// The app's one spacing scale. Columns share a header height, and everything in
+/// a column starts on the same gutter, so borders and text line up across pages.
+enum OutBuildMetrics {
+    /// Rail tile, sidebar title, toolbar and inspector title. The shell draws a
+    /// single border under this row, across the whole window.
+    static let header: CGFloat = 60
+    /// Filter and action bars under the header.
+    static let bar: CGFloat = 44
+    /// Leading and trailing edge of a page: toolbar, headings, rows and text.
+    static let gutter: CGFloat = 24
+    /// The same edge in the narrow columns: sidebar, lists and inspector.
+    static let columnGutter: CGFloat = 16
+    /// A rounded row's fill sits this far outside its text.
+    static let rowInset: CGFloat = 8
+    static let rowRadius: CGFloat = 8
+    static let listColumn: CGFloat = 290
+    /// Longest comfortable line for prose. Readers center this in their pane.
+    static let reading: CGFloat = 760
+    /// A page this wide lays its sections out in two columns.
+    static let twoColumns: CGFloat = 860
+    static let sheet: CGFloat = 20
+}
+
+/// The one border: a single point in the separator colour. Use this in place of
+/// `Divider` outside menus, where SwiftUI's own weight and opacity vary.
+struct Hairline: View {
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        Rectangle().fill(OutBuildTheme.hairline)
+            .frame(width: axis == .vertical ? 1 : nil, height: axis == .horizontal ? 1 : nil)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Progressive macOS 26/27 Liquid Glass Modifiers
 
 struct OutBuildScrollEdgeModifier: ViewModifier {
@@ -154,7 +192,6 @@ struct OutBuildGlassButtonModifier: ViewModifier {
 struct OutBuildFloatingGlassPanelModifier: ViewModifier {
     let cornerRadius: CGFloat
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *), !reduceTransparency {
@@ -172,10 +209,7 @@ struct OutBuildFloatingGlassPanelModifier: ViewModifier {
                 }
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            contrast == .increased ? OutBuildTheme.hairlineStrong : OutBuildTheme.hairline,
-                            lineWidth: 1
-                        )
+                        .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
                 )
         }
     }
@@ -196,7 +230,7 @@ struct OutBuildFloatingGlassCapsuleModifier: ViewModifier {
                         Capsule().fill(.regularMaterial)
                     }
                 }
-                .overlay(Capsule().strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75))
+                .overlay(Capsule().strokeBorder(OutBuildTheme.hairline, lineWidth: 1))
         }
     }
 }
@@ -264,6 +298,22 @@ struct StatusGlyph: View {
 extension View {
     func outbuildScrollEdge(_ edges: Edge.Set = .top) -> some View {
         modifier(OutBuildScrollEdgeModifier(edges: edges))
+    }
+
+    /// A bar under the header or a page heading: fixed height, shared gutter and
+    /// the border below it.
+    func outbuildBar(gutter: CGFloat = OutBuildMetrics.gutter) -> some View {
+        padding(.horizontal, gutter)
+            .frame(maxWidth: .infinity)
+            .frame(height: OutBuildMetrics.bar)
+            .overlay(alignment: .bottom) { Hairline() }
+    }
+
+    /// Prose at one line length, centered in whatever width its pane has.
+    func outbuildReading() -> some View {
+        frame(maxWidth: OutBuildMetrics.reading, alignment: .leading)
+            .padding(.horizontal, OutBuildMetrics.gutter)
+            .frame(maxWidth: .infinity)
     }
 
     func outbuildGlassButton(prominent: Bool = false, tint: Color = OutBuildTheme.signal) -> some View {

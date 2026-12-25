@@ -46,19 +46,16 @@ struct ProjectsHubView: View {
     }
 
     private var cliSummaryLine: String {
-        let line = workspace.cliVersionString
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { $0.lowercased().hasPrefix("version") }
-        let ver = line.map { String($0.dropFirst("version".count)).trimmingCharacters(in: .whitespaces) } ?? ""
-        let versionPart = ver.isEmpty ? "OutBuild CLI" : ver
+        let versionPart = workspace.cliVersion?.version ?? "OutBuild CLI"
         let count = workspace.cliCatalog.count
         return count > 0 ? "\(versionPart) · \(count) commands" : versionPart
     }
 
     var body: some View {
         GeometryReader { geo in
-            let welcome = workspace.project == nil && activeProjects.isEmpty
+            // Until discovery finishes, an empty list means "not loaded yet". Showing
+            // the welcome layout then makes Home jump as soon as projects arrive.
+            let welcome = workspace.project == nil && workspace.projectsLoaded && activeProjects.isEmpty
             let inset = min(welcome ? 152 : 88, max(40, geo.size.height * (welcome ? 0.15 : 0.09)))
             VStack(spacing: 0) {
                 header(welcome: welcome)
@@ -70,7 +67,7 @@ struct ProjectsHubView: View {
                         if let error = workspace.error { errorStrip(error) }
                         workspacesZone
                         if !welcome && workspace.project != nil {
-                            Divider()
+                            Hairline()
                             needsYouZone
                         }
                     }
@@ -81,6 +78,7 @@ struct ProjectsHubView: View {
                 .outbuildScrollEdge([.top, .bottom])
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     utilities
+                        .outbuildNoticeArea(\.bottomBar)
                         .padding(.vertical, 18)
                 }
             }
@@ -89,7 +87,6 @@ struct ProjectsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
-
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {
@@ -179,7 +176,7 @@ struct ProjectsHubView: View {
                 }
             }
             .padding(.bottom, 6)
-            Divider()
+            Hairline()
 
             if workspace.knownProjects.isEmpty && !workspace.loadingProjects {
                 ContentUnavailableView("No projects yet", systemImage: "folder.badge.plus",
@@ -472,7 +469,7 @@ struct ProjectsHubView: View {
                     }
 
                     if index + 1 < visibleApprovals.count || !visibleReviews.isEmpty {
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
                     }
                 }
 
@@ -511,7 +508,7 @@ struct ProjectsHubView: View {
                     .buttonStyle(.plain)
 
                     if index + 1 < min(visibleReviews.count, 6) {
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
                     }
                 }
                 if visibleReviews.count > 6 {
@@ -550,7 +547,7 @@ struct ProjectsHubView: View {
                     .padding(16)
                     .frame(width: 300)
                 }
-                Divider().frame(height: 16)
+                Hairline(axis: .vertical).frame(height: 16)
             }
             Menu {
                 Text(cliSummaryLine)
@@ -568,7 +565,7 @@ struct ProjectsHubView: View {
             .fixedSize()
             .padding(.horizontal, 10)
             .help("Browse CLI commands (⌘⇧K)")
-            Divider().frame(height: 16)
+            Hairline(axis: .vertical).frame(height: 16)
             Button {
                 Task { await workspace.refreshKnownProjects() }
             } label: {

@@ -138,7 +138,7 @@ struct ElevatedConfirmationSheet: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
-        .padding(22)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 500)
     }
 }
@@ -663,7 +663,7 @@ private struct SheetHeader: View {
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, OutBuildMetrics.sheet)
         .padding(.top, 18)
         .padding(.bottom, 10)
     }
@@ -685,7 +685,7 @@ private struct SheetFooter: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(disabled)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, OutBuildMetrics.sheet)
         .padding(.vertical, 14)
     }
 }

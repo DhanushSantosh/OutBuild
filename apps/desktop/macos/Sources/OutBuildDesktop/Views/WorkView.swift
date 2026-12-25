@@ -101,10 +101,7 @@ struct WorkView: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 11)
-
-                    Divider().overlay(OutBuildTheme.hairline)
+                    .outbuildBar()
 
                     if filteredTasks.isEmpty {
                         ContentUnavailableView(
@@ -123,14 +120,14 @@ struct WorkView: View {
                                         symbol: OutBuildTheme.statusSymbol(group.status),
                                         tint: OutBuildTheme.statusColor(group.status)
                                     )
-                                    .padding(.horizontal, 16)
 
                                     ForEach(group.tasks) { task in
                                         taskRow(task)
+                                        Hairline().padding(.leading, OutBuildMetrics.gutter)
                                     }
                                 }
                             }
-                            .padding(.bottom, 28)
+                            .padding(.bottom, OutBuildMetrics.gutter)
                         }
                         .outbuildScrollEdge(.top)
                     }
@@ -205,7 +202,7 @@ struct WorkView: View {
                 }.foregroundStyle(.secondary)
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 28).padding(.vertical, 12)
+            .padding(.horizontal, OutBuildMetrics.gutter).padding(.vertical, 12)
             .background(selected ? OutBuildTheme.selectionFill : Color.clear)
             .contentShape(Rectangle())
         }
@@ -255,132 +252,159 @@ private struct TaskDetailView: View {
 
     @State private var note = ""
 
+    private var hasContext: Bool {
+        task.owner != nil || !task.declaredResources.isEmpty || !discussion.isEmpty
+    }
+
+    private var discussion: [InboxEntry] {
+        workspace.allInboxEntries.filter { $0.taskID == task.id && $0.target != .review(id: task.id) }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        StatusGlyph(status: task.status, size: 13)
-                        Text(task.id)
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                        Text("·")
-                            .foregroundStyle(.tertiary)
-                        Text(task.owner ?? "Unassigned")
-                            .font(.system(size: 12.5, weight: .medium))
-                        if let branch = task.branch, !branch.isEmpty {
-                            Text("·")
-                                .foregroundStyle(.tertiary)
-                            Text(branch)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    Hairline()
+                    if geo.size.width >= OutBuildMetrics.twoColumns, hasContext {
+                        HStack(alignment: .top, spacing: OutBuildMetrics.gutter * 2) {
+                            VStack(alignment: .leading, spacing: 22) { summary; Hairline(); update }
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                            VStack(alignment: .leading, spacing: 22) { context }
+                                .frame(width: max(280, geo.size.width * 0.32), alignment: .topLeading)
                         }
-                        Spacer()
-                        Button {
-                            workspace.showInspector.toggle()
-                        } label: {
-                            Label("Scope & Lease", systemImage: "sidebar.right")
-                                .font(.system(size: 12))
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Text(task.title)
-                        .font(.largeTitle.bold())
-                        .textSelection(.enabled)
-                }
-
-                Divider().overlay(OutBuildTheme.hairline)
-
-                if task.cleanSummary.isEmpty {
-                    Text("No summary recorded for this task.")
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(.secondary)
-                } else {
-                    MarkdownDocumentView(markdown: task.cleanSummary) { code in
-                        workspace.copyToClipboard(code, label: "code")
+                    } else {
+                        summary
+                        context
+                        Hairline()
+                        update
                     }
                 }
-
-                if let owner = task.owner {
-                    Button { workspace.jump(to: .agent(owner)) } label: {
-                        HStack { ProviderMark(actor: owner); Text("View \(owner)’s work") }
-                    }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal)
-                }
-                let linked = workspace.allInboxEntries.filter { $0.taskID == task.id && $0.target != .review(id: task.id) }
-                if !linked.isEmpty {
-                    Text("Inbox discussion").font(.headline)
-                    ForEach(linked) { entry in
-                        Button { workspace.jump(to: .inbox(entry.id)) } label: {
-                            HStack { ProviderMark(actor: entry.sender); Text(entry.title); Spacer(); Text(entry.sender).foregroundStyle(.secondary) }
-                        }.buttonStyle(.plain)
-                    }
-                }
-
-                if !task.declaredResources.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Declared Resources")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(task.declaredResources, id: \.self) { res in
-                            Text(res)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.primary.opacity(0.85))
-                                .textSelection(.enabled)
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-
-                Divider().overlay(OutBuildTheme.hairline)
-
-                // Clean transition controls
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Update Task")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-
-                    TextField("Optional transition summary or progress note…", text: $note)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 480)
-
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                        Button("Claim") { Task { _ = await workspace.claimTask(id: task.id) } }
-                        Button("Start") { run("start") }
-                        Button("Renew") { Task { _ = await workspace.renewTask(id: task.id, progress: note) } }
-                        Button("Review…", action: onReview)
-                        Button("Complete") { run("complete") }
-                            .outbuildGlassButton(prominent: true)
-
-                        Menu("More") {
-                            Button("Offer to Principal…", action: onOffer)
-                            Button("Handoff…", action: onHandoff)
-                            if task.handoff_to == workspace.currentActor {
-                                Button("Accept Handoff") { Task { _ = await workspace.handoffTask(id: task.id, to: "", summary: note, accept: true) } }
-                            }
-                            Button("Post Message…") { workspace.activeSheet = .composeMessage(replyTo: task.owner, taskID: task.id) }
-                            Divider()
-                            Button("Block") { run("block") }
-                            Button("Takeover Lease") { run("takeover") }
-                            Button("Cancel Task", role: .destructive) { run("cancel") }
-                        }
-                        .fixedSize()
-                    }
-                        .padding(.vertical, 6)
-                    }
-                    .disabled(!workspace.canMutate || task.isArchived || ["CANCELLED", "COMPLETED"].contains(task.status))
-                }
+                .padding(OutBuildMetrics.gutter)
             }
-            .frame(maxWidth: 700, alignment: .leading)
-            .padding(.horizontal, 44)
-            .padding(.vertical, 28)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .outbuildScrollEdge(.top)
         }
         .background(OutBuildTheme.editorialCanvas)
-        .outbuildScrollEdge(.top)
         .onAppear { workspace.selectedTaskID = task.id }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                StatusGlyph(status: task.status, size: 13)
+                Text(task.id)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Text(task.owner ?? "Unassigned")
+                    .font(.system(size: 12.5, weight: .medium))
+                if let branch = task.branch, !branch.isEmpty {
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text(branch)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    workspace.showInspector.toggle()
+                } label: {
+                    Label("Scope & Lease", systemImage: "sidebar.right")
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
+
+            Text(task.title)
+                .font(.largeTitle.bold())
+                .textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder private var summary: some View {
+        if task.cleanSummary.isEmpty {
+            Text("No summary recorded for this task.")
+                .font(.system(size: 13.5))
+                .foregroundStyle(.secondary)
+        } else {
+            MarkdownDocumentView(markdown: task.cleanSummary) { code in
+                workspace.copyToClipboard(code, label: "code")
+            }
+        }
+    }
+
+    @ViewBuilder private var context: some View {
+        if let owner = task.owner {
+            Button { workspace.jump(to: .agent(owner)) } label: {
+                HStack { ProviderMark(actor: owner); Text("View \(owner)’s work") }
+            }.buttonStyle(.plain).foregroundStyle(OutBuildTheme.signal)
+        }
+        let linked = discussion
+        if !linked.isEmpty {
+            Text("Inbox discussion").font(.headline)
+            ForEach(linked) { entry in
+                Button { workspace.jump(to: .inbox(entry.id)) } label: {
+                    HStack { ProviderMark(actor: entry.sender); Text(entry.title); Spacer(); Text(entry.sender).foregroundStyle(.secondary) }
+                }.buttonStyle(.plain)
+            }
+        }
+
+        if !task.declaredResources.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Declared Resources")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(task.declaredResources, id: \.self) { res in
+                    Text(res)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .textSelection(.enabled)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private var update: some View {
+        // Clean transition controls
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Update Task")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            TextField("Optional transition summary or progress note…", text: $note)
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 480)
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                Button("Claim") { Task { _ = await workspace.claimTask(id: task.id) } }
+                Button("Start") { run("start") }
+                Button("Renew") { Task { _ = await workspace.renewTask(id: task.id, progress: note) } }
+                Button("Review…", action: onReview)
+                Button("Complete") { run("complete") }
+                    .outbuildGlassButton(prominent: true)
+
+                Menu("More") {
+                    Button("Offer to Principal…", action: onOffer)
+                    Button("Handoff…", action: onHandoff)
+                    if task.handoff_to == workspace.currentActor {
+                        Button("Accept Handoff") { Task { _ = await workspace.handoffTask(id: task.id, to: "", summary: note, accept: true) } }
+                    }
+                    Button("Post Message…") { workspace.activeSheet = .composeMessage(replyTo: task.owner, taskID: task.id) }
+                    Divider()
+                    Button("Block") { run("block") }
+                    Button("Takeover Lease") { run("takeover") }
+                    Button("Cancel Task", role: .destructive) { run("cancel") }
+                }
+                .fixedSize()
+            }
+                .padding(.vertical, 6)
+            }
+            .disabled(!workspace.canMutate || task.isArchived || ["CANCELLED", "COMPLETED"].contains(task.status))
+        }
     }
 
     private func run(_ verb: String) {
@@ -424,7 +448,7 @@ private struct TaskOfferSheet: View {
                 .disabled(target.isEmpty)
             }
         }
-        .padding(20)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 380)
         .onAppear { target = workspace.allAgents.first?.id ?? "" }
     }
@@ -472,7 +496,7 @@ private struct TaskReviewSheet: View {
                 .disabled(reviewer.isEmpty)
             }
         }
-        .padding(20)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 420)
         .onAppear { reviewer = candidates.first?.id ?? "" }
     }
@@ -507,7 +531,7 @@ private struct TaskHandoffSheet: View {
                 .disabled(target.isEmpty)
             }
         }
-        .padding(20)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 400)
         .onAppear { target = workspace.allAgents.first?.id ?? "" }
     }

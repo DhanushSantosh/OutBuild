@@ -20,7 +20,7 @@ struct OutwardFrameMark: View {
                     .fill(dark ? Color(red: 0.09, green: 0.09, blue: 0.105) : Color.white)
                     .overlay(
                         RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
-                            .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+                            .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
                     )
             }
 
@@ -208,7 +208,7 @@ struct GroupHeaderRow: View {
                 .foregroundStyle(.tertiary)
             Spacer()
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, OutBuildMetrics.gutter)
         .padding(.top, 14)
         .padding(.bottom, 5)
     }
@@ -249,7 +249,7 @@ struct TravelingBrand: ViewModifier {
                             .fill(dark ? Color(red: 0.09, green: 0.09, blue: 0.105) : Color.white)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 44 * 0.23, style: .continuous)
-                                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+                                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
                             )
                             .opacity(home ? 1 : 0)
                             .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: home)

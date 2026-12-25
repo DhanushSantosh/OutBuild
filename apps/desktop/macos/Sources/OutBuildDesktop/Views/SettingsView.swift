@@ -11,7 +11,8 @@ struct SettingsView: View {
     @AppStorage("dev.outbuild.desktop.showEvidence") private var showEvidence = true
     @AppStorage("dev.outbuild.desktop.readingSize") private var readingSize = 15.0
     @AppStorage("dev.outbuild.desktop.menuPreview") private var menuPreview = true
-    @State private var cliVersion = "Checking…"
+    @State private var cliVersion: OutBuildSystemClient.CLIVersion?
+    @State private var cliVersionLoaded = false
     @State private var updateMessage: String?
 
     private var cliPath: String { OutBuildClient.installedCLI.path }
@@ -66,10 +67,16 @@ struct SettingsView: View {
                                 .font(.system(size: 12))
                         }
                     }
-                    LabeledContent("CLI Version") {
-                        Text(cliVersion)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                    if let cliVersion {
+                        ForEach(cliVersion.details) { detail in
+                            LabeledContent(detail.label) {
+                                Text(detail.value)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    } else {
+                        LabeledContent("Version", value: cliVersionLoaded ? "Unknown" : "Checking…")
                     }
                     HStack {
                         Button("Check for CLI Update") {
@@ -91,7 +98,10 @@ struct SettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .task { cliVersion = await OutBuildSystemClient.fetchVersion() }
+            .task {
+                cliVersion = await OutBuildSystemClient.fetchVersion()
+                cliVersionLoaded = true
+            }
             .tabItem {
                 Label("Integrations", systemImage: "puzzlepiece.extension")
             }
@@ -131,6 +141,6 @@ struct SettingsView: View {
                 Label("About", systemImage: "info.circle")
             }
         }
-        .frame(width: 530, height: 460)
+        .frame(width: 530, height: 540)
     }
 }

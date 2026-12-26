@@ -1,9 +1,8 @@
 package app
 
 import (
-	"bytes"
+	"fmt"
 	"os"
-	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -13,16 +12,19 @@ func openTerminalPair() (*os.File, *os.File, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var name [128]byte
-	for _, step := range []struct {
-		request  uintptr
-		argument unsafe.Pointer
-	}{{unix.TIOCPTYGRANT, nil}, {unix.TIOCPTYUNLK, nil}, {unix.TIOCPTYGNAME, unsafe.Pointer(&name[0])}} {
-		if _, _, code := unix.Syscall(unix.SYS_IOCTL, master.Fd(), step.request, uintptr(step.argument)); code != 0 {
-			_ = master.Close()
-			return nil, nil, code
-		}
+	var info unix.Stat_t
+	err = unix.IoctlSetInt(int(master.Fd()), unix.TIOCPTYGRANT, 0)
+	if err == nil {
+		err = unix.IoctlSetInt(int(master.Fd()), unix.TIOCPTYUNLK, 0)
 	}
-	slave, err := os.OpenFile(string(name[:bytes.IndexByte(name[:], 0)]), os.O_RDWR|unix.O_NOCTTY, 0)
+	if err == nil {
+		err = unix.Fstat(int(master.Fd()), &info)
+	}
+	if err != nil {
+		_ = master.Close()
+		return nil, nil, err
+	}
+	// The master's minor number is the number in the other side's name.
+	slave, err := os.OpenFile(fmt.Sprintf("/dev/ttys%03d", unix.Minor(uint64(info.Rdev))), os.O_RDWR|unix.O_NOCTTY, 0)
 	return master, slave, err
 }

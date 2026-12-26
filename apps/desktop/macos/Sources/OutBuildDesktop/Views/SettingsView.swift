@@ -13,7 +13,6 @@ struct SettingsView: View {
     @AppStorage("dev.outbuild.desktop.menuPreview") private var menuPreview = true
     @State private var cliVersion: OutBuildSystemClient.CLIVersion?
     @State private var cliVersionLoaded = false
-    @State private var updateMessage: String?
 
     private var cliPath: String { OutBuildClient.installedCLI.path }
     private var cliAvailable: Bool { FileManager.default.isExecutableFile(atPath: cliPath) }
@@ -78,23 +77,10 @@ struct SettingsView: View {
                     } else {
                         LabeledContent("Version", value: cliVersionLoaded ? "Unknown" : "Checking…")
                     }
-                    HStack {
-                        Button("Check for CLI Update") {
-                            Task {
-                                do {
-                                    updateMessage = try await OutBuildSystemClient.checkForCLIUpdate()
-                                } catch {
-                                    updateMessage = error.localizedDescription
-                                }
-                            }
-                        }
-                        if let updateMessage {
-                            Text(updateMessage)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
-                    }
+                }
+
+                Section("Updates") {
+                    CLIUpdateRows { Task { cliVersion = await OutBuildSystemClient.fetchVersion() } }
                 }
             }
             .formStyle(.grouped)

@@ -84,6 +84,7 @@ struct FullProjectState: Decodable, Sendable {
     let providers: [String: DetailedProvider]?
     let project_settings: DetailedProjectSettings?
     let integrity: DetailedIntegrity?
+    let grants: [String: AgentGrant]?
 }
 
 struct DetailedIntegrity: Decodable, Hashable, Sendable {
@@ -154,6 +155,19 @@ struct DetailedTask: Decodable, Identifiable, Hashable, Sendable {
 
     var updatedDate: Date? { updated_at.flatMap(OutBuildDates.parse) }
     var createdDate: Date? { created_at.flatMap(OutBuildDates.parse) }
+
+    /// Nobody holds the task, or its holder let the lease lapse.
+    func canTake(at now: Date = Date()) -> Bool {
+        guard !isArchived else { return false }
+        if ["OPEN", "OFFERED"].contains(status) { return true }
+        guard ["CLAIMED", "IN_PROGRESS", "BLOCKED"].contains(status) else { return false }
+        let deadline = [stale_until, lease_until].compactMap { $0 }.first { !$0.hasPrefix("0001-") }
+        return deadline.flatMap(OutBuildDates.parse).map { now >= $0 } ?? false
+    }
+
+    var canRelease: Bool {
+        !isArchived && ["CLAIMED", "IN_PROGRESS", "BLOCKED", "REVIEW"].contains(status)
+    }
 }
 
 struct MessageRecipient: Decodable, Hashable, Sendable {
@@ -312,6 +326,89 @@ struct DetailedAgent: Decodable, Identifiable, Hashable, Sendable {
     var scopeList: [String] { scopes ?? [] }
     var capabilityList: [String] { capabilities ?? [] }
     var roleLabel: String { role ?? "MEMBER" }
+}
+
+/// What `outbuild update --check` reports.
+struct CLIRelease: Decodable, Equatable, Sendable {
+    let current: String
+    let latest: String
+    let channel: String
+    let update_available: Bool
+}
+
+/// What upgrading one project would change. `digest` covers all of it, and is
+/// what the person's approval is sent as.
+struct ProjectUpgradePlan: Decodable, Equatable, Sendable {
+    struct Change: Decodable, Equatable, Sendable {
+        let component: String
+        let from: String
+        let to: String
+        let operation: String
+        let automatic: Bool
+
+        var title: String { operation.prefix(1).uppercased() + operation.dropFirst() }
+        var detail: String {
+            let name = component.replacingOccurrences(of: "_", with: " ")
+            let values = [from, to].filter { !$0.isEmpty }.joined(separator: " → ")
+            return values.isEmpty ? name : "\(name): \(values)"
+        }
+    }
+    let project_id: String
+    let target_build_id: String
+    let requires_confirmation: Bool
+    let digest: String
+    let actions: [Change]?
+    let interrupted: Bool
+
+    var changes: [Change] { actions ?? [] }
+    var isPending: Bool { !changes.isEmpty || interrupted }
+}
+
+/// An invitation the owner issued. Only one that is unused and in date still
+/// admits its agent.
+struct AgentGrant: Decodable, Identifiable, Hashable, Sendable {
+    let agent_id: String
+    let role: String
+    let scopes: [String]?
+    let expires_at: String
+    let status: String
+
+    var id: String { agent_id }
+    var expiresDate: Date? { OutBuildDates.parse(expires_at) }
+
+    func isUsable(at now: Date = Date()) -> Bool {
+        status == "ISSUED" && (expiresDate ?? .distantPast) > now
+    }
+}
+
+/// The result of inviting an agent. `env` holds the only copy of its token.
+struct AgentInvitation: Decodable, Equatable, Sendable {
+    let agent_id: String
+    let role: String
+    let expires_at: String
+    let env: [String]
+
+    var expiresDate: Date? { OutBuildDates.parse(expires_at) }
+    var launchLine: String { "export " + env.joined(separator: " ") }
+}
+
+struct AgentSkill: Decodable, Identifiable, Hashable, Sendable {
+    let name: String
+    let version: String
+    let description: String
+
+    var id: String { name }
+    /// "outbuild-task-handoff" reads as "Task handoff".
+    var title: String {
+        let words = name.replacingOccurrences(of: "outbuild-", with: "").replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    /// A SKILL.md without the metadata block at its top.
+    static func instructions(in file: String) -> String {
+        guard file.hasPrefix("---\n"), let end = file.range(of: "\n---\n") else { return file }
+        return file[end.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 struct DetailedApproval: Decodable, Identifiable, Hashable, Sendable {

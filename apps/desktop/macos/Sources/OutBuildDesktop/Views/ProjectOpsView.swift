@@ -15,7 +15,8 @@ struct ProjectOpsView: View {
     private var tab: Tab { workspace.projectTab }
     @State private var completionShell = "zsh"
     @State private var completionPreview: String?
-    @State private var updateStatus: String?
+    @State private var verifyFrom = ""
+    @State private var verifyTo = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,6 +123,17 @@ struct ProjectOpsView: View {
 
     // MARK: - Project Doctor (`doctor`)
 
+    /// Empty fields mean the first and the latest event.
+    private var verifyRange: (from: UInt64, to: UInt64)? {
+        func number(_ text: String, empty: UInt64) -> UInt64? {
+            let text = text.trimmingCharacters(in: .whitespaces)
+            return text.isEmpty ? empty : UInt64(text).flatMap { $0 > 0 ? $0 : nil }
+        }
+        guard let from = number(verifyFrom, empty: 1), let to = number(verifyTo, empty: 0),
+              to == 0 || to >= from else { return nil }
+        return (from, to)
+    }
+
     private var doctorForm: some View {
         SettingsColumns {
             if let integrity = workspace.status?.integrity {
@@ -130,6 +142,21 @@ struct ProjectOpsView: View {
                     LabeledContent("Events", value: String(integrity.event_count))
                     LabeledContent("Connection", value: integrity.connectivity)
                     Button("Verify signed history") { workspace.jump(to: .verifyHistory) }
+                    HStack(spacing: 8) {
+                        Text("Events")
+                        TextField("From", text: $verifyFrom, prompt: Text("1"))
+                            .frame(width: 72).accessibilityLabel("First event to verify")
+                        Text("to")
+                        TextField("To", text: $verifyTo, prompt: Text("latest"))
+                            .frame(width: 72).accessibilityLabel("Last event to verify")
+                        Spacer()
+                        Button("Verify Range") {
+                            if let range = verifyRange { Task { await workspace.verify(from: range.from, to: range.to) } }
+                        }
+                        .disabled(verifyRange == nil || workspace.busy)
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
                 }
             }
         } trailing: {
@@ -206,9 +233,7 @@ struct ProjectOpsView: View {
 
             SettingsCard("Project Schema Upgrade") {
                 HStack {
-                    Button("Run Project Upgrade") {
-                        Task { _ = await workspace.runProjectUpgrade() }
-                    }
+                    Button("Upgrade Projects…") { workspace.activeSheet = .upgradeProjects }
                     Spacer()
                     Button("Initialize Another Project…") {
                         workspace.activeSheet = .initProject
@@ -224,7 +249,7 @@ struct ProjectOpsView: View {
                 }
             }
         } trailing: {
-            SettingsCard("CLI Tools & Shell Completions") {
+            SettingsCard("Shell Completions") {
                 HStack {
                     Picker("Shell", selection: $completionShell) {
                         ForEach(["zsh", "bash", "fish", "powershell"], id: \.self) { Text($0).tag($0) }
@@ -239,16 +264,7 @@ struct ProjectOpsView: View {
                         }
                     }
                 }
-                Button("Check CLI Update") {
-                    Task {
-                        do {
-                            updateStatus = try await OutBuildSystemClient.checkForCLIUpdate()
-                        } catch {
-                            updateStatus = error.localizedDescription
-                        }
-                    }
-                }
-                if let msg = completionPreview ?? updateStatus {
+                if let msg = completionPreview {
                     Text(msg)
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)

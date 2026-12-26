@@ -183,6 +183,11 @@ deleted project has no history to check.
   `update --version <tag> --skip-project-upgrade`. Upgrading projects is a separate
   step that lists the affected projects and asks again. The app does not use
   `update --yes`, which also approves migrations for every known project.
+- **`outbuild project upgrade --plan <digest>`** approves and applies one reviewed
+  plan. `project upgrade plan --json` returns the digest, which covers the project,
+  both builds and every action. The CLI compares it again under its upgrade lock,
+  before it changes anything. If the plan differs, it answers
+  `UPGRADE_PLAN_CHANGED` and the app shows the new plan and asks again.
 - **`outbuild version --json`** gains the supported prompt protocol versions.
 
 ### Where each command lives

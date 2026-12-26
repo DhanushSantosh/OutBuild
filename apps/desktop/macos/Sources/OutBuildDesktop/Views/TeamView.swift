@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Team hub: principals, providers, and terminal launchers.
+/// Team hub: principals, invitations, providers, skills and terminal launchers.
 struct TeamView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case team = "Team"
         case providers = "Providers"
+        case skills = "Skills"
         case launchers = "Launchers"
         var id: String { rawValue }
     }
@@ -15,7 +16,7 @@ struct TeamView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeading(workspace.page.rawValue, "Select a participant to see their work, permissions and signing keys.")
+            PageHeading(workspace.page.rawValue, subtitle)
             HStack(spacing: 12) {
                 QuietFilterTabs(
                     options: Tab.allCases,
@@ -25,7 +26,7 @@ struct TeamView: View {
                         switch $0 {
                         case .team: return workspace.allAgents.count
                         case .providers: return workspace.allProviders.count
-                        case .launchers: return nil
+                        case .skills, .launchers: return nil
                         }
                     }
                 )
@@ -40,6 +41,8 @@ struct TeamView: View {
                     teamList
                 case .providers:
                     providersList
+                case .skills:
+                    SkillsView(workspace: workspace)
                 case .launchers:
                     launchersView
                 }
@@ -51,16 +54,29 @@ struct TeamView: View {
         }
     }
 
+    private var subtitle: String {
+        switch tab {
+        case .team: "Select a participant to see their work, permissions and signing keys."
+        case .providers: "The AI providers whose agents can take part in this project."
+        case .skills: "Instructions that teach coding agents how to work with OutBuild."
+        case .launchers: "Open OutBuild's terminal programs."
+        }
+    }
+
     @ViewBuilder
     private var tabPrimaryAction: some View {
         switch tab {
         case .team:
-            Button("Add Agent or Person…") { workspace.activeSheet = .registerAgent }
+            Button("Register…") { workspace.activeSheet = .registerAgent }
                 .controlSize(.small)
+                .help("Add a person, or an agent you will activate yourself")
+            Button("Invite Agent…") { workspace.activeSheet = .inviteAgent }
+                .controlSize(.small)
+                .disabled(!workspace.canMutate)
         case .providers:
             Button("Add Provider") { workspace.activeSheet = .addProvider }
                 .controlSize(.small)
-        case .launchers:
+        case .skills, .launchers:
             EmptyView()
         }
     }
@@ -81,10 +97,36 @@ struct TeamView: View {
                     GroupHeaderRow(title: "Coding Agents", count: agents.count)
                     ForEach(agents) { agentRow($0) }
                 }
+                let invitations = workspace.openInvitations
+                if !invitations.isEmpty {
+                    GroupHeaderRow(title: "Invitations", count: invitations.count)
+                    ForEach(invitations) { invitationRow($0) }
+                }
             }
             .padding(.bottom, OutBuildMetrics.gutter)
         }
         .outbuildScrollEdge(.top)
+    }
+
+    private func invitationRow(_ invitation: AgentGrant) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                StatusGlyph(status: "PENDING", size: 11).frame(width: 16)
+                ProviderMark(actor: invitation.agent_id, size: 28)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(invitation.agent_id).font(.headline)
+                    Text(invitation.role.capitalized).font(.callout).foregroundStyle(.secondary)
+                    Text("Expires \(OutBuildDates.relative(invitation.expiresDate))").font(.caption).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button("Withdraw") { Task { _ = await workspace.withdrawInvitation(id: invitation.agent_id) } }
+                    .controlSize(.small)
+                    .disabled(!workspace.canMutate)
+                    .accessibilityLabel("Withdraw the invitation for \(invitation.agent_id)")
+            }
+            .padding(.horizontal, OutBuildMetrics.gutter)
+            .padding(.vertical, 12)
+            Hairline().padding(.leading, OutBuildMetrics.gutter)
+        }
     }
 
     private func agentRow(_ agent: DetailedAgent) -> some View {
@@ -160,14 +202,7 @@ struct TeamView: View {
             }
             let hasKey = agent.elevated_key_fingerprint?.isEmpty == false
             Button(hasKey ? "Replace My Elevated Key…" : "Set Up My Elevated Key…") {
-                workspace.promptElevated(SigningRequest(
-                    title: hasKey ? "Replace Elevated Key" : "Set Up Elevated Key",
-                    summary: hasKey
-                        ? "Replace the elevated key for \(agent.id). You choose a new passphrase, then enter the current one."
-                        : "Create an elevated key for \(agent.id), protected by a passphrase you choose.",
-                    impact: "Owner actions, such as approving releases and activating agents, will ask for this passphrase. It cannot be recovered if you forget it.",
-                    command: ["agent", "elevate-key"], action: "agent.elevate-key", target: agent.id
-                ))
+                workspace.promptElevated(.elevatedKey(for: agent.id, replacing: hasKey))
             }
         }
         Divider()

@@ -5417,6 +5417,12 @@
           "type": "string"
         },
         {
+          "name": "plan",
+          "usage": "approve and apply only the plan with this digest, as shown by project upgrade plan --json",
+          "default": "",
+          "type": "string"
+        },
+        {
           "name": "profile",
           "usage": "deprecated: use --actor",
           "default": "",
@@ -7950,6 +7956,12 @@
           "usage": "stable or preview",
           "default": "stable",
           "type": "string"
+        },
+        {
+          "name": "check",
+          "usage": "only report whether a newer release is available",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "current-project-only",

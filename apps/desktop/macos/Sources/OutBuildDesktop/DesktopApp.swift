@@ -197,7 +197,8 @@ private extension Workspace {
         case .overview, .tasks, .mine, .blockers: activeSheet = .createTask
         case .documents, .decisions: activeSheet = .createDocument
         case .activity: Task { await verify() }
-        case .agents: activeSheet = .registerAgent
+        case .agents: activeSheet = .inviteAgent
+        case .skills: Task { await installSkills() }
         case .approvals: activeSheet = .requestApproval
         case .settings, .audit: jump(to: .runDoctor)
         }
@@ -923,7 +924,8 @@ struct WorkspaceRootView: View {
         case .artifacts: ("Add Artifact", "paperclip")
         case .drafts: ("New Draft", "square.and.pencil")
         case .activity: ("Verify Signed History", "checkmark.seal")
-        case .agents: ("Register Principal", "person.badge.plus")
+        case .agents: ("Invite Agent", "person.badge.plus")
+        case .skills: ("Install Skills", "square.and.arrow.down")
         case .providers: ("Add Provider", "plus")
         case .approvals: ("Request Approval", "plus.circle")
         case .settings, .audit: ("Run Doctor", "stethoscope")

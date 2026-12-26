@@ -11,6 +11,19 @@ struct SigningRequest: Equatable {
     /// Nil means the project itself.
     let target: String?
     var destructive = false
+    /// Closes the explanation without doing anything.
+    var dismissLabel = "Cancel"
+
+    static func elevatedKey(for actor: String, replacing: Bool) -> SigningRequest {
+        SigningRequest(
+            title: replacing ? "Replace Elevated Key" : "Set Up Elevated Key",
+            summary: replacing
+                ? "Replace the elevated key for \(actor). You choose a new passphrase, then enter the current one."
+                : "Create an elevated key for \(actor), protected by a passphrase you choose.",
+            impact: "Owner actions, such as approving releases and activating agents, will ask for this passphrase. It cannot be recovered if you forget it.",
+            command: ["agent", "elevate-key"], action: "agent.elevate-key", target: actor
+        )
+    }
 }
 
 /// What `project delete` removed.
@@ -60,6 +73,8 @@ final class SigningOperation: ObservableObject, Identifiable {
     /// Why the last attempt did not finish, shown with the next step.
     @Published private(set) var problem: String?
     @Published private(set) var deletion: ProjectDeletion?
+    /// Set when an agent was invited. It holds a secret, so it is never logged.
+    private(set) var invitation: AgentInvitation?
 
     /// Set for an action that was confirmed in its own form.
     var onPrompt: (() -> Void)?
@@ -178,6 +193,9 @@ final class SigningOperation: ObservableObject, Identifiable {
                 if request.action == "project.delete" {
                     let (deleted, _): (ProjectDeletion, String?) = try OutBuildClient.decode(output)
                     deletion = deleted
+                } else if request.action == "agent.grant" {
+                    let (issued, _): (AgentInvitation, String?) = try OutBuildClient.decode(output)
+                    invitation = issued
                 }
                 return .outcome(.succeeded)
             }
@@ -209,6 +227,8 @@ final class SigningOperation: ObservableObject, Identifiable {
         switch await committed(key) {
         case .found(let event) where request.action == "agent.elevate-key":
             return .outcome(await keySetupOutcome(event))
+        case .found where request.action == "agent.grant":
+            return .outcome(.unknown("The invitation was created, but this app lost its one-time line. Withdraw the invitation, then invite the agent again."))
         case .found:
             return .outcome(.succeeded)
         case .missing where failure?.code.map(Self.refusals.contains) == true:

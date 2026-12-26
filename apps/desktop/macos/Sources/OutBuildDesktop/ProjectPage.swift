@@ -5,7 +5,7 @@ enum ProjectPage: String, Identifiable, CaseIterable {
     case overview = "Overview", mine = "My work", blockers = "Blockers", approvals = "Approvals"
     case tasks = "Tasks", documents = "Documents", decisions = "Contracts & decisions"
     case artifacts = "Artifacts", drafts = "Drafts", archive = "Archive search"
-    case agents = "Agents", providers = "Providers", inbox = "Inbox", activity = "Activity"
+    case agents = "Agents", providers = "Providers", skills = "Skills", inbox = "Inbox", activity = "Activity"
     case settings = "Project settings", audit = "Audit & health"
 
     struct Hub: Identifiable {
@@ -16,7 +16,7 @@ enum ProjectPage: String, Identifiable, CaseIterable {
     static let hubs = [
         Hub(id: "Command", pages: [.overview, .mine, .blockers, .approvals]),
         Hub(id: "Work", pages: [.tasks, .documents, .decisions, .artifacts, .drafts, .archive]),
-        Hub(id: "Team", pages: [.agents, .providers]),
+        Hub(id: "Team", pages: [.agents, .providers, .skills]),
         Hub(id: "Relay", pages: [.inbox, .activity]),
         Hub(id: "Project", pages: [.settings, .audit])
     ]
@@ -28,7 +28,7 @@ enum ProjectPage: String, Identifiable, CaseIterable {
         case .mine, .blockers, .tasks, .archive: .work
         case .approvals: .approvals
         case .documents, .decisions, .artifacts, .drafts: .documents
-        case .agents, .providers: .agents
+        case .agents, .providers, .skills: .agents
         case .inbox: .inbox
         case .activity: .activity
         case .settings, .audit: .project
@@ -44,6 +44,7 @@ enum ProjectPage: String, Identifiable, CaseIterable {
         case .artifacts: "shippingbox"
         case .drafts: "square.and.pencil"
         case .providers: "building.2"
+        case .skills: "book.closed"
         case .audit: "stethoscope"
         default: section.icon
         }
@@ -75,7 +76,12 @@ extension Workspace {
             case .artifacts: .artifacts
             case .drafts: .drafts
             }
-        case .agents: teamTab == .providers ? .providers : .agents
+        case .agents:
+            switch teamTab {
+            case .providers: .providers
+            case .skills: .skills
+            default: .agents
+            }
         case .project: projectTab == .doctor ? .audit : .settings
         case .approvals: .approvals
         case .activity: .activity

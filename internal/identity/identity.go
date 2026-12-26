@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	keyring "github.com/zalando/go-keyring"
 	"golang.org/x/crypto/argon2"
@@ -36,6 +37,8 @@ type Credential struct {
 	Encrypted bool   `json:"encrypted,omitempty"`
 	Salt      string `json:"salt,omitempty"`
 	Nonce     string `json:"nonce,omitempty"`
+	// CreatedAt is set only on a pending elevated key (PendingElevatedActor).
+	CreatedAt time.Time `json:"created_at,omitzero"`
 	// Access is set only on the Team authority access entry
 	// (AuthorityAccessActor), which holds no key.
 	Access []AuthorityGrant `json:"access,omitempty"`
@@ -46,6 +49,20 @@ type Credential struct {
 // itself). Store.Get/Put/Delete take this as the actor parameter directly —
 // no Store interface changes needed.
 func ElevatedActor(actor string) string { return actor + ":elevated" }
+
+// PendingElevatedActor is the account name for an elevated key that has been
+// saved but not yet confirmed as the project's current one (RFC 0054). The key
+// is stored here before its request is sent, so a commit can never leave a
+// project expecting a key that was lost.
+func PendingElevatedActor(actor string) string { return actor + ":elevated-pending" }
+
+// ErrIncorrectPassphrase reports that an elevated key could not be decrypted.
+// Nothing has been signed or sent when it is returned.
+var ErrIncorrectPassphrase = errors.New("incorrect passphrase")
+
+// ErrElevatedKeyNotStored reports that a project expects an elevated key this
+// machine does not have, even though registering it succeeded.
+var ErrElevatedKeyNotStored = errors.New("the elevated key is registered but is not stored on this machine")
 
 const (
 	argon2Time      = 3
@@ -124,7 +141,7 @@ func (c Credential) Decrypted(passphrase string) (Credential, error) {
 	}
 	raw, e := gcm.Open(nil, nonce, ciphertext, nil)
 	if e != nil {
-		return Credential{}, errors.New("incorrect passphrase")
+		return Credential{}, ErrIncorrectPassphrase
 	}
 	c.PrivateKey = base64.StdEncoding.EncodeToString(raw)
 	c.Encrypted, c.Salt, c.Nonce = false, "", ""

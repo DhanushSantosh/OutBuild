@@ -528,6 +528,16 @@ func cleanupProjectDaemon(t *testing.T, projectRoot string) {
 		}
 		projectStore := store.Open(projectRoot)
 		config, err := projectStore.Config()
+		if errors.Is(err, os.ErrNotExist) {
+			// `project delete` already told the daemon to stop and removed
+			// its config. Only the exit is left to wait for.
+			select {
+			case <-done:
+			case <-time.After(testDaemonShutdownBudget()):
+				t.Error("test daemon did not stop after its project was deleted")
+			}
+			return
+		}
 		if err != nil {
 			t.Errorf("read test daemon config for cleanup: %v", err)
 			return

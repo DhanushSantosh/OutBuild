@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"strconv"
 	"strings"
 
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
@@ -150,14 +151,27 @@ func (c *cli) agentCmd() *cobra.Command {
 		}
 		return c.emit("agent.rotate-key", v)
 	}}
-	// elevate-key is deliberately CLI-only: it exists to prove a human typed
-	// a passphrase into a real terminal, which is meaningless to expose over
-	// MCP (an agent connection has no interactive terminal to answer the
-	// prompt with in the first place). See docs/governance.md for what this
+	// elevate-key exists to prove a human typed a passphrase, in a terminal or
+	// in the Mac app's own field (RFC 0054). It is never exposed over MCP: an
+	// agent connection has nowhere for a human to type one. See docs/governance.md for what this
 	// closes: a locally-running agent can otherwise sign anything with the
 	// primary key exactly as if it were the human, indistinguishably.
+	var checkKey bool
 	elevate := &cobra.Command{Use: "elevate-key", Args: cobra.NoArgs, Short: "Register a passphrase-protected key for sensitive identity and HUMAN-approval actions", RunE: func(cmd *cobra.Command, args []string) error {
-		passphrase, e := promptNewPassphrase(c.actor)
+		if checkKey {
+			status, e := c.svc.ElevatedKeyStatus(c.actor)
+			if e != nil {
+				return e
+			}
+			return c.emitDocument("agent.elevate-key.check", status, cliui.Document{
+				Title: "Elevated key for " + c.actor, Status: cliui.StatusInfo,
+				Fields: []cliui.Field{
+					{Label: "Registered", Value: strconv.FormatBool(status.Registered)},
+					{Label: "Usable here", Value: strconv.FormatBool(status.Ready)},
+				},
+			})
+		}
+		passphrase, e := c.newPassphrase()
 		if e != nil {
 			return e
 		}
@@ -167,6 +181,7 @@ func (c *cli) agentCmd() *cobra.Command {
 		}
 		return c.emit("agent.elevate-key", v)
 	}}
+	elevate.Flags().BoolVar(&checkKey, "check", false, "report whether a key is registered and usable on this machine, without signing")
 	var newDisplayName string
 	rename := &cobra.Command{Use: "rename", Short: "Rename an identity's display name", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")

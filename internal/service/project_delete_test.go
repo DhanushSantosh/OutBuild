@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/DhanushSantosh/OutBuild/internal/model"
+	"github.com/DhanushSantosh/OutBuild/internal/service"
 	"github.com/DhanushSantosh/OutBuild/internal/store"
 	"github.com/DhanushSantosh/OutBuild/internal/testsupport"
 )
@@ -21,7 +22,7 @@ func TestDeleteProjectRequiresOwnerRole(t *testing.T) {
 	if _, err := s.ElevateKey("member", "a strong passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteProject("member", "a strong passphrase", filepath.Base(root)); err == nil {
+	if _, err := s.DeleteProject("member", "a strong passphrase", filepath.Base(root), deletionTarget(t, s)); err == nil {
 		t.Fatal("expected a non-owner actor to be refused")
 	}
 	requireRuntimeSurvives(t, root)
@@ -39,7 +40,7 @@ func TestDeleteProjectRequiresConfirmDirectoryName(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "a strong passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteProject("owner", "a strong passphrase", "not-the-real-directory-name"); err == nil {
+	if _, err := s.DeleteProject("owner", "a strong passphrase", "not-the-real-directory-name", deletionTarget(t, s)); err == nil {
 		t.Fatal("expected a mismatched confirmation to be refused")
 	}
 	requireRuntimeSurvives(t, root)
@@ -47,7 +48,7 @@ func TestDeleteProjectRequiresConfirmDirectoryName(t *testing.T) {
 
 func TestDeleteProjectRequiresElevatedKey(t *testing.T) {
 	s, root := testsupport.StartPersonalProject(t)
-	_, err := s.DeleteProject("owner", "whatever", filepath.Base(root))
+	_, err := s.DeleteProject("owner", "whatever", filepath.Base(root), deletionTarget(t, s))
 	if err == nil {
 		t.Fatal("expected deletion to be refused with no elevated key registered")
 	}
@@ -62,7 +63,7 @@ func TestDeleteProjectWrongPassphraseFails(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteProject("owner", "wrong passphrase", filepath.Base(root)); err == nil {
+	if _, err := s.DeleteProject("owner", "wrong passphrase", filepath.Base(root), deletionTarget(t, s)); err == nil {
 		t.Fatal("expected a wrong passphrase to be refused")
 	}
 	requireRuntimeSurvives(t, root)
@@ -78,7 +79,7 @@ func TestDeleteProjectPersonalModeSuccess(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	result, err := s.DeleteProject("owner", "correct passphrase", filepath.Base(root))
+	result, err := s.DeleteProject("owner", "correct passphrase", filepath.Base(root), deletionTarget(t, s))
 	if err != nil {
 		t.Fatalf("expected deletion to succeed, got %v", err)
 	}
@@ -119,7 +120,7 @@ func TestDeleteProjectPreservesUnrelatedThirdPartyAgentsFile(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "correct passphrase"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteProject("owner", "correct passphrase", filepath.Base(root)); err != nil {
+	if _, err := s.DeleteProject("owner", "correct passphrase", filepath.Base(root), deletionTarget(t, s)); err != nil {
 		t.Fatalf("expected deletion to succeed, got %v", err)
 	}
 	if _, statErr := os.Stat(legacyPath); statErr != nil {
@@ -135,4 +136,13 @@ func requireRuntimeSurvives(t *testing.T, root string) {
 	if _, statErr := os.Stat(filepath.Join(root, store.Bootstrap)); statErr != nil {
 		t.Fatalf("expected the bootstrap file to survive a refused delete: %v", statErr)
 	}
+}
+
+func deletionTarget(t *testing.T, s *service.Service) service.DeletionTarget {
+	t.Helper()
+	target, err := s.DeletionTarget()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
 }

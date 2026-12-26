@@ -49,6 +49,7 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case saveDraft(existingID: String? = nil)
     case registerAgent
     case addProvider
+    case renameAgent(id: String)
     case requestApproval
     case initProject
 
@@ -62,6 +63,7 @@ enum WorkspaceSheet: Identifiable, Hashable {
         case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
         case .registerAgent: return "registerAgent"
         case .addProvider: return "addProvider"
+        case .renameAgent(let id): return "renameAgent:\(id)"
         case .requestApproval: return "requestApproval"
         case .initProject: return "initProject"
         }
@@ -189,7 +191,10 @@ final class Workspace: ObservableObject {
     @Published private(set) var globalSearchSession = UUID()
     @Published var selectedCLICommand: CatalogCommand?
     @Published var activeSheet: WorkspaceSheet?
-    @Published var elevatedRequest: ElevatedOperationRequest?
+    /// The owner action whose sheet is showing.
+    @Published private(set) var elevatedRequest: SigningOperation?
+    /// The owner action that is running in this project, with or without a sheet.
+    @Published private(set) var activeSigning: SigningOperation?
 
     @Published var selectedInboxID: String?
     @Published var selectedTaskID: String?
@@ -224,7 +229,7 @@ final class Workspace: ObservableObject {
     }
 
     var canMutate: Bool {
-        guard !busy, let status, let selectedProfile, status.integrity.verified else { return false }
+        guard !busy, activeSigning == nil, let status, let selectedProfile, status.integrity.verified else { return false }
         return selectedProfile.actor == status.acting_as.actor
             && ["LOCAL", "ONLINE"].contains(status.integrity.connectivity)
     }
@@ -977,7 +982,7 @@ final class Workspace: ObservableObject {
     // MARK: - Generic Mutation Executor
 
     private func runMutation(_ label: String, requiresProfile: Bool = true, _ work: (OutBuildClient) async throws -> AnyJSON) async -> Bool {
-        guard !busy else { return false }
+        guard !busy, activeSigning == nil else { return false }
         guard let client else {
             error = "Open an OutBuild project first."
             return false
@@ -1150,27 +1155,46 @@ final class Workspace: ObservableObject {
     }
 
     func renameAgent(id: String, displayName: String) async -> Bool {
-        await runMutation("Renamed \(id) to \(displayName)") { client in
-            try await client.renameAgent(id: id, displayName: displayName)
-        }
+        await runSigned(SigningRequest(
+            title: "Rename Agent",
+            summary: "Rename \(id) to \(displayName).",
+            impact: "Changes the name shown for this agent. Its ID stays the same.",
+            command: ["agent", "rename", "--id", id, "--display-name", displayName],
+            action: "agent.rename", target: id
+        ))
     }
 
     func suspendAgent(id: String) async -> Bool {
-        await runMutation("Suspended \(id)") { client in
-            try await client.suspendAgent(id: id)
-        }
+        await runSigned(SigningRequest(
+            title: "Suspend Agent",
+            summary: "Suspend \(id).",
+            impact: "\(id) cannot sign events until you activate it again.",
+            command: ["agent", "suspend", "--id", id],
+            action: "agent.suspend", target: id
+        ))
     }
 
     func addProvider(name: String, displayName: String, description: String) async -> Bool {
-        await runMutation("Added provider \(name)") { client in
-            try await client.addProvider(name: name, displayName: displayName, description: description)
-        }
+        var command = ["provider", "add", name]
+        if !displayName.isEmpty { command += ["--display-name", displayName] }
+        if !description.isEmpty { command += ["--description", description] }
+        return await runSigned(SigningRequest(
+            title: "Add Provider",
+            summary: "Add the provider \(name).",
+            impact: "Agents of this provider can be registered in the project.",
+            command: command, action: "provider.register", target: name
+        ))
     }
 
     func retireProvider(name: String, reason: String) async -> Bool {
-        await runMutation("Retired provider \(name)") { client in
-            try await client.retireProvider(name: name, reason: reason)
-        }
+        var command = ["provider", "retire", name]
+        if !reason.isEmpty { command += ["--reason", reason] }
+        return await runSigned(SigningRequest(
+            title: "Retire Provider",
+            summary: "Retire the provider \(name).",
+            impact: "No new agents of this provider can be registered.",
+            command: command, action: "provider.retire", target: name
+        ))
     }
 
     // MARK: - Approvals Parity
@@ -1187,48 +1211,101 @@ final class Workspace: ObservableObject {
         }
     }
 
-    // MARK: - Elevated / Privileged Operations (8 Commands — Safe Local-Signer Flow)
+    // MARK: - Owner Actions Signed in the App (RFC 0054)
 
-    func promptElevated(title: String, summary: String, impact: String, command: [String], destructive: Bool = false) {
-        elevatedRequest = ElevatedOperationRequest(
-            title: title,
-            summary: summary,
-            impact: impact,
-            command: command,
-            destructive: destructive
-        )
+    /// Shows what an owner action will do. Nothing runs until the person
+    /// confirms it in the sheet.
+    func promptElevated(_ request: SigningRequest) {
+        guard activeSigning == nil, let operation = makeSigningOperation(request) else { return }
+        elevatedRequest = operation
     }
 
-    func executeElevatedDirect(_ req: ElevatedOperationRequest) async -> Bool {
-        guard elevatedRequest?.id == req.id else { return false }
-        let ok = await runMutation("\(req.title) completed") { client in
-            try await client.request(req.command)
-        }
-        if ok { elevatedRequest = nil }
-        return ok
-    }
-
-    func launchElevatedInTerminal(_ req: ElevatedOperationRequest) async -> Bool {
-        guard elevatedRequest?.id == req.id else { return false }
-        guard canMutate, let project, let selectedProfile else {
-            error = "A connected, verified owner session is required first."
+    /// Runs an action the person already confirmed in its own form. A sheet
+    /// appears only if the CLI asks for a passphrase.
+    func runSigned(_ request: SigningRequest) async -> Bool {
+        guard !busy, activeSigning == nil else { return false }
+        guard canMutate else {
+            if error == nil { error = "A connected, verified owner session is required to perform writes." }
             return false
         }
+        guard let operation = makeSigningOperation(request) else { return false }
+        operation.onPrompt = { [weak self, weak operation] in
+            guard let self, let operation, self.activeSigning === operation else { return }
+            self.elevatedRequest = operation
+        }
+        return await confirmElevated(operation)
+    }
 
-        busy = true
-        defer { busy = false }
+    /// Runs `operation` and reports its result against the project it was
+    /// started for, even if another project is open by then.
+    @discardableResult
+    func confirmElevated(_ operation: SigningOperation) async -> Bool {
+        guard canMutate, operation.client.project == project, operation.client.profile == selectedProfile else {
+            return false
+        }
+        activeSigning = operation
         error = nil
-        do {
-            try await ManagedProcessController.launchInTerminal(
-                project: project, profile: selectedProfile, command: req.command
-            )
-            notice = "Opened local signer in Terminal"
+        let outcome = await operation.run()
+        guard activeSigning === operation else {
+            if let message = outcome.message(for: operation.request.title) {
+                notice = "\(operation.client.project.lastPathComponent): \(message)"
+            }
+            return outcome.succeeded
+        }
+        activeSigning = nil
+        let reviewed = operation.onPrompt == nil
+        switch outcome {
+        case .succeeded:
+            if operation.deletion != nil { return true }
             elevatedRequest = nil
+            notice = "\(operation.request.title) completed"
+            await refresh()
             return true
-        } catch {
-            self.error = error.localizedDescription
+        case .cancelled:
+            elevatedRequest = nil
+            return false
+        case .failed(let message):
+            if !reviewed {
+                elevatedRequest = nil
+                error = message
+            }
+            return false
+        case .unknown(let message):
+            let sheetOpen = elevatedRequest === operation
+            await refresh()
+            if !sheetOpen { error = message }
             return false
         }
+    }
+
+    /// Closes the sheet. After a deletion this also leaves the project.
+    func closeElevated(_ operation: SigningOperation) {
+        guard elevatedRequest === operation else { return }
+        if activeSigning === operation {
+            operation.cancel()
+            return
+        }
+        elevatedRequest = nil
+        guard let deletion = operation.deletion, deletion.runtimeRemoved else { return }
+        let url = operation.client.project
+        removeRecentProject(url)
+        clearRememberedProfiles(forProjectID: operation.context.projectID)
+        stopStreams()
+        resetProjectState(for: nil)
+        showProjectsHub = true
+        Task { await refreshKnownProjects() }
+    }
+
+    private func makeSigningOperation(_ request: SigningRequest) -> SigningOperation? {
+        guard let client, let profile = client.profile,
+              let projectID = OutBuildSystemClient.inspectPassiveConfig(at: client.project).config?.project_id,
+              !projectID.isEmpty else {
+            error = "A connected, verified owner session is required first."
+            return nil
+        }
+        return SigningOperation(request: request, client: client, context: SigningContext(
+            projectID: projectID, actor: profile.actor, action: request.action, target: request.target ?? projectID
+        ))
     }
 
     // MARK: - Doctor, Config, Upgrade, Export, Archive, Profiles, Init
@@ -1568,6 +1645,8 @@ final class Workspace: ObservableObject {
         upgradePlanJSON = nil
         agentInstructionsText = nil
         lastReceipt = nil
+        activeSigning?.projectChanged()
+        activeSigning = nil
         elevatedRequest = nil
         selectedInboxID = nil
         selectedTaskID = nil

@@ -37,14 +37,16 @@ var navigationHubs = []navigationHub{
 }
 
 type Model struct {
-	svc           *service.Service
-	state         model.State
-	actor         string
-	projectID     string
-	width, height int
-	view, cursor  int
-	palette       bool
-	query, notice string
+	svc       *service.Service
+	state     model.State
+	actor     string
+	projectID string
+	// deletionTarget is what the open delete form showed (RFC 0054).
+	deletionTarget service.DeletionTarget
+	width, height  int
+	view, cursor   int
+	palette        bool
+	query, notice  string
 	// paletteSelected is UX-11's keyboard selection cursor: which of
 	// paletteMatches()'s (capped at 6) rows Up/Down/Enter/mouse-hover
 	// currently targets. Reset to 0 whenever the palette opens or the

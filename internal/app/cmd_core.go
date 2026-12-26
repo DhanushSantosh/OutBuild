@@ -30,7 +30,7 @@ import (
 
 func (c *cli) versionCmd() *cobra.Command {
 	return &cobra.Command{Use: "version", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		result := map[string]any{"version": Version, "build_id": buildinfo.ResolvedBuildID(), "schema_version": model.SchemaVersion, "project_format_version": store.ProjectFormatVersion, "go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH}
+		result := map[string]any{"version": Version, "build_id": buildinfo.ResolvedBuildID(), "schema_version": model.SchemaVersion, "project_format_version": store.ProjectFormatVersion, "go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH, "prompt_protocols": supportedPromptProtocols()}
 		if c.json {
 			return c.emit("version", result)
 		}
@@ -69,52 +69,52 @@ func (c *cli) projectDeleteCmd() *cobra.Command {
 			if c.nonInteractive {
 				return errors.New("project delete requires an interactive terminal -- there is no non-interactive or scripted path for this command")
 			}
-			root := c.project
-			if root == "" {
-				var err error
-				root, err = os.Getwd()
-				if err != nil {
-					return err
-				}
-			}
-			cfg, err := store.Open(root).Config()
+			// The service deletes exactly the project shown here, or stops if
+			// its details change before the request is signed (RFC 0054).
+			target, err := c.svc.DeletionTarget()
 			if err != nil {
 				return err
 			}
-			directoryName := filepath.Base(root)
-			fmt.Fprintf(c.out, "\nProject:      %s\n", cliui.SanitizeInline(cfg.ProjectID))
-			fmt.Fprintf(c.out, "Directory:    %s\n", cliui.SanitizeInline(root))
-			fmt.Fprintf(c.out, "Owner:        %s\n", cliui.SanitizeInline(cfg.Owner))
-			fmt.Fprintf(c.out, "Runtime mode: %s\n", cliui.SanitizeInline(cfg.RuntimeMode))
-			if cfg.RuntimeMode == "service" {
-				fmt.Fprintf(c.out, "Authority:    %s\n", cliui.SanitizeInline(cfg.AuthorityURL))
-				fmt.Fprint(c.out, "\nThis permanently deletes this project's ENTIRE row set from the shared authority above,\n"+
-					"not just this machine's local copy -- every other member's access to it ends too.\n")
+			confirmed, err := c.confirmDeletion(target)
+			if err != nil {
+				return err
 			}
-			fmt.Fprint(c.out, "\nThis is IRREVERSIBLE. There is no backup.\n\n")
-			fmt.Fprintf(c.out, "Type the project directory name (%s) to confirm permanent deletion: ", cliui.SanitizeInline(directoryName))
-			scanner := bufio.NewScanner(os.Stdin)
-			confirmed := ""
-			if scanner.Scan() {
-				confirmed = strings.TrimSpace(scanner.Text())
-			}
-			if confirmed != directoryName {
+			if confirmed != target.DirectoryName {
 				return errors.New("project delete cancelled: typed confirmation did not match the project directory name")
 			}
-			passphrase, err := promptPassphrase(c.actor)
-			if err != nil {
-				return err
-			}
-			result, err := c.svc.DeleteProject(c.actor, passphrase, confirmed)
+			result, err := c.svc.DeleteProject(c.actor, "", confirmed, target)
 			if err != nil {
 				return err
 			}
 			return c.emitDocument("project.delete", result, cliui.Document{
 				Title: "Project deleted", Status: cliui.StatusDanger,
-				Fields: []cliui.Field{{Label: "Project", Value: cfg.ProjectID}, {Label: "Directory", Value: root}, {Label: "Runtime mode", Value: cfg.RuntimeMode}},
+				Fields: []cliui.Field{{Label: "Project", Value: target.ProjectID}, {Label: "Directory", Value: target.Root}, {Label: "Runtime mode", Value: target.RuntimeMode}},
 			})
 		},
 	}
+}
+
+// confirmDeletion shows target and returns the directory name the person typed.
+func (c *cli) confirmDeletion(target service.DeletionTarget) (string, error) {
+	if c.prompts != nil {
+		return c.prompts.confirmDeletion(c.actor, target)
+	}
+	fmt.Fprintf(c.out, "\nProject:      %s\n", cliui.SanitizeInline(target.ProjectID))
+	fmt.Fprintf(c.out, "Directory:    %s\n", cliui.SanitizeInline(target.Root))
+	fmt.Fprintf(c.out, "Owner:        %s\n", cliui.SanitizeInline(target.Owner))
+	fmt.Fprintf(c.out, "Runtime mode: %s\n", cliui.SanitizeInline(target.RuntimeMode))
+	if target.RuntimeMode == "service" {
+		fmt.Fprintf(c.out, "Authority:    %s\n", cliui.SanitizeInline(target.AuthorityURL))
+		fmt.Fprint(c.out, "\nThis permanently deletes this project's ENTIRE row set from the shared authority above,\n"+
+			"not just this machine's local copy -- every other member's access to it ends too.\n")
+	}
+	fmt.Fprint(c.out, "\nThis is IRREVERSIBLE. There is no backup.\n\n")
+	fmt.Fprintf(c.out, "Type the project directory name (%s) to confirm permanent deletion: ", cliui.SanitizeInline(target.DirectoryName))
+	scanner := bufio.NewScanner(os.Stdin)
+	if !scanner.Scan() {
+		return "", scanner.Err()
+	}
+	return strings.TrimSpace(scanner.Text()), nil
 }
 
 func (c *cli) projectUpgradeCmd() *cobra.Command {

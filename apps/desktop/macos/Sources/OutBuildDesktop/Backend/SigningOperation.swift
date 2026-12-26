@@ -1,0 +1,298 @@
+import Foundation
+
+/// An owner action as the person sees it, and the command that performs it.
+struct SigningRequest: Equatable {
+    let title: String
+    let summary: String
+    let impact: String
+    let command: [String]
+    /// The signed event type and target the CLI must report back.
+    let action: String
+    /// Nil means the project itself.
+    let target: String?
+    var destructive = false
+}
+
+/// What `project delete` removed.
+struct ProjectDeletion: Decodable, Equatable, Sendable {
+    let remote_deleted: Bool
+    let runtime_removed: Bool
+    let warnings: [String]?
+
+    var runtimeRemoved: Bool { runtime_removed }
+    var isPartial: Bool { !runtime_removed || warnings?.isEmpty == false }
+}
+
+/// One owner action from confirmation to result. It keeps the project and
+/// identity it was created with, whatever the app shows later (RFC 0054).
+@MainActor
+final class SigningOperation: ObservableObject, Identifiable {
+    enum Phase: Equatable {
+        case review
+        case working
+        case prompt(SigningEvent)
+        case finished(Outcome)
+    }
+
+    enum Outcome: Equatable {
+        case succeeded
+        case failed(String)
+        case unknown(String)
+        case cancelled
+
+        var succeeded: Bool { self == .succeeded }
+
+        func message(for title: String) -> String? {
+            switch self {
+            case .succeeded: "\(title) completed"
+            case .failed(let message), .unknown(let message): "\(title): \(message)"
+            case .cancelled: nil
+            }
+        }
+    }
+
+    nonisolated let id = UUID()
+    let request: SigningRequest
+    let client: OutBuildClient
+    let context: SigningContext
+
+    @Published private(set) var phase = Phase.review
+    /// Why the last attempt did not finish, shown with the next step.
+    @Published private(set) var problem: String?
+    @Published private(set) var deletion: ProjectDeletion?
+
+    /// Set for an action that was confirmed in its own form.
+    var onPrompt: (() -> Void)?
+
+    private let promptLimit: Duration
+    private let responseLimit: Duration
+    private var process: SigningProcess?
+    private var limit: Task<Void, Never>?
+    private var stopReason: StopReason?
+
+    private enum StopReason { case person, promptExpired, noResponse, wrongProject }
+
+    init(
+        request: SigningRequest, client: OutBuildClient, context: SigningContext,
+        promptLimit: Duration = .seconds(300), responseLimit: Duration = .seconds(60)
+    ) {
+        self.request = request
+        self.client = client
+        self.context = context
+        self.promptLimit = promptLimit
+        self.responseLimit = responseLimit
+    }
+
+    /// Cancelling is offered only while the CLI waits for an answer. At that
+    /// point nothing has been signed.
+    var canCancel: Bool {
+        if case .prompt = phase { return true }
+        return false
+    }
+
+    func run() async -> Outcome {
+        phase = .working
+        problem = nil
+        if let refusal = await unsupportedCLI() { return finish(.failed(refusal)) }
+        while true {
+            stopReason = nil
+            switch await attempt() {
+            case .outcome(let outcome): return finish(outcome)
+            case .passphraseRejected:
+                if stopReason == .person { return finish(.cancelled) }
+                phase = .working
+                problem = request.action == "agent.elevate-key"
+                    ? "The current passphrase was not correct. Nothing was changed. Start again with your new passphrase."
+                    : "That passphrase is not correct. Nothing was signed. Try again."
+            }
+        }
+    }
+
+    func answer(_ text: String) {
+        guard canCancel, SigningProcess.accepts(text) else { return }
+        problem = nil
+        phase = .working
+        startLimit(responseLimit, reason: .noResponse)
+        process?.answer(text)
+    }
+
+    func cancel() {
+        guard canCancel else { return }
+        stop(.person)
+    }
+
+    /// A project switch ends an action that is waiting for a passphrase. One
+    /// that has its answer runs to its result.
+    func projectChanged() { cancel() }
+
+    // MARK: - Running
+
+    private enum Attempt { case outcome(Outcome), passphraseRejected }
+
+    private func attempt() async -> Attempt {
+        // `project delete` refuses --non-interactive.
+        let interactive = request.action == "project.delete" ? [] : ["--non-interactive"]
+        let process = SigningProcess(
+            executable: client.executable,
+            arguments: ["--project", client.project.path, "--json", "--prompt-protocol", "\(SigningProcess.protocolVersion)"]
+                + interactive + ["--actor", context.actor] + request.command,
+            directory: client.project, context: context
+        )
+        self.process = process
+        defer {
+            self.process = nil
+            limit?.cancel()
+        }
+        do { try process.start() } catch { return .outcome(.failed(error.localizedDescription)) }
+        startLimit(responseLimit, reason: .noResponse)
+
+        var key: String?
+        var result: (OutBuildSystemClient.RawOutput, Bool)?
+        for await update in process.updates {
+            switch update {
+            case .prompt(let event):
+                guard describesThisProject(event) else {
+                    stop(.wrongProject)
+                    continue
+                }
+                phase = .prompt(event)
+                startLimit(promptLimit, reason: .promptExpired)
+                onPrompt?()
+            case .submitting(let event):
+                key = event.idempotency_key
+            case .exited(let output, let trusted):
+                result = (output, trusted)
+            }
+        }
+        guard let (output, trusted) = result else {
+            return .outcome(.failed("OutBuild stopped without a result."))
+        }
+        return await conclude(output, trusted: trusted, key: key)
+    }
+
+    private func conclude(_ output: OutBuildSystemClient.RawOutput, trusted: Bool, key: String?) async -> Attempt {
+        var failure: OutBuildClient.Failure?
+        do {
+            let _: (AnyJSON, String?) = try OutBuildClient.decode(output)
+            if trusted, key != nil {
+                if request.action == "project.delete" {
+                    let (deleted, _): (ProjectDeletion, String?) = try OutBuildClient.decode(output)
+                    deletion = deleted
+                }
+                return .outcome(.succeeded)
+            }
+        } catch { failure = error as? OutBuildClient.Failure }
+
+        guard let key else {
+            if stopReason == .person { return .outcome(.cancelled) }
+            if stopReason == .promptExpired {
+                return .outcome(.failed("The passphrase was not entered in time. Nothing was signed."))
+            }
+            if stopReason == .noResponse {
+                return .outcome(.failed("OutBuild did not respond in time. Nothing was sent."))
+            }
+            if !trusted || failure == nil || stopReason == .wrongProject {
+                return .outcome(.failed("OutBuild answered in a way this app does not recognise, so it was stopped. Nothing was sent."))
+            }
+            if failure?.code == "PASSPHRASE_REJECTED" { return .passphraseRejected }
+            return .outcome(.failed(failure?.message ?? "OutBuild could not complete the request."))
+        }
+        if failure?.code == "ELEVATED_KEY_NOT_STORED" {
+            return .outcome(.failed(Self.keyNotReady))
+        }
+        // The request was sent. An error alone does not prove it was refused,
+        // so the project's own history decides.
+        if request.action == "project.delete" {
+            let reason = failure.map { " OutBuild said: \($0.message)" } ?? ""
+            return .outcome(.unknown("The project may or may not have been deleted.\(reason) Check it before you try again."))
+        }
+        switch await committed(key) {
+        case .found(let event) where request.action == "agent.elevate-key":
+            return .outcome(await keySetupOutcome(event))
+        case .found:
+            return .outcome(.succeeded)
+        case .missing where failure?.code.map(Self.refusals.contains) == true:
+            return .outcome(.failed(failure?.message ?? "OutBuild refused the request."))
+        case .missing:
+            return .outcome(.unknown("The result is not known. This action is not in the project's history so far. Check the project before you try again."))
+        case .unchecked:
+            return .outcome(.unknown("The result is not known, and the project's history could not be checked. Check the project before you try again."))
+        }
+    }
+
+    private static let keyNotReady = "The new key is registered with the project but is not ready on this Mac. Owner actions that need it will fail here."
+
+    private static let refusals: Set<String> = [
+        "VALIDATION", "AUTHORIZATION", "CONFLICT", "STALE_PRECONDITION", "INTEGRITY", "RATE_LIMITED",
+    ]
+
+    private enum HistoryLookup { case found(HistoryEntry.Event), missing, unchecked }
+
+    /// Looks for the request in the project's verified history.
+    private func committed(_ key: String) async -> HistoryLookup {
+        guard let verification: Verification = try? await client.request(["verify"]), verification.verified,
+              let page: SignedHistoryPage = try? await client.request(["history", "--all", "--grep", key]) else { return .unchecked }
+        return (page.items ?? []).first { $0.event.idempotency_key == key }.map { .found($0.event) } ?? .missing
+    }
+
+    /// The event proves which key was registered. It does not prove that the
+    /// key is still the current one, or that this Mac has it.
+    private func keySetupOutcome(_ event: HistoryEntry.Event) async -> Outcome {
+        struct Status: Decodable, Sendable { let ready: Bool, public_key: String? }
+        guard case .object(let payload)? = event.payload, case .string(let registered)? = payload["public_key"],
+              let status: Status = try? await client.request(["agent", "elevate-key", "--check"]) else {
+            return .unknown("The new key was registered with the project, but this app could not check that it works on this Mac.")
+        }
+        guard status.public_key == registered else {
+            return .failed("The new key was registered, but it is no longer the project's current key. It has been replaced or removed since.")
+        }
+        return status.ready ? .succeeded : .failed(Self.keyNotReady)
+    }
+
+    private func unsupportedCLI() async -> String? {
+        guard let raw = try? await OutBuildSystemClient.runRaw(
+            executable: client.executable, arguments: ["--json", "version"], timeout: 15
+        ), raw.status == 0, let version = OutBuildSystemClient.decodeVersion(from: raw) else {
+            return "The OutBuild CLI did not report its version. Nothing was sent."
+        }
+        let supported = version.prompt_protocols ?? []
+        if supported.contains(SigningProcess.protocolVersion) { return nil }
+        return supported.isEmpty
+            ? "The installed OutBuild CLI (\(version.version)) can't take a passphrase from this app. Update the CLI, then try again."
+            : "The installed OutBuild CLI (\(version.version)) is newer than this app. Update the app, then try again."
+    }
+
+    private func describesThisProject(_ event: SigningEvent) -> Bool {
+        guard event.promptKind == .confirmProjectDelete else { return true }
+        guard let path = event.path, let resolved = realpath(client.project.path, nil) else { return false }
+        defer { free(resolved) }
+        return path == String(cString: resolved)
+    }
+
+    private func finish(_ outcome: Outcome) -> Outcome {
+        if case .failed(let message) = outcome {
+            // The person may start a reviewed action again.
+            problem = message
+            phase = .review
+        } else {
+            phase = .finished(outcome)
+        }
+        return outcome
+    }
+
+    private func startLimit(_ duration: Duration, reason: StopReason) {
+        limit?.cancel()
+        limit = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.stop(reason)
+        }
+    }
+
+    private func stop(_ reason: StopReason) {
+        stopReason = reason
+        limit?.cancel()
+        phase = .working
+        process?.cancel()
+    }
+}

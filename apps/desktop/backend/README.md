@@ -9,8 +9,14 @@ those same entry points and pass the same acceptance fixtures.
 
 The native frontends own screens, input, navigation, confirmation presentation,
 accessibility and assets. They pass typed, bounded operations to the adapter.
-They keep signing keys and passphrases out of app state and never implement
-their own role, scope, elevation, signing or event-history rules.
+They keep signing keys out of the app and never implement their own role, scope,
+elevation, signing or event-history rules.
+
+The macOS app may collect an elevated-key passphrase, only to answer a prompt from
+the CLI over a private pseudo-terminal
+([RFC 0054](../../../docs/rfcs/0054-mac-app-full-control.md)). It never stores the
+passphrase or passes it as an argument or environment variable. It clears the field
+on submit, on cancel and when the project changes.
 
 ## Coverage gate
 
@@ -31,7 +37,7 @@ The preview evidence list tracks representative signed and interactive tests.
 
 The macOS **Workspace → CLI Commands** window loads commands, arguments, and
 flags from the installed CLI. Ordinary requests use an argument array with the
-chosen folder and profile. Interactive signers, long-lived streams, and
+chosen folder and profile. Long-lived streams and
 provider launchers use the same command and context in Terminal. The existing
 workflow screens remain the primary controls for day-to-day tasks. A compatible
 CLI must expose the versioned command catalog to use the command window.
@@ -39,7 +45,7 @@ CLI must expose the versioned command catalog to use the command window.
 | Access method | Client behavior |
 | --- | --- |
 | Request | Use structured argument lists and the versioned CLI envelope. Preserve the error code and exit status. Supply an explicit project and profile for writes. |
-| Privileged | Preserve the core's existing conditional elevation, approval and destructive-action rules. Use an approved local signer interaction. Verify denial without authorization as well as the successful path. |
+| Privileged | Preserve the core's existing conditional elevation, approval and destructive-action rules. Collect a passphrase only when the CLI asks for one. Verify denial without authorization as well as the successful path. |
 | Stream | Present updates from the existing process or stream. Handle reconnect, cancellation, missed updates and cursor recovery. |
 | Terminal or process | Offer a task-specific launcher or operator UI for interactive and long-running commands. Use the existing process lifecycle and pass project and profile. Keep terminal integration attached to the same core. |
 | Navigation | Keep command groups discoverable as workflows. Groups do not add independent backend operations. |

@@ -144,10 +144,14 @@ type cli struct {
 	output                                      string
 	project, profile, actor                     string
 	timeout                                     time.Duration
-	svc                                         *service.Service
-	cmd                                         string
-	actorResolution                             identity.ActorResolution
-	pendingWarnings                             []string
+	// promptProtocol selects structured prompts (RFC 0054); prompts is the
+	// session it opens.
+	promptProtocol  int
+	prompts         *promptSession
+	svc             *service.Service
+	cmd             string
+	actorResolution identity.ActorResolution
+	pendingWarnings []string
 	// nextCursor is a paged list's cursor for its next page (R1 D14).
 	nextCursor string
 	// restoreTeamAccess undoes the Team access prepareTeamJoin stored. Run
@@ -347,6 +351,13 @@ func (c *cli) root() *cobra.Command {
 			"  outbuild message post --id m1 --kind ACTION --to builder --subject \"Run tests\" --body \"...\" --json",
 		Version: Version, PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			c.cmd = cmd.CommandPath()
+			if cmd.Flags().Changed("prompt-protocol") {
+				session, err := openPromptSession(cmd, c.promptProtocol, c.json)
+				if err != nil {
+					return err
+				}
+				c.prompts = session
+			}
 			if c.json && cmd.Flags().Changed("output") && c.output != string(cliui.ModeJSON) {
 				return errors.New("conflicting output modes: --json requires --output json")
 			}
@@ -457,6 +468,9 @@ func (c *cli) root() *cobra.Command {
 				c.svc.PassphrasePrompt = nonInteractivePassphrasePrompt("the TUI")
 			default:
 				c.svc.PassphrasePrompt = promptPassphrase
+				if c.prompts != nil {
+					c.svc.Signing = c.prompts
+				}
 			}
 			cfg, e := c.svc.Store.Config()
 			if e != nil {
@@ -547,6 +561,8 @@ func (c *cli) root() *cobra.Command {
 	f.BoolVar(&c.json, "json", false, "emit a versioned JSON envelope")
 	f.StringVar(&c.output, "output", "human", "output format: human, plain, json, or jsonl")
 	f.BoolVar(&c.nonInteractive, "non-interactive", false, "never prompt")
+	f.IntVar(&c.promptProtocol, "prompt-protocol", 0, "write structured prompts to the terminal on standard input")
+	_ = f.MarkHidden("prompt-protocol")
 	f.DurationVar(&c.timeout, "timeout", 10*time.Second, "transaction lock timeout")
 	f.BoolVar(&c.noColor, "no-color", false, "disable ANSI color")
 	f.BoolVarP(&c.quiet, "quiet", "q", false, "suppress non-essential output")

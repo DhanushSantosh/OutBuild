@@ -141,12 +141,13 @@ struct ApprovalsView: View {
                     .disabled(!workspace.canMutate)
 
                     Button("Approve…") {
-                        workspace.promptElevated(
+                        workspace.promptElevated(SigningRequest(
                             title: "Approve \(ap.action)",
                             summary: ap.reason ?? "Approve \(ap.tier) governance request \(ap.id).",
                             impact: "Authorizes \(ap.requester ?? "requester") to execute \(ap.action).",
-                            command: ["approval", "approve", "--id", ap.id]
-                        )
+                            command: ["approval", "approve", "--id", ap.id],
+                            action: "approval.approve", target: ap.id
+                        ))
                     }
                     .outbuildGlassButton(prominent: true)
                     .disabled(!workspace.canMutate)

@@ -80,7 +80,9 @@ A HUMAN principal may additionally hold a second, distinct "elevated" key
 usable without the passphrase, never written anywhere. It's required, in
 place of the everyday key, for granting the Orchestrator role, approving a
 HUMAN-tier approval, revoking an Orchestrator or HUMAN principal, and
-deleting any revoked principal (see docs/governance.md).
+deleting any revoked principal (see docs/governance.md). A new elevated key
+waits in a pending keyring entry (`identity.PendingElevatedActor`) until the
+project records it, so a failed save cannot lock its owner out.
 
 Every newly committed event also records the fingerprint of the exact actor
 key whose signature the authority verified. That fingerprint is part of the

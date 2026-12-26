@@ -150,6 +150,13 @@ struct OutBuildClient {
         let output = try await OutBuildSystemClient.runRaw(
             executable: executable, arguments: arguments, workingDirectory: project, timeout: 15
         )
+        return try Self.decode(output)
+    }
+
+    /// Reads the JSON envelope. The exit status and the envelope must agree.
+    static func decode<T: Decodable & Sendable>(
+        _ output: OutBuildSystemClient.RawOutput
+    ) throws -> (value: T, nextCursor: String?) {
         let decoder = JSONDecoder()
         if output.status != 0 {
             let commandError = [output.stdoutData, output.stderrData]

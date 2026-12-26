@@ -49,6 +49,8 @@ func nonInteractivePassphrasePrompt(context string) func(actor string) (string, 
 	}
 }
 
+var errPassphraseMismatch = errors.New("passphrases did not match")
+
 // promptNewPassphrase asks for a new elevated-key passphrase twice and
 // requires both entries to match, refusing an empty passphrase. Also
 // TTY-gated for the same reason as promptPassphrase.
@@ -72,7 +74,7 @@ func promptNewPassphrase(actor string) (string, error) {
 		return "", err
 	}
 	if string(first) != string(second) {
-		return "", errors.New("passphrases did not match")
+		return "", errPassphraseMismatch
 	}
 	return string(first), nil
 }

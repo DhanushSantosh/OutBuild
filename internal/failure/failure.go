@@ -5,10 +5,19 @@ import (
 	"strings"
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 )
 
 const CodeExternal = "EXTERNAL"
+
+// CodePassphraseRejected means an elevated key did not decrypt. Nothing was
+// signed or sent, so the same action can safely be tried again (RFC 0054).
+const CodePassphraseRejected = "PASSPHRASE_REJECTED"
+
+// CodeElevatedKeyNotStored means a new elevated key was registered with the
+// project but this machine cannot use it.
+const CodeElevatedKeyNotStored = "ELEVATED_KEY_NOT_STORED"
 
 // Code classifies err into one of this project's stable error codes. This
 // is the one shared classifier CLI and MCP both use (internal/app/app.go's
@@ -18,6 +27,12 @@ const CodeExternal = "EXTERNAL"
 // reported identically over both transports instead of MCP falling back to
 // a generic default the CLI doesn't.
 func Code(err error) string {
+	if errors.Is(err, identity.ErrIncorrectPassphrase) {
+		return CodePassphraseRejected
+	}
+	if errors.Is(err, identity.ErrElevatedKeyNotStored) {
+		return CodeElevatedKeyNotStored
+	}
 	var lifecycleError *projectlifecycle.Error
 	if errors.As(err, &lifecycleError) {
 		return string(lifecycleError.Code)
@@ -61,7 +76,7 @@ func ExitStatus(err error) int {
 	switch Code(err) {
 	case string(controlplane.CodeValidation), string(projectlifecycle.CodeNotAProject):
 		return 2
-	case string(controlplane.CodeAuthorization):
+	case string(controlplane.CodeAuthorization), CodePassphraseRejected, CodeElevatedKeyNotStored:
 		return 3
 	case string(controlplane.CodeIntegrity):
 		return 5

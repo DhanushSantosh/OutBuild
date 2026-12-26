@@ -343,7 +343,7 @@
     },
     {
       "path": "outbuild agent elevate-key",
-      "use": "outbuild agent elevate-key",
+      "use": "outbuild agent elevate-key [flags]",
       "summary": "Register a passphrase-protected key for sensitive identity and HUMAN-approval actions",
       "flags": [
         {
@@ -351,6 +351,12 @@
           "usage": "confirm the owner or launch-bound agent ID",
           "default": "",
           "type": "string"
+        },
+        {
+          "name": "check",
+          "usage": "report whether a key is registered and usable on this machine, without signing",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "details",

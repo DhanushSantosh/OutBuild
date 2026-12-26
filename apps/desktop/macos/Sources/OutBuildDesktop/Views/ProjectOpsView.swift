@@ -266,13 +266,13 @@ struct ProjectOpsView: View {
                     }
                     Spacer()
                     Button("Delete Project…", role: .destructive) {
-                        workspace.promptElevated(
+                        workspace.promptElevated(SigningRequest(
                             title: "Delete OutBuild Project",
                             summary: "Permanently delete OutBuild project state in \(workspace.project?.lastPathComponent ?? "this folder").",
-                            impact: "Removes OutBuild's local authority database and project metadata. Cannot be undone.",
-                            command: ["project", "delete"],
+                            impact: "Deletes the project's tasks, messages, documents and history. Your code is not touched. There is no backup.",
+                            command: ["project", "delete"], action: "project.delete", target: nil,
                             destructive: true
-                        )
+                        ))
                     }
                 }
             }

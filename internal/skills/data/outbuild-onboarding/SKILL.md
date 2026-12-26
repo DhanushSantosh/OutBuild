@@ -3,7 +3,7 @@ name: outbuild-onboarding
 description: Join an OutBuild project as an agent and confirm your identity. Use when you are new to a project that has a .outbuild folder, were given an OUTBUILD_JOIN_TOKEN or an `outbuild agent join` launch line, or an outbuild command says you have no identity or are not active.
 metadata:
   managed-by: outbuild
-  version: "1"
+  version: "2"
 ---
 
 # Joining an OutBuild project
@@ -65,7 +65,7 @@ authorize writes. MCP hosts must supply the same two environment variables.
 - Never run `outbuild profile use`. The primary profile belongs to the
   human, and agent processes are refused anyway.
 - Never sign as the owner or another agent. Never approve, grant, suspend
-  or change keys for anyone. Those are owner actions, CLI-only, and need
+  or change keys for anyone. Those are owner-only actions and need
   the owner's passphrase.
 - Use placeholders like `<agent-id>` as placeholders: choose real,
   project-meaningful values. Never copy example names.

@@ -40,6 +40,8 @@ func TestDangerZoneDispatchWrongConfirmationRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	opened, _ := m.openDangerZoneForm()
+	m = opened.(Model)
 	next, cmd := dangerZoneForm.Dispatch(m, []string{"not-the-real-directory-name"}, "whatever")
 	result, ok := next.(Model)
 	if !ok {
@@ -73,6 +75,8 @@ func TestDangerZoneDispatchSucceedsAndQuits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	opened, _ := m.openDangerZoneForm()
+	m = opened.(Model)
 	next, cmd := dangerZoneForm.Dispatch(m, []string{filepath.Base(s.Store.Root)}, "correct passphrase")
 	result, ok := next.(Model)
 	if !ok {

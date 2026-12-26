@@ -161,45 +161,6 @@ final class NativeWorkspaceTests: XCTestCase {
     }
 
     @MainActor
-    func testElevatedApprovalRequiresTerminalAndClearsOnProjectSwitch() async throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let human = env["OUTBUILD_DESKTOP_TEST_ELEVATED_PROFILE"] else {
-            throw XCTSkip("Requires a disposable human signer with an elevated key")
-        }
-        let path = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_PROJECT"])
-        let other = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_OTHER_PROJECT"])
-        let approval = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_APPROVAL"])
-        let resultFile = try XCTUnwrap(env["OUTBUILD_DESKTOP_TEST_SIGNING_COMMAND"])
-        let workspace = Workspace()
-        let command = ["approval", "approve", "--id", approval]
-
-        await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
-        XCTAssertEqual(workspace.selectedProfile?.id, human)
-        let client = try XCTUnwrap(workspace.client)
-        let before: Verification = try await client.request(["verify"])
-
-        workspace.promptElevated(title: "Approve fixture", summary: "", impact: "", command: command)
-        let humanRequest = try XCTUnwrap(workspace.elevatedRequest)
-        let approvedWithoutTTY = await workspace.executeElevatedDirect(humanRequest)
-        XCTAssertFalse(approvedWithoutTTY)
-        XCTAssertTrue(workspace.error?.localizedCaseInsensitiveContains("passphrase") == true)
-
-        let humanClient = try XCTUnwrap(workspace.client)
-        let unchanged: Verification = try await humanClient.request(["verify"])
-        XCTAssertEqual(unchanged.head, before.head)
-        let terminalCommand = ManagedProcessController.shellCommandString(
-            project: humanClient.project, profile: humanClient.profile, command: humanRequest.command
-        )
-        try terminalCommand.write(toFile: resultFile, atomically: true, encoding: .utf8)
-
-        await workspace.openInteractive(URL(fileURLWithPath: other, isDirectory: true))
-        XCTAssertNil(workspace.elevatedRequest)
-        XCTAssertNotEqual(workspace.selectedProfile?.id, human)
-        let launchedAfterSwitch = await workspace.launchElevatedInTerminal(humanRequest)
-        XCTAssertFalse(launchedAfterSwitch)
-    }
-
-    @MainActor
     func testTerminalNavigationOrderAndHistory() {
         let workspace = Workspace()
         let pages = ProjectPage.hubs.flatMap(\.pages)

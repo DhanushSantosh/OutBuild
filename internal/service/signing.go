@@ -8,6 +8,7 @@ import (
 
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/identity"
+	"github.com/DhanushSantosh/OutBuild/internal/store"
 )
 
 // SigningContext says exactly what one signature is for.
@@ -149,6 +150,40 @@ func (s *Service) confirmElevatedKey(projectID, actor, publicKey string) error {
 	return identity.ErrElevatedKeyNotStored
 }
 
+// ElevatedKeyStatus says whether the project has an elevated key for an actor and
+// whether this machine holds it.
+type ElevatedKeyStatus struct {
+	Registered bool `json:"registered"`
+	Ready      bool `json:"ready"`
+}
+
+// ElevatedKeyStatus compares the project's current elevated key for actor with
+// the ones stored here. It signs nothing, but it does finish an interrupted
+// setup when the pending key turns out to be the registered one.
+func (s *Service) ElevatedKeyStatus(actor string) (ElevatedKeyStatus, error) {
+	cfg, err := s.Store.Config()
+	if err != nil {
+		return ElevatedKeyStatus{}, err
+	}
+	state, err := s.State()
+	if err != nil {
+		return ElevatedKeyStatus{}, err
+	}
+	if state.Integrity.Consistency == "CACHED" {
+		return ElevatedKeyStatus{}, &controlplane.Error{Code: controlplane.CodeOffline,
+			Message: "the authority is offline, so the registered elevated key could not be checked"}
+	}
+	registered := state.Agents[actor].ElevatedPublicKey
+	if registered == "" {
+		return ElevatedKeyStatus{}, nil
+	}
+	stored, err := s.elevatedCredential(cfg.ProjectID, actor)
+	if err != nil && !identity.IsMissingCredential(err) {
+		return ElevatedKeyStatus{}, fmt.Errorf("read %s's elevated key: %w", actor, err)
+	}
+	return ElevatedKeyStatus{Registered: true, Ready: err == nil && stored.PublicKey == registered}, nil
+}
+
 // definitelyNotCommitted reports that the request was never sent, or that the
 // authority answered and refused, so it cannot have taken effect.
 func definitelyNotCommitted(err error) bool {
@@ -180,30 +215,41 @@ type DeletionTarget struct {
 
 // DeletionTarget reads the project this Service would delete right now.
 func (s *Service) DeletionTarget() (DeletionTarget, error) {
-	cfg, err := s.Store.Config()
-	if err != nil {
-		return DeletionTarget{}, err
-	}
+	_, target, err := s.readDeletionTarget()
+	return target, err
+}
+
+// readDeletionTarget returns the target together with the configuration it was
+// built from. The folder is resolved first, so both describe the same one even
+// if a symlink moves.
+func (s *Service) readDeletionTarget() (store.Config, DeletionTarget, error) {
 	root, err := filepath.Abs(s.Store.Root)
 	if err != nil {
-		return DeletionTarget{}, err
+		return store.Config{}, DeletionTarget{}, err
 	}
 	name := filepath.Base(root)
 	if root, err = filepath.EvalSymlinks(root); err != nil {
-		return DeletionTarget{}, err
+		return store.Config{}, DeletionTarget{}, err
 	}
-	return DeletionTarget{ProjectID: cfg.ProjectID, Root: root, DirectoryName: name, Owner: cfg.Owner,
+	cfg, err := store.Open(root).Config()
+	if err != nil {
+		return store.Config{}, DeletionTarget{}, err
+	}
+	return cfg, DeletionTarget{ProjectID: cfg.ProjectID, Root: root, DirectoryName: name, Owner: cfg.Owner,
 		RuntimeMode: cfg.RuntimeMode, AuthorityURL: cfg.AuthorityURL}, nil
 }
 
-func (s *Service) requireUnchangedTarget(confirmed DeletionTarget) error {
-	current, err := s.DeletionTarget()
+// confirmedConfig reads the configuration once, checks it against what the
+// person confirmed, and returns that same copy. Callers must act on the
+// returned value and not read the configuration again.
+func (s *Service) confirmedConfig(confirmed DeletionTarget) (store.Config, error) {
+	cfg, current, err := s.readDeletionTarget()
 	if err != nil {
-		return err
+		return store.Config{}, err
 	}
 	if current != confirmed {
-		return &controlplane.Error{Code: controlplane.CodeConflict,
+		return store.Config{}, &controlplane.Error{Code: controlplane.CodeConflict,
 			Message: "project delete: the project's details changed after it was confirmed; review them and start again"}
 	}
-	return nil
+	return cfg, nil
 }

@@ -279,3 +279,135 @@ func inAnHour() *time.Time {
 	at := time.Now().Add(time.Hour)
 	return &at
 }
+
+// callbackStore runs onRead before each read of a stored key.
+type callbackStore struct {
+	identity.Store
+	onRead func(actor string)
+}
+
+func (c callbackStore) Get(project, actor string) (identity.Credential, error) {
+	c.onRead(actor)
+	return c.Store.Get(project, actor)
+}
+
+type callbackSession struct{ submitting func() }
+
+func (c callbackSession) Passphrase(service.SigningContext) (string, error) { return "right", nil }
+func (c callbackSession) Submitting(service.SigningContext, string) error {
+	c.submitting()
+	return nil
+}
+
+// TestDeleteProjectUsesTheConfigurationItChecked points the project at another
+// authority between the reads DeleteProject makes. The request must go to the
+// confirmed authority or nowhere.
+func TestDeleteProjectUsesTheConfigurationItChecked(t *testing.T) {
+	for _, moment := range []string{"before signing", "after signing"} {
+		t.Run(moment, func(t *testing.T) {
+			s, root := testsupport.StartPersonalProject(t)
+			if _, err := s.ElevateKey("owner", "right"); err != nil {
+				t.Fatal(err)
+			}
+			authority := func(deletes *int) *httptest.Server {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					if r.Method == http.MethodDelete {
+						*deletes++
+					}
+					_, _ = w.Write([]byte(`{"schema_version":10}`))
+				}))
+				t.Cleanup(server.Close)
+				return server
+			}
+			var confirmedDeletes, otherDeletes int
+			confirmed, other := authority(&confirmedDeletes), authority(&otherDeletes)
+			pointAt := func(url string) {
+				rewriteConfig(t, root, func(config map[string]any) {
+					config["runtime_mode"], config["authority_url"] = "service", url
+				})
+			}
+			pointAt(confirmed.URL)
+			target := deletionTarget(t, s)
+			if moment == "before signing" {
+				s.Store.Credentials = callbackStore{s.Store.Credentials, func(actor string) {
+					if actor == identity.ElevatedActor("owner") {
+						pointAt(other.URL)
+					}
+				}}
+			}
+			s.Signing = callbackSession{func() { pointAt(other.URL) }}
+
+			result, err := s.DeleteProject("owner", "", filepath.Base(root), target)
+			if otherDeletes != 0 {
+				t.Fatal("the request went to an authority nobody confirmed")
+			}
+			if moment == "before signing" {
+				if err == nil || failure.Code(err) != string(controlplane.CodeConflict) || confirmedDeletes != 0 {
+					t.Fatalf("expected a conflict and no request, got %v and %d requests", err, confirmedDeletes)
+				}
+			} else if err != nil || confirmedDeletes != 1 || !result.RemoteDeleted || result.RuntimeRemoved {
+				t.Fatalf("expected a partial result, got %+v %v", result, err)
+			}
+			requireRuntimeSurvives(t, root)
+		})
+	}
+}
+
+// TestDeleteProjectCleansOnlyTheConfirmedFolder opens the project through a
+// symlink that is pointed at another project once the shared data is gone.
+func TestDeleteProjectCleansOnlyTheConfirmedFolder(t *testing.T) {
+	opened, root := testsupport.StartPersonalProject(t)
+	if _, err := opened.ElevateKey("owner", "right"); err != nil {
+		t.Fatal(err)
+	}
+	link, other := filepath.Join(t.TempDir(), "project"), t.TempDir()
+	if err := os.Symlink(root, link); err != nil {
+		t.Skipf("symlinks are not available: %v", err)
+	}
+	if err := os.CopyFS(filepath.Join(other, store.Runtime), os.DirFS(filepath.Join(root, store.Runtime))); err != nil {
+		t.Fatal(err)
+	}
+	s := service.New(link)
+	target := deletionTarget(t, s)
+	s.Signing = callbackSession{func() {
+		if err := errors.Join(os.Remove(link), os.Symlink(other, link)); err != nil {
+			t.Error(err)
+		}
+	}}
+	result, err := s.DeleteProject("owner", "", filepath.Base(link), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.RuntimeRemoved || len(result.Warnings) == 0 {
+		t.Fatalf("expected the files to be kept, got %+v", result)
+	}
+	requireRuntimeSurvives(t, root)
+	if _, err = os.Stat(filepath.Join(other, store.Runtime, "config.json")); err != nil {
+		t.Fatalf("the other project was touched: %v", err)
+	}
+}
+
+func TestElevatedKeyStatusReportsWhetherTheKeyIsUsableHere(t *testing.T) {
+	s := setup(t)
+	expect := func(when string, want service.ElevatedKeyStatus) {
+		t.Helper()
+		got, err := s.ElevatedKeyStatus("owner")
+		if err != nil || got != want {
+			t.Fatalf("%s: got %+v %v, want %+v", when, got, err, want)
+		}
+	}
+	expect("before setup", service.ElevatedKeyStatus{})
+	working := s.Store.Credentials
+	s.Store.Credentials = refusingStore{working, map[string]bool{identity.ElevatedActor("owner"): true}}
+	if _, err := s.ElevateKey("owner", "right"); err != nil {
+		t.Fatal(err)
+	}
+	expect("with the key still pending", service.ElevatedKeyStatus{Registered: true, Ready: true})
+	s.Store.Credentials = working
+	expect("after recovery", service.ElevatedKeyStatus{Registered: true, Ready: true})
+	if err := working.Delete(projectID(t, s), identity.ElevatedActor("owner")); err != nil {
+		t.Fatal(err)
+	}
+	expect("without the key", service.ElevatedKeyStatus{Registered: true})
+}

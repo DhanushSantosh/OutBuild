@@ -143,6 +143,9 @@ func TestPromptProtocolSignsWithTheElevatedKey(t *testing.T) {
 	if enrolled.err != nil || enrolled.kinds() != "new_passphrase confirm_passphrase submitting" {
 		t.Fatalf("enroll: %v %q %s", enrolled.err, enrolled.kinds(), enrolled.stderr)
 	}
+	if status := run("agent", "elevate-key", "--check"); !strings.Contains(status, `"registered":true,"ready":true`) {
+		t.Fatalf("unexpected key status: %s", status)
+	}
 
 	run("approval", "request", "--id", "release", "--action", "ship", "--tier", "HUMAN", "--reason", "test")
 	approve := []string{"approval", "approve", "--id", "release", "--project", project}

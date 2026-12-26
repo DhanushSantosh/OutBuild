@@ -875,11 +875,8 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string, 
 	if err := s.authorizeSigner(actor, "project.delete"); err != nil {
 		return DeleteProjectResult{}, err
 	}
-	cfg, err := s.Store.Config()
+	cfg, err := s.confirmedConfig(confirmed)
 	if err != nil {
-		return DeleteProjectResult{}, err
-	}
-	if err = s.requireUnchangedTarget(confirmed); err != nil {
 		return DeleteProjectResult{}, err
 	}
 	result := DeleteProjectResult{ProjectID: cfg.ProjectID, RuntimeMode: cfg.RuntimeMode}
@@ -904,8 +901,8 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string, 
 		return DeleteProjectResult{}, err
 	}
 	// The passphrase prompt can stay open for minutes, so check again right
-	// before signing (RFC 0054).
-	if err = s.requireUnchangedTarget(confirmed); err != nil {
+	// before signing (RFC 0054). Signing and routing use this checked copy.
+	if cfg, err = s.confirmedConfig(confirmed); err != nil {
 		return DeleteProjectResult{}, err
 	}
 	command := controlplane.Command{
@@ -946,14 +943,16 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string, 
 			return DeleteProjectResult{}, fmt.Errorf("project delete: %w", deleteErr)
 		}
 		result.RemoteDeleted = true
-		// The shared data is gone. If this folder now belongs to something
-		// else, leave it alone and say so.
-		if changedErr := s.requireUnchangedTarget(confirmed); changedErr != nil {
-			result.Warnings = append(result.Warnings, "local cleanup stopped: "+changedErr.Error())
-			return result, nil
-		}
 	} else if err = s.announce(command); err != nil {
 		return DeleteProjectResult{}, err
+	}
+	// Any shared data is gone. If this folder now belongs to something else,
+	// leave everything local alone and say so.
+	if current, changedErr := s.confirmedConfig(confirmed); changedErr != nil {
+		result.Warnings = append(result.Warnings, "local cleanup stopped: "+changedErr.Error())
+		return result, nil
+	} else {
+		cfg = current
 	}
 
 	// Everything below is local cleanup. Remote state (if any) is already
@@ -1010,12 +1009,18 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string, 
 	sort.Strings(result.KeyringRemoved)
 	sort.Strings(result.ProfilesRemoved)
 
-	if removeErr := removeRuntimeDirectoryWithRetry(filepath.Join(s.Store.Root, store.Runtime)); removeErr != nil {
+	// Files are removed from the confirmed folder itself, never through a path
+	// that may have come to point elsewhere since.
+	if _, changedErr := s.confirmedConfig(confirmed); changedErr != nil {
+		result.Warnings = append(result.Warnings, "local files kept: "+changedErr.Error())
+		return result, nil
+	}
+	if removeErr := removeRuntimeDirectoryWithRetry(filepath.Join(confirmed.Root, store.Runtime)); removeErr != nil {
 		result.Warnings = append(result.Warnings, "remove runtime directory: "+removeErr.Error())
 	} else {
 		result.RuntimeRemoved = true
 	}
-	if removeErr := os.Remove(filepath.Join(s.Store.Root, store.Bootstrap)); removeErr != nil && !os.IsNotExist(removeErr) {
+	if removeErr := os.Remove(filepath.Join(confirmed.Root, store.Bootstrap)); removeErr != nil && !os.IsNotExist(removeErr) {
 		result.Warnings = append(result.Warnings, "remove "+store.Bootstrap+": "+removeErr.Error())
 	} else {
 		result.BootstrapRemoved = true
@@ -1033,7 +1038,7 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string, 
 	// .agents file left by other tooling would have had it silently
 	// deleted here. Only remove it when cfg confirms this project's own
 	// managed files genuinely predate the rename.
-	if legacy := filepath.Join(s.Store.Root, store.LegacyBootstrap); cfg.ManagedFilesVersion < store.LegacyBootstrapManagedFilesVersion {
+	if legacy := filepath.Join(confirmed.Root, store.LegacyBootstrap); cfg.ManagedFilesVersion < store.LegacyBootstrapManagedFilesVersion {
 		// Only a regular file there is the old bootstrap; a .agents
 		// directory holds agent skills (RFC 0053).
 		if info, err := os.Lstat(legacy); err == nil && info.Mode().IsRegular() {

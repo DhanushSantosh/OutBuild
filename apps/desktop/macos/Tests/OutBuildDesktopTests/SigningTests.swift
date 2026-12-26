@@ -144,6 +144,22 @@ final class SigningTests: XCTestCase {
         XCTAssertTrue(message.contains("not ready on this Mac"))
     }
 
+    /// History proves that the key is registered. Only the CLI can say whether
+    /// this Mac has it.
+    func testALostKeySetupSucceedsOnlyWhenTheKeyIsUsableHere() async throws {
+        let request = SigningRequest(title: "Key", summary: "", impact: "", command: ["agent", "elevate-key"], action: "agent.elevate-key", target: "owner")
+        let steps = "action=agent.elevate-key; target=owner; submitting; kill -9 $$"
+        func outcome(_ status: String, history: String = "key-1") async throws -> SigningOperation.Outcome {
+            await drive(try operation(steps, request: request, history: history, keyStatus: status), answers: [])
+        }
+        let ready = try await outcome(#"ok '{"registered":true,"ready":true}'"#)
+        XCTAssertEqual(ready, .succeeded)
+        guard case .failed(let message) = try await outcome(#"ok '{"registered":true,"ready":false}'"#) else { return XCTFail("not ready") }
+        XCTAssertTrue(message.contains("not ready on this Mac"))
+        guard case .unknown = try await outcome("fail OFFLINE 8") else { return XCTFail("unchecked") }
+        guard case .unknown = try await outcome(#"ok '{"registered":true,"ready":true}'"#, history: "other") else { return XCTFail("not in history") }
+    }
+
     func testAnOlderOrNewerCLIIsRefused() async throws {
         for (protocols, advice) in [("", "Update the CLI"), (#","prompt_protocols":[2]"#, "Update the app")] {
             let outcome = await drive(try operation("prompt passphrase 1", protocols: protocols), answers: [Self.secret])
@@ -243,6 +259,9 @@ final class SigningTests: XCTestCase {
 
         let replaced = try await sign(elevate, ["second value", "second value", Self.secret])
         XCTAssertTrue(replaced, workspace.error ?? "")
+        struct KeyStatus: Decodable, Sendable { let registered: Bool, ready: Bool }
+        let key: KeyStatus = try await client.request(["agent", "elevate-key", "--check"])
+        XCTAssertTrue(key.registered && key.ready)
         let finalCount = try await events()
         XCTAssertEqual(finalCount, before + 5)
 
@@ -308,7 +327,7 @@ final class SigningTests: XCTestCase {
 
     private func operation(
         _ steps: String, request: SigningRequest? = nil, history: String = "none", verified: Bool = true,
-        protocols: String = #","prompt_protocols":[1]"#, promptLimit: Duration = .seconds(10)
+        protocols: String = #","prompt_protocols":[1]"#, promptLimit: Duration = .seconds(10), keyStatus: String = "exit 9"
     ) throws -> SigningOperation {
         let script = """
         #!/bin/sh
@@ -320,6 +339,7 @@ final class SigningTests: XCTestCase {
         fail() { printf '{"api_version":"outbuild/v1","ok":false,"error":{"code":"%s","message":"stand-in error"}}\\n' "$1" >&2; exit "$2"; }
         case "$*" in
           '--json version') ok '{"version":"1.0"\(protocols)}' ;;
+          *'elevate-key --check') \(keyStatus) ;;
           *verify) ok '{"verified":\(verified),"events":1,"head":"h"}' ;;
           *history*) ok '{"items":[{"event":{"sequence":1,"id":"e","actor":"owner","type":"t","idempotency_key":"\(history)"}}]}' ;;
         esac

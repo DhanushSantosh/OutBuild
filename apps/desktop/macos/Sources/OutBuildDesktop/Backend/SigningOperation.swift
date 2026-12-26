@@ -198,7 +198,7 @@ final class SigningOperation: ObservableObject, Identifiable {
             return .outcome(.failed(failure?.message ?? "OutBuild could not complete the request."))
         }
         if failure?.code == "ELEVATED_KEY_NOT_STORED" {
-            return .outcome(.failed("The new key is registered with the project but is not ready on this Mac. Owner actions that need it will fail here."))
+            return .outcome(.failed(Self.keyNotReady))
         }
         // The request was sent. An error alone does not prove it was refused,
         // so the project's own history decides.
@@ -207,6 +207,13 @@ final class SigningOperation: ObservableObject, Identifiable {
             return .outcome(.unknown("The project may or may not have been deleted.\(reason) Check it before you try again."))
         }
         switch await committed(key) {
+        case true? where request.action == "agent.elevate-key":
+            // The event proves the key is registered, not that this Mac has it.
+            switch await keyIsReady() {
+            case true?: return .outcome(.succeeded)
+            case false?: return .outcome(.failed(Self.keyNotReady))
+            case nil: return .outcome(.unknown("The new key is registered with the project, but this app could not check that it works on this Mac."))
+            }
         case true?:
             return .outcome(.succeeded)
         case false? where failure?.code.map(Self.refusals.contains) == true:
@@ -218,6 +225,8 @@ final class SigningOperation: ObservableObject, Identifiable {
         }
     }
 
+    private static let keyNotReady = "The new key is registered with the project but is not ready on this Mac. Owner actions that need it will fail here."
+
     private static let refusals: Set<String> = [
         "VALIDATION", "AUTHORIZATION", "CONFLICT", "STALE_PRECONDITION", "INTEGRITY", "RATE_LIMITED",
     ]
@@ -228,6 +237,14 @@ final class SigningOperation: ObservableObject, Identifiable {
         guard let verification: Verification = try? await client.request(["verify"]), verification.verified,
               let page: SignedHistoryPage = try? await client.request(["history", "--all", "--grep", key]) else { return nil }
         return (page.items ?? []).contains { $0.event.idempotency_key == key }
+    }
+
+    /// Whether this Mac holds the registered elevated key. Nil means it could
+    /// not be checked.
+    private func keyIsReady() async -> Bool? {
+        struct Status: Decodable, Sendable { let registered: Bool, ready: Bool }
+        guard let status: Status = try? await client.request(["agent", "elevate-key", "--check"]) else { return nil }
+        return status.registered && status.ready
     }
 
     private func unsupportedCLI() async -> String? {

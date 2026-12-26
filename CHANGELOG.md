@@ -24,6 +24,8 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 - The Mac app takes the elevated-key passphrase itself. Approving, activating,
   revoking, renaming, suspending, provider changes, setting up or replacing the
   elevated key, and deleting a project no longer need Terminal.
+- `agent elevate-key --check` reports whether an elevated key is registered and
+  usable on this machine.
 - Error codes `PASSPHRASE_REJECTED` and `ELEVATED_KEY_NOT_STORED`, and
   `prompt_protocols` in `version --json`.
 

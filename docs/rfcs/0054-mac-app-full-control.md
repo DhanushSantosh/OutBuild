@@ -105,11 +105,15 @@ Rules:
   result. A project switch does not stop the command, and its result is reported
   against the project it was started for.
 - **Unknown result.** If the process ends without a successful result after a
-  `submitting` event, including with an error such as `UNAVAILABLE`, the app says the result is unknown. It looks for that
-  idempotency key in the project's verified history, where it is unique to the
-  request and covered by the event hash. If it is there, the action
-  succeeded. If it is not, the app says so, refreshes, and leaves the next step to
-  the person. It never retries on its own, because each run is a new request.
+  `submitting` event, including with an error such as `UNAVAILABLE`, the app looks
+  for that idempotency key in the project's verified history, where it is unique to
+  the request and covered by the event hash. If it is there, the action was
+  committed and succeeded. Setting up or replacing an elevated key also needs a
+  local check, because a committed event does not prove that this Mac has the key:
+  the app reports success only when `agent elevate-key --check` confirms it. If the
+  key is not in history, the app says that the result is unknown, refreshes, and
+  leaves the next step to the person. It never retries on its own, because each run
+  is a new request.
 
 ### Setting up and replacing the elevated key
 
@@ -136,6 +140,9 @@ usable, and a pending one becomes current with the next elevated action. If neit
 matches, the command fails with `ELEVATED_KEY_NOT_STORED`, and the app says that the
 key is registered but not ready here. It never reports that as a success.
 
+`agent elevate-key --check` reports whether a key is registered and usable here. It
+signs nothing. The app uses it when the result of a key setup was lost.
+
 A pending key whose request got no answer blocks another setup for ten minutes. A
 request can still commit in that time, because the authority accepts commands up to
 five minutes old and its clock may differ. After that, a fresh read that does not
@@ -150,10 +157,11 @@ The person types it. The app never fills it in.
 
 The delete request is bound to what was confirmed. The CLI passes the confirmed
 project ID, canonical folder path, runtime mode and authority address to the
-service, which reloads the configuration and compares them before it signs and again
-before local cleanup. A difference before signing stops the command with nothing
-deleted. A difference after the remote deletion stops local cleanup and is reported
-as partial. This applies to the CLI and the TUI as well.
+service, which reads the configuration once, compares it, and signs and routes with
+that same copy. It compares again before local cleanup and before removing files,
+which it removes only from the confirmed folder. A difference before signing stops
+the command with nothing deleted. A later difference stops local cleanup and is
+reported as partial. This applies to the CLI and the TUI as well.
 
 `project delete` refuses `--non-interactive`, so the app omits that flag for this
 one command. The result lists what was removed and any warnings. The app shows a

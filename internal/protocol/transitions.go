@@ -957,6 +957,9 @@ func ValidateTransition(st model.State, actor, typ, id string, payload any, now 
 			if m.Kind != "ACTION" {
 				return nil, errors.New("only ACTION messages can complete")
 			}
+			if recipientStatus == "PENDING" {
+				return nil, errors.New("acknowledge the pending ACTION message before completing it")
+			}
 			if recipientStatus != "ACCEPTED" {
 				return nil, errors.New("accepted ACTION message is required")
 			}

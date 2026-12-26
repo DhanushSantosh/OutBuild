@@ -70,7 +70,7 @@ struct MenuBarPopoverView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
 
-            Divider().overlay(OutBuildTheme.hairline)
+            Hairline()
 
             if workspace.project == nil {
                 VStack(alignment: .leading, spacing: 8) {
@@ -104,7 +104,7 @@ struct MenuBarPopoverView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        Divider().overlay(OutBuildTheme.hairline).padding(.vertical, 2)
+                        Hairline().padding(.vertical, 2)
                     } else {
                         Text("Open a project to monitor actions, tasks, and approvals.")
                             .font(.system(size: 12))
@@ -181,7 +181,7 @@ struct MenuBarPopoverView: View {
                 .padding(.bottom, 6)
             }
 
-            Divider().overlay(OutBuildTheme.hairline)
+            Hairline()
 
             HStack {
                 Button("Open OutBuild") {

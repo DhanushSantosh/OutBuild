@@ -70,13 +70,14 @@ struct DocumentsView: View {
             let narrow = geo.size.width < 760
             HStack(spacing: 0) {
                 if !narrow {
-                    listColumn.frame(width: 285)
-                    Divider()
+                    listColumn.frame(width: OutBuildMetrics.listColumn)
+                    Hairline(axis: .vertical)
                 }
                 VStack(spacing: 0) {
                     if narrow {
                         Button("Browse \(workspace.page.rawValue)", systemImage: "sidebar.left") { browsing = true }
-                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .outbuildBar()
                             .popover(isPresented: $browsing) { listColumn.frame(width: 340, height: 420) }
                     }
                     PanelSwap(selection: readingPanel) {
@@ -107,7 +108,7 @@ struct DocumentsView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
-            PageHeading(workspace.page.rawValue, mode == .decisions ? "Open contracts in Inbox or review a decision." : "Read, edit or recover a draft.")
+            PageHeading(workspace.page.rawValue, mode == .decisions ? "Open contracts in Inbox or review a decision." : "Read, edit or recover a draft.", gutter: OutBuildMetrics.columnGutter)
             HStack {
                 QuietFilterTabs(
                     options: Mode.allCases,
@@ -137,10 +138,7 @@ struct DocumentsView: View {
                 .foregroundStyle(.secondary)
                 .help("New \(mode.rawValue.dropLast())")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-
-            Divider().overlay(OutBuildTheme.hairline)
+            .outbuildBar(gutter: OutBuildMetrics.columnGutter)
 
             switch mode {
             case .docs, .decisions:
@@ -151,7 +149,10 @@ struct DocumentsView: View {
                         ForEach(contracts) { entry in
                             Button(entry.title) { workspace.jump(to: .inbox(entry.id)) }
                         }
-                    }.padding(.horizontal, 12)
+                    }
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, OutBuildMetrics.columnGutter).padding(.top, OutBuildMetrics.rowInset)
                 }
                 docsList
             case .drafts:
@@ -196,16 +197,16 @@ struct DocumentsView: View {
                                         .foregroundStyle(.tertiary)
                                 }
                             }
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, OutBuildMetrics.rowInset)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: OutBuildMetrics.rowRadius, style: .continuous))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, OutBuildMetrics.rowInset)
                 .padding(.vertical, 6)
             }
             .outbuildScrollEdge(.top)
@@ -241,16 +242,16 @@ struct DocumentsView: View {
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.tertiary)
                             }
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, OutBuildMetrics.rowInset)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: OutBuildMetrics.rowRadius, style: .continuous))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, OutBuildMetrics.rowInset)
                 .padding(.vertical, 6)
             }
         }
@@ -285,16 +286,16 @@ struct DocumentsView: View {
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             }
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, OutBuildMetrics.rowInset)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(selected ? OutBuildTheme.selectionFill : Color.clear, in: RoundedRectangle(cornerRadius: OutBuildMetrics.rowRadius, style: .continuous))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, OutBuildMetrics.rowInset)
                 .padding(.vertical, 6)
             }
         }
@@ -349,16 +350,14 @@ struct DocumentsView: View {
                                 .textSelection(.enabled)
                         }
 
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
 
                         MarkdownDocumentView(markdown: doc.cleanBody) { code in
                             workspace.copyToClipboard(code, label: "code")
                         }
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
-                    .padding(.horizontal, 32)
-                    .padding(.vertical, 28)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .outbuildReading()
+                    .padding(.vertical, OutBuildMetrics.gutter)
                 }
                 .outbuildScrollEdge(.top).id(doc.id)
             } else {
@@ -387,15 +386,13 @@ struct DocumentsView: View {
                                 Task { _ = await workspace.deleteDraft(id: draft.id) }
                             }
                         }
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
                         MarkdownDocumentView(markdown: draft.editableText) { code in
                             workspace.copyToClipboard(code, label: "draft")
                         }
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
-                    .padding(.horizontal, 44)
-                    .padding(.vertical, 28)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .outbuildReading()
+                    .padding(.vertical, OutBuildMetrics.gutter)
                 }
             } else {
                 ContentUnavailableView("Select or Create a Draft", systemImage: "note.text")
@@ -419,7 +416,7 @@ struct DocumentsView: View {
                             }
                             .outbuildGlassButton(prominent: true)
                         }
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
                         InspectorRow(label: "SHA-256", value: art.sha256, monospaced: true, onCopy: workspace.copyToClipboard)
                         if let storage = art.storage {
                             InspectorRow(label: "Storage", value: storage, monospaced: true)
@@ -428,10 +425,8 @@ struct DocumentsView: View {
                             InspectorRow(label: "Added", value: date.formatted(date: .abbreviated, time: .shortened))
                         }
                     }
-                    .frame(maxWidth: 680, alignment: .leading)
-                    .padding(.horizontal, 44)
-                    .padding(.vertical, 28)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .outbuildReading()
+                    .padding(.vertical, OutBuildMetrics.gutter)
                 }
             } else {
                 ContentUnavailableView("No Artifact Selected", systemImage: "shippingbox")
@@ -468,7 +463,7 @@ private struct NotifyDocumentSheet: View {
                 .disabled(principals.isEmpty)
             }
         }
-        .padding(20)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 400)
     }
 }
@@ -498,7 +493,7 @@ private struct SupersedeDocumentSheet: View {
                 .disabled(replacementID.isEmpty)
             }
         }
-        .padding(20)
+        .padding(OutBuildMetrics.sheet)
         .frame(width: 400)
     }
 }

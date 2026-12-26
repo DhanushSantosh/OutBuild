@@ -42,10 +42,7 @@ struct ApprovalsView: View {
                 }
                 .controlSize(.small)
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 11)
-
-            Divider().overlay(OutBuildTheme.hairline)
+            .outbuildBar()
 
             if approvals.isEmpty {
                 ContentUnavailableView {
@@ -70,7 +67,7 @@ struct ApprovalsView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(approvals) { ap in
                                 approvalRow(ap).id(ap.id)
-                                Divider().overlay(OutBuildTheme.hairline).padding(.leading, 28)
+                                Hairline().padding(.leading, OutBuildMetrics.gutter)
                             }
                         }
                     }
@@ -161,7 +158,7 @@ struct ApprovalsView: View {
                     .foregroundStyle(OutBuildTheme.statusColor(ap.status))
             }
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, OutBuildMetrics.gutter)
         .padding(.vertical, 12)
         .background(selected ? OutBuildTheme.selectionFill : Color.clear)
         .contentShape(Rectangle())

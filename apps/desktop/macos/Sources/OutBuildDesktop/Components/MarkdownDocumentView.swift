@@ -69,7 +69,7 @@ struct MarkdownDocumentView: View {
         case .quote(let text):
             HStack(spacing: 12) {
                 Capsule()
-                    .fill(OutBuildTheme.hairlineStrong)
+                    .fill(OutBuildTheme.hairline)
                     .frame(width: 2.5)
                 inlineText(text)
                     .font(.system(size: readingSize))
@@ -99,7 +99,7 @@ struct MarkdownDocumentView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
 
-                Divider().overlay(OutBuildTheme.hairline)
+                Hairline()
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(content)
@@ -113,12 +113,11 @@ struct MarkdownDocumentView: View {
             .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 0.75)
+                    .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
             )
 
         case .divider:
-            Divider()
-                .overlay(OutBuildTheme.hairline)
+            Hairline()
                 .padding(.vertical, 6)
         }
     }

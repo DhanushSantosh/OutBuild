@@ -5,22 +5,16 @@ import SwiftUI
 struct ProjectsHubView: View {
     enum AttentionFilter: String, CaseIterable, Identifiable {
         case all = "All"
-        case reviews = "Reviews"
+        case reviews = "Inbox"
         case approvals = "Approvals"
         var id: String { rawValue }
     }
 
     @ObservedObject var workspace: Workspace
     @State private var attentionFilter: AttentionFilter = .all
-    @State private var isWelcomeLayout: Bool
     @State private var hoveredProject: String?
     @State private var showIdentity = false
     @State private var pendingRemoval: DiscoveredProject?
-
-    init(workspace: Workspace) {
-        self.workspace = workspace
-        _isWelcomeLayout = State(initialValue: workspace.project == nil)
-    }
 
     private var activeProjects: [DiscoveredProject] {
         workspace.knownProjects.filter(\.existsOnDisk)
@@ -52,19 +46,16 @@ struct ProjectsHubView: View {
     }
 
     private var cliSummaryLine: String {
-        let line = workspace.cliVersionString
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { $0.lowercased().hasPrefix("version") }
-        let ver = line.map { String($0.dropFirst("version".count)).trimmingCharacters(in: .whitespaces) } ?? ""
-        let versionPart = ver.isEmpty ? "OutBuild CLI" : ver
+        let versionPart = workspace.cliVersion?.version ?? "OutBuild CLI"
         let count = workspace.cliCatalog.count
         return count > 0 ? "\(versionPart) · \(count) commands" : versionPart
     }
 
     var body: some View {
         GeometryReader { geo in
-            let welcome = isWelcomeLayout
+            // Until discovery finishes, an empty list means "not loaded yet". Showing
+            // the welcome layout then makes Home jump as soon as projects arrive.
+            let welcome = workspace.project == nil && workspace.projectsLoaded && activeProjects.isEmpty
             let inset = min(welcome ? 152 : 88, max(40, geo.size.height * (welcome ? 0.15 : 0.09)))
             VStack(spacing: 0) {
                 header(welcome: welcome)
@@ -76,7 +67,7 @@ struct ProjectsHubView: View {
                         if let error = workspace.error { errorStrip(error) }
                         workspacesZone
                         if !welcome && workspace.project != nil {
-                            Divider()
+                            Hairline()
                             needsYouZone
                         }
                     }
@@ -87,6 +78,7 @@ struct ProjectsHubView: View {
                 .outbuildScrollEdge([.top, .bottom])
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     utilities
+                        .outbuildNoticeArea(\.bottomBar)
                         .padding(.vertical, 18)
                 }
             }
@@ -95,9 +87,6 @@ struct ProjectsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .onChange(of: workspace.project == nil) { _, isNil in
-            if isNil { isWelcomeLayout = true }
-        }
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {
@@ -187,9 +176,9 @@ struct ProjectsHubView: View {
                 }
             }
             .padding(.bottom, 6)
-            Divider()
+            Hairline()
 
-            if workspace.knownProjects.isEmpty && !workspace.loadingProjects {
+            if workspace.hasNoProjects {
                 ContentUnavailableView("No projects yet", systemImage: "folder.badge.plus",
                     description: Text("Open an OutBuild folder or create your first project."))
                     .frame(maxWidth: .infinity, minHeight: 180)
@@ -444,7 +433,7 @@ struct ProjectsHubView: View {
                 let visibleReviews = attentionFilter == .approvals ? [] : attentionReviews
 
                 if visibleReviews.isEmpty && visibleApprovals.isEmpty {
-                    Text(attentionFilter == .approvals ? "No pending approvals." : "No pending reviews.")
+                    Text(attentionFilter == .approvals ? "No pending approvals." : "No inbox requests.")
                         .foregroundStyle(.secondary)
                 }
 
@@ -480,7 +469,7 @@ struct ProjectsHubView: View {
                     }
 
                     if index + 1 < visibleApprovals.count || !visibleReviews.isEmpty {
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
                     }
                 }
 
@@ -519,7 +508,7 @@ struct ProjectsHubView: View {
                     .buttonStyle(.plain)
 
                     if index + 1 < min(visibleReviews.count, 6) {
-                        Divider().overlay(OutBuildTheme.hairline)
+                        Hairline()
                     }
                 }
                 if visibleReviews.count > 6 {
@@ -558,7 +547,7 @@ struct ProjectsHubView: View {
                     .padding(16)
                     .frame(width: 300)
                 }
-                Divider().frame(height: 16)
+                Hairline(axis: .vertical).frame(height: 16)
             }
             Menu {
                 Text(cliSummaryLine)
@@ -576,7 +565,7 @@ struct ProjectsHubView: View {
             .fixedSize()
             .padding(.horizontal, 10)
             .help("Browse CLI commands (⌘⇧K)")
-            Divider().frame(height: 16)
+            Hairline(axis: .vertical).frame(height: 16)
             Button {
                 Task { await workspace.refreshKnownProjects() }
             } label: {

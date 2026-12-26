@@ -194,6 +194,18 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.hasNoProjects, workspace.knownProjects.isEmpty)
     }
 
+    @MainActor
+    func testFreshLaunchOpensTheWelcomeHomeEvenWithProjects() async throws {
+        let workspace = Workspace()
+        XCTAssertTrue(workspace.opensWelcomeHome)
+        await workspace.refreshKnownProjects()
+        XCTAssertTrue(workspace.opensWelcomeHome, "Finding projects must not replace the welcome Home")
+        guard let path = ProcessInfo.processInfo.environment["OUTBUILD_DESKTOP_TEST_PROJECT"] else { return }
+        XCTAssertFalse(workspace.knownProjects.isEmpty)
+        await workspace.openInteractive(URL(fileURLWithPath: path, isDirectory: true))
+        XCTAssertFalse(workspace.opensWelcomeHome)
+    }
+
     func testToolbarAccountsForBothSidebars() {
         let narrow = WorkspaceLayout(window: 920, sidebar: true)
         XCTAssertTrue(narrow.inspectorAsSheet)

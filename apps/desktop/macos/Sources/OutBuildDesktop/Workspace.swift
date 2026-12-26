@@ -114,6 +114,8 @@ final class Workspace: ObservableObject {
     @Published private(set) var loadingProjects = false
     /// True once project discovery has finished at least once.
     @Published private(set) var projectsLoaded = false
+    /// An empty list only means "no projects" once discovery has finished.
+    var hasNoProjects: Bool { projectsLoaded && !loadingProjects && knownProjects.isEmpty }
 
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false

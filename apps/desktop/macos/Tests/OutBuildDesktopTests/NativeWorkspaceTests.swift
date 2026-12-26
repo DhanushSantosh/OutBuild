@@ -226,8 +226,11 @@ final class NativeWorkspaceTests: XCTestCase {
         let workspace = Workspace()
         XCTAssertTrue(workspace.knownProjects.isEmpty)
         XCTAssertFalse(workspace.projectsLoaded)
+        XCTAssertFalse(workspace.loadingProjects)
+        XCTAssertFalse(workspace.hasNoProjects, "Home must not say there are no projects before discovery runs")
         await workspace.refreshKnownProjects()
         XCTAssertTrue(workspace.projectsLoaded)
+        XCTAssertEqual(workspace.hasNoProjects, workspace.knownProjects.isEmpty)
     }
 
     func testToolbarAccountsForBothSidebars() {

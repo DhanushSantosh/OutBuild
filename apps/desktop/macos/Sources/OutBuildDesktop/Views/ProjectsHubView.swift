@@ -178,7 +178,7 @@ struct ProjectsHubView: View {
             .padding(.bottom, 6)
             Hairline()
 
-            if workspace.knownProjects.isEmpty && !workspace.loadingProjects {
+            if workspace.hasNoProjects {
                 ContentUnavailableView("No projects yet", systemImage: "folder.badge.plus",
                     description: Text("Open an OutBuild folder or create your first project."))
                     .frame(maxWidth: .infinity, minHeight: 180)

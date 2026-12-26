@@ -143,8 +143,40 @@ func TestPromptProtocolSignsWithTheElevatedKey(t *testing.T) {
 	if enrolled.err != nil || enrolled.kinds() != "new_passphrase confirm_passphrase submitting" {
 		t.Fatalf("enroll: %v %q %s", enrolled.err, enrolled.kinds(), enrolled.stderr)
 	}
-	if status := run("agent", "elevate-key", "--check"); !strings.Contains(status, `"registered":true,"ready":true`) {
-		t.Fatalf("unexpected key status: %s", status)
+	// The Mac app compares these two when the result of a key setup was lost.
+	var status struct {
+		Result struct {
+			Registered bool   `json:"registered"`
+			Ready      bool   `json:"ready"`
+			PublicKey  string `json:"public_key"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(run("agent", "elevate-key", "--check")), &status); err != nil {
+		t.Fatal(err)
+	}
+	var history struct {
+		Result struct {
+			Items []struct {
+				Event struct {
+					Type    string `json:"type"`
+					Payload struct {
+						PublicKey string `json:"public_key"`
+					} `json:"payload"`
+				} `json:"event"`
+			} `json:"items"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(run("history", "--all")), &history); err != nil {
+		t.Fatal(err)
+	}
+	registered := ""
+	for _, item := range history.Result.Items {
+		if item.Event.Type == "agent.elevate-key" {
+			registered = item.Event.Payload.PublicKey
+		}
+	}
+	if !status.Result.Registered || !status.Result.Ready || registered == "" || status.Result.PublicKey != registered {
+		t.Fatalf("status %+v does not match the registered key %q", status.Result, registered)
 	}
 
 	run("approval", "request", "--id", "release", "--action", "ship", "--tier", "HUMAN", "--reason", "test")

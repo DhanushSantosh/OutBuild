@@ -144,20 +144,27 @@ final class SigningTests: XCTestCase {
         XCTAssertTrue(message.contains("not ready on this Mac"))
     }
 
-    /// History proves that the key is registered. Only the CLI can say whether
-    /// this Mac has it.
+    /// History proves which key was registered. Only the CLI can say whether it
+    /// is still current and whether this Mac has it.
     func testALostKeySetupSucceedsOnlyWhenTheKeyIsUsableHere() async throws {
         let request = SigningRequest(title: "Key", summary: "", impact: "", command: ["agent", "elevate-key"], action: "agent.elevate-key", target: "owner")
         let steps = "action=agent.elevate-key; target=owner; submitting; kill -9 $$"
-        func outcome(_ status: String, history: String = "key-1") async throws -> SigningOperation.Outcome {
-            await drive(try operation(steps, request: request, history: history, keyStatus: status), answers: [])
+        func outcome(_ status: String, history: String = "key-1", payload: String = #"{"public_key":"new"}"#) async throws -> SigningOperation.Outcome {
+            await drive(try operation(steps, request: request, history: history, keyStatus: status, payload: payload), answers: [])
         }
-        let ready = try await outcome(#"ok '{"registered":true,"ready":true}'"#)
+        let usable = #"ok '{"registered":true,"ready":true,"public_key":"new"}'"#
+        let ready = try await outcome(usable)
         XCTAssertEqual(ready, .succeeded)
-        guard case .failed(let message) = try await outcome(#"ok '{"registered":true,"ready":false}'"#) else { return XCTFail("not ready") }
+        guard case .failed(let message) = try await outcome(#"ok '{"registered":true,"ready":false,"public_key":"new"}'"#) else { return XCTFail("not ready") }
         XCTAssertTrue(message.contains("not ready on this Mac"))
+        // A later rotation, or a removed key, is not this request's success.
+        for status in [#"ok '{"registered":true,"ready":true,"public_key":"newer"}'"#, #"ok '{"registered":false,"ready":false}'"#] {
+            guard case .failed(let message) = try await outcome(status) else { return XCTFail("superseded") }
+            XCTAssertTrue(message.contains("no longer the project's current key"))
+        }
+        guard case .unknown = try await outcome(usable, payload: "{}") else { return XCTFail("no key in the event") }
         guard case .unknown = try await outcome("fail OFFLINE 8") else { return XCTFail("unchecked") }
-        guard case .unknown = try await outcome(#"ok '{"registered":true,"ready":true}'"#, history: "other") else { return XCTFail("not in history") }
+        guard case .unknown = try await outcome(usable, history: "other") else { return XCTFail("not in history") }
     }
 
     func testAnOlderOrNewerCLIIsRefused() async throws {
@@ -259,7 +266,7 @@ final class SigningTests: XCTestCase {
 
         let replaced = try await sign(elevate, ["second value", "second value", Self.secret])
         XCTAssertTrue(replaced, workspace.error ?? "")
-        struct KeyStatus: Decodable, Sendable { let registered: Bool, ready: Bool }
+        struct KeyStatus: Decodable, Sendable { let registered: Bool, ready: Bool, public_key: String? }
         let key: KeyStatus = try await client.request(["agent", "elevate-key", "--check"])
         XCTAssertTrue(key.registered && key.ready)
         let finalCount = try await events()
@@ -327,7 +334,8 @@ final class SigningTests: XCTestCase {
 
     private func operation(
         _ steps: String, request: SigningRequest? = nil, history: String = "none", verified: Bool = true,
-        protocols: String = #","prompt_protocols":[1]"#, promptLimit: Duration = .seconds(10), keyStatus: String = "exit 9"
+        protocols: String = #","prompt_protocols":[1]"#, promptLimit: Duration = .seconds(10), keyStatus: String = "exit 9",
+        payload: String = "{}"
     ) throws -> SigningOperation {
         let script = """
         #!/bin/sh
@@ -341,7 +349,7 @@ final class SigningTests: XCTestCase {
           '--json version') ok '{"version":"1.0"\(protocols)}' ;;
           *'elevate-key --check') \(keyStatus) ;;
           *verify) ok '{"verified":\(verified),"events":1,"head":"h"}' ;;
-          *history*) ok '{"items":[{"event":{"sequence":1,"id":"e","actor":"owner","type":"t","idempotency_key":"\(history)"}}]}' ;;
+          *history*) ok '{"items":[{"event":{"sequence":1,"id":"e","actor":"owner","type":"t","idempotency_key":"\(history)","payload":\(payload)}}]}' ;;
         esac
         printf '%s' "$*" > '\(folder.path)/arguments'
         env > '\(folder.path)/environment'

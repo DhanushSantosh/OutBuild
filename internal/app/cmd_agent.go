@@ -181,7 +181,7 @@ func (c *cli) agentCmd() *cobra.Command {
 		}
 		return c.emit("agent.elevate-key", v)
 	}}
-	elevate.Flags().BoolVar(&checkKey, "check", false, "only report whether a key is registered and usable on this machine")
+	elevate.Flags().BoolVar(&checkKey, "check", false, "report whether a key is registered and usable on this machine, without signing")
 	var newDisplayName string
 	rename := &cobra.Command{Use: "rename", Short: "Rename an identity's display name", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		id, _ := cmd.Flags().GetString("id")

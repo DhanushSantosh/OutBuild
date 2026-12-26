@@ -207,20 +207,15 @@ final class SigningOperation: ObservableObject, Identifiable {
             return .outcome(.unknown("The project may or may not have been deleted.\(reason) Check it before you try again."))
         }
         switch await committed(key) {
-        case true? where request.action == "agent.elevate-key":
-            // The event proves the key is registered, not that this Mac has it.
-            switch await keyIsReady() {
-            case true?: return .outcome(.succeeded)
-            case false?: return .outcome(.failed(Self.keyNotReady))
-            case nil: return .outcome(.unknown("The new key is registered with the project, but this app could not check that it works on this Mac."))
-            }
-        case true?:
+        case .found(let event) where request.action == "agent.elevate-key":
+            return .outcome(await keySetupOutcome(event))
+        case .found:
             return .outcome(.succeeded)
-        case false? where failure?.code.map(Self.refusals.contains) == true:
+        case .missing where failure?.code.map(Self.refusals.contains) == true:
             return .outcome(.failed(failure?.message ?? "OutBuild refused the request."))
-        case false?:
+        case .missing:
             return .outcome(.unknown("The result is not known. This action is not in the project's history so far. Check the project before you try again."))
-        case nil:
+        case .unchecked:
             return .outcome(.unknown("The result is not known, and the project's history could not be checked. Check the project before you try again."))
         }
     }
@@ -231,20 +226,27 @@ final class SigningOperation: ObservableObject, Identifiable {
         "VALIDATION", "AUTHORIZATION", "CONFLICT", "STALE_PRECONDITION", "INTEGRITY", "RATE_LIMITED",
     ]
 
-    /// Whether the verified history holds the request. Nil means it could not
-    /// be checked.
-    private func committed(_ key: String) async -> Bool? {
+    private enum HistoryLookup { case found(HistoryEntry.Event), missing, unchecked }
+
+    /// Looks for the request in the project's verified history.
+    private func committed(_ key: String) async -> HistoryLookup {
         guard let verification: Verification = try? await client.request(["verify"]), verification.verified,
-              let page: SignedHistoryPage = try? await client.request(["history", "--all", "--grep", key]) else { return nil }
-        return (page.items ?? []).contains { $0.event.idempotency_key == key }
+              let page: SignedHistoryPage = try? await client.request(["history", "--all", "--grep", key]) else { return .unchecked }
+        return (page.items ?? []).first { $0.event.idempotency_key == key }.map { .found($0.event) } ?? .missing
     }
 
-    /// Whether this Mac holds the registered elevated key. Nil means it could
-    /// not be checked.
-    private func keyIsReady() async -> Bool? {
-        struct Status: Decodable, Sendable { let registered: Bool, ready: Bool }
-        guard let status: Status = try? await client.request(["agent", "elevate-key", "--check"]) else { return nil }
-        return status.registered && status.ready
+    /// The event proves which key was registered. It does not prove that the
+    /// key is still the current one, or that this Mac has it.
+    private func keySetupOutcome(_ event: HistoryEntry.Event) async -> Outcome {
+        struct Status: Decodable, Sendable { let ready: Bool, public_key: String? }
+        guard case .object(let payload)? = event.payload, case .string(let registered)? = payload["public_key"],
+              let status: Status = try? await client.request(["agent", "elevate-key", "--check"]) else {
+            return .unknown("The new key was registered with the project, but this app could not check that it works on this Mac.")
+        }
+        guard status.public_key == registered else {
+            return .failed("The new key was registered, but it is no longer the project's current key. It has been replaced or removed since.")
+        }
+        return status.ready ? .succeeded : .failed(Self.keyNotReady)
     }
 
     private func unsupportedCLI() async -> String? {

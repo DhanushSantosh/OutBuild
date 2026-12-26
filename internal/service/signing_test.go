@@ -403,11 +403,16 @@ func TestElevatedKeyStatusReportsWhetherTheKeyIsUsableHere(t *testing.T) {
 	if _, err := s.ElevateKey("owner", "right"); err != nil {
 		t.Fatal(err)
 	}
-	expect("with the key still pending", service.ElevatedKeyStatus{Registered: true, Ready: true})
+	state, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := state.Agents["owner"].ElevatedPublicKey
+	expect("with the key still pending", service.ElevatedKeyStatus{Registered: true, Ready: true, PublicKey: key})
 	s.Store.Credentials = working
-	expect("after recovery", service.ElevatedKeyStatus{Registered: true, Ready: true})
+	expect("after recovery", service.ElevatedKeyStatus{Registered: true, Ready: true, PublicKey: key})
 	if err := working.Delete(projectID(t, s), identity.ElevatedActor("owner")); err != nil {
 		t.Fatal(err)
 	}
-	expect("without the key", service.ElevatedKeyStatus{Registered: true})
+	expect("without the key", service.ElevatedKeyStatus{Registered: true, PublicKey: key})
 }

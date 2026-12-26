@@ -109,11 +109,14 @@ Rules:
   for that idempotency key in the project's verified history, where it is unique to
   the request and covered by the event hash. If it is there, the action was
   committed and succeeded. Setting up or replacing an elevated key also needs a
-  local check, because a committed event does not prove that this Mac has the key:
-  the app reports success only when `agent elevate-key --check` confirms it. If the
-  key is not in history, the app says that the result is unknown, refreshes, and
-  leaves the next step to the person. It never retries on its own, because each run
-  is a new request.
+  local check, because a committed event does not prove that this Mac has the key.
+  The app compares the public key in the event with the one that
+  `agent elevate-key --check` reports, and reports success only when they match and
+  the key is usable here. If the project's current key is a different one, the app
+  says that the new key has been replaced or removed since. If the idempotency key
+  is not in history, the app says that the result is unknown, refreshes, and leaves
+  the next step to the person. It never retries on its own, because each run is a
+  new request.
 
 ### Setting up and replacing the elevated key
 
@@ -140,8 +143,10 @@ usable, and a pending one becomes current with the next elevated action. If neit
 matches, the command fails with `ELEVATED_KEY_NOT_STORED`, and the app says that the
 key is registered but not ready here. It never reports that as a success.
 
-`agent elevate-key --check` reports whether a key is registered and usable here. It
-signs nothing. The app uses it when the result of a key setup was lost.
+`agent elevate-key --check` reports the registered public key and whether it is
+usable here. It signs nothing and needs no passphrase, but it is not read-only: if a
+pending key turns out to be the registered one, it makes that key current. The app
+uses it when the result of a key setup was lost.
 
 A pending key whose request got no answer blocks another setup for ten minutes. A
 request can still commit in that time, because the authority accepts commands up to

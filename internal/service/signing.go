@@ -151,10 +151,12 @@ func (s *Service) confirmElevatedKey(projectID, actor, publicKey string) error {
 }
 
 // ElevatedKeyStatus says whether the project has an elevated key for an actor and
-// whether this machine holds it.
+// whether this machine holds it. PublicKey names the registered key, so a caller
+// can tell it from one that replaced it.
 type ElevatedKeyStatus struct {
-	Registered bool `json:"registered"`
-	Ready      bool `json:"ready"`
+	Registered bool   `json:"registered"`
+	Ready      bool   `json:"ready"`
+	PublicKey  string `json:"public_key,omitempty"`
 }
 
 // ElevatedKeyStatus compares the project's current elevated key for actor with
@@ -181,7 +183,7 @@ func (s *Service) ElevatedKeyStatus(actor string) (ElevatedKeyStatus, error) {
 	if err != nil && !identity.IsMissingCredential(err) {
 		return ElevatedKeyStatus{}, fmt.Errorf("read %s's elevated key: %w", actor, err)
 	}
-	return ElevatedKeyStatus{Registered: true, Ready: err == nil && stored.PublicKey == registered}, nil
+	return ElevatedKeyStatus{Registered: true, Ready: err == nil && stored.PublicKey == registered, PublicKey: registered}, nil
 }
 
 // definitelyNotCommitted reports that the request was never sent, or that the

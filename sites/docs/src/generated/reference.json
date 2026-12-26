@@ -354,7 +354,7 @@
         },
         {
           "name": "check",
-          "usage": "only report whether a key is registered and usable on this machine",
+          "usage": "report whether a key is registered and usable on this machine, without signing",
           "default": "false",
           "type": "bool"
         },

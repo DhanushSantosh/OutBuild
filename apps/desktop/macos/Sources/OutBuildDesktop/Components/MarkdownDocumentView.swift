@@ -15,13 +15,14 @@ struct MarkdownDocumentView: View {
         .textSelection(.enabled)
     }
 
-    private enum Block {
+    enum Block: Equatable {
         case heading(level: Int, text: String)
         case paragraph(String)
         case bullet(String)
         case numbered(prefix: String, text: String)
         case quote(String)
         case code(language: String, content: String)
+        case table([[String]])
         case divider
     }
 
@@ -116,6 +117,22 @@ struct MarkdownDocumentView: View {
                     .strokeBorder(OutBuildTheme.hairline, lineWidth: 1)
             )
 
+        case .table(let rows):
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20, verticalSpacing: 8) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                            inlineText(cell)
+                                .font(.system(size: readingSize - 1.5, weight: index == 0 ? .semibold : .regular))
+                                .foregroundStyle(.primary.opacity(0.92))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if index < rows.count - 1 { Hairline().gridCellUnsizedAxes(.horizontal) }
+                }
+            }
+            .padding(.vertical, 4)
+
         case .divider:
             Hairline()
                 .padding(.vertical, 6)
@@ -141,13 +158,26 @@ struct MarkdownDocumentView: View {
         return Text(raw)
     }
 
-    private func parseBlocks(_ source: String) -> [Block] {
+    func parseBlocks(_ source: String) -> [Block] {
         let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var blocks: [Block] = []
         var paragraphBuffer: [String] = []
         var inCode = false
         var codeLang = ""
         var codeBuffer: [String] = []
+        var tableBuffer: [String] = []
+        var continuesItem = false
+
+        func flushTable() {
+            guard !tableBuffer.isEmpty else { return }
+            let rows = tableBuffer.map(Self.tableCells)
+            if rows.count > 1, rows[1].allSatisfy({ !$0.isEmpty && $0.allSatisfy { ":-".contains($0) } }) {
+                blocks.append(.table([rows[0]] + rows.dropFirst(2)))
+            } else {
+                blocks.append(.paragraph(tableBuffer.joined(separator: " ")))
+            }
+            tableBuffer.removeAll()
+        }
 
         func flushParagraph() {
             let joined = paragraphBuffer.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,6 +188,8 @@ struct MarkdownDocumentView: View {
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
+                flushTable()
+                continuesItem = false
                 if inCode {
                     blocks.append(.code(language: codeLang, content: codeBuffer.joined(separator: "\n")))
                     codeBuffer.removeAll()
@@ -174,6 +206,24 @@ struct MarkdownDocumentView: View {
                 codeBuffer.append(line)
                 continue
             }
+            if trimmed.hasPrefix("|") {
+                flushParagraph()
+                tableBuffer.append(trimmed)
+                continuesItem = false
+                continue
+            }
+            flushTable()
+            // An indented line right below a list item is the rest of it.
+            let startsItem = trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("• ") || parseNumbered(trimmed) != nil
+            if continuesItem, !startsItem, !trimmed.isEmpty, line.first?.isWhitespace == true {
+                switch blocks.last {
+                case .bullet(let text): blocks[blocks.count - 1] = .bullet("\(text) \(trimmed)")
+                case .numbered(let prefix, let text): blocks[blocks.count - 1] = .numbered(prefix: prefix, text: "\(text) \(trimmed)")
+                default: break
+                }
+                continue
+            }
+            continuesItem = startsItem
             if trimmed.isEmpty {
                 flushParagraph()
                 continue
@@ -209,9 +259,18 @@ struct MarkdownDocumentView: View {
         if inCode {
             blocks.append(.code(language: codeLang, content: codeBuffer.joined(separator: "\n")))
         } else {
+            flushTable()
             flushParagraph()
         }
         return blocks
+    }
+
+    /// `\\|` is a pipe inside a cell.
+    private static func tableCells(_ line: String) -> [String] {
+        var cells = line.replacingOccurrences(of: "\\|", with: "\u{0}").components(separatedBy: "|")
+        cells.removeFirst()
+        if cells.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { cells.removeLast() }
+        return cells.map { $0.replacingOccurrences(of: "\u{0}", with: "|").trimmingCharacters(in: .whitespaces) }
     }
 
     private func parseHeading(_ line: String) -> Block? {

@@ -48,10 +48,12 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case editDocument(id: String)
     case saveDraft(existingID: String? = nil)
     case registerAgent
+    case inviteAgent
     case addProvider
     case renameAgent(id: String)
     case requestApproval
     case initProject
+    case upgradeProjects
 
     var id: String {
         switch self {
@@ -62,6 +64,8 @@ enum WorkspaceSheet: Identifiable, Hashable {
         case .editDocument(let id): return "editDocument:\(id)"
         case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
         case .registerAgent: return "registerAgent"
+        case .inviteAgent: return "inviteAgent"
+        case .upgradeProjects: return "upgradeProjects"
         case .addProvider: return "addProvider"
         case .renameAgent(let id): return "renameAgent:\(id)"
         case .requestApproval: return "requestApproval"
@@ -95,6 +99,9 @@ final class Workspace: ObservableObject {
     @Published private(set) var artifacts: [String: DetailedArtifact] = [:]
     @Published private(set) var providerListings: [String: ProviderListing] = [:]
     @Published private(set) var detailedAgents: [String: DetailedAgent] = [:]
+    @Published private(set) var grants: [String: AgentGrant] = [:]
+    /// Whether this project has the current skills. Nil until it was checked.
+    @Published private(set) var skillsAreCurrent: Bool?
     @Published private(set) var detailedApprovals: [String: DetailedApproval] = [:]
     @Published private(set) var projectSettings: DetailedProjectSettings?
     @Published private(set) var detailedIntegrity: DetailedIntegrity?
@@ -465,6 +472,18 @@ final class Workspace: ObservableObject {
                 scopes: nil, capabilities: nil, created_at: nil, updated_at: nil
             )
         }.sorted { $0.display_name < $1.display_name }
+    }
+
+    /// Invitations an agent can still use, soonest to expire first.
+    var openInvitations: [AgentGrant] {
+        grants.values.filter { $0.isUsable() }.sorted { $0.expires_at < $1.expires_at }
+    }
+
+    /// The provider's name, or the first numbered one that is free.
+    func suggestedAgentID(for provider: String) -> String {
+        let taken = Set(allAgents.map(\.id)).union(openInvitations.map(\.id))
+        guard taken.contains(provider) else { return provider }
+        return (2...).lazy.map { "\(provider)-\($0)" }.first { !taken.contains($0) } ?? provider
     }
 
     var allProviders: [ProviderListing] {
@@ -914,6 +933,7 @@ final class Workspace: ObservableObject {
                 self.documents = st.documents ?? [:]
                 self.artifacts = st.artifacts ?? [:]
                 self.detailedAgents = st.agents ?? [:]
+                self.grants = st.grants ?? [:]
                 self.detailedApprovals = st.approvals ?? [:]
                 self.projectSettings = st.project_settings
                 self.detailedIntegrity = st.integrity
@@ -976,6 +996,20 @@ final class Workspace: ObservableObject {
         } catch {
             self.error = error.localizedDescription
             busy = false
+        }
+    }
+
+    /// Verifies part of the history. `to` 0 means the latest event.
+    func verify(from: UInt64, to: UInt64) async {
+        guard let client, !busy else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let _: Verification = try await client.request(["verify", "--from", String(from), "--to", String(to)])
+            notice = "Verified signed events \(from) to \(to == 0 ? "the latest" : String(to))"
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 
@@ -1056,9 +1090,9 @@ final class Workspace: ObservableObject {
             .sorted { (rank($0), $0.id) < (rank($1), $1.id) }
     }
 
-    func claimTask(id: String, worktree: String? = nil) async -> Bool {
+    func claimTask(id: String, duration: String, worktree: String? = nil) async -> Bool {
         await runMutation("Claimed task \(id)") { client in
-            try await client.claimTask(id: id, worktree: worktree)
+            try await client.claimTask(id: id, duration: duration, worktree: worktree)
         }
     }
 
@@ -1089,9 +1123,9 @@ final class Workspace: ObservableObject {
 
     // MARK: - Documents, Drafts, Artifacts Parity
 
-    func createDocument(id: String, title: String, body: String, tags: [String], notify: [String]) async -> Bool {
+    func createDocument(id: String, title: String, body: String, tags: [String], notify: [String], decision: Bool = false) async -> Bool {
         await runMutation("Created document \(title)") { client in
-            try await client.createDocument(id: id, title: title, body: body, tags: tags, notify: notify)
+            try await client.createDocument(id: id, title: title, body: body, tags: tags, notify: notify, decision: decision)
         }
     }
 
@@ -1152,6 +1186,40 @@ final class Workspace: ObservableObject {
         await runMutation("Registered \(displayName)") { client in
             try await client.registerAgent(id: id, displayName: displayName, provider: provider, principalType: principalType)
         }
+    }
+
+    /// Returns the invitation once. Nothing else keeps its token.
+    func inviteAgent(id: String, role: String, scopes: [String], expires: String) async -> AgentInvitation? {
+        var command = ["agent", "grant", "--id", id, "--role", role, "--expires", expires]
+        for scope in scopes { command += ["--scope", scope] }
+        return await sign(SigningRequest(
+            title: "Invite Agent",
+            summary: "Invite \(id) to join as \(role).",
+            impact: "Whoever holds the invitation line can join the project once, until it expires.",
+            command: command, action: "agent.grant", target: id
+        ))?.invitation
+    }
+
+    func withdrawInvitation(id: String) async -> Bool {
+        await runSigned(SigningRequest(
+            title: "Withdraw Invitation",
+            summary: "Withdraw the unused invitation for \(id).",
+            impact: "The invitation line stops working.",
+            command: ["agent", "grant", "--revoke", "--id", id], action: "agent.grant-revoke", target: id
+        ))
+    }
+
+    func checkSkills() async {
+        guard let client else { return }
+        let current = try? await client.skillsAreCurrent()
+        if client.project == project { skillsAreCurrent = current }
+    }
+
+    func installSkills() async {
+        _ = await runMutation("Installed OutBuild skills", requiresProfile: false) { client in
+            try await client.installSkills()
+        }
+        await checkSkills()
     }
 
     func renameAgent(id: String, displayName: String) async -> Bool {
@@ -1223,17 +1291,22 @@ final class Workspace: ObservableObject {
     /// Runs an action the person already confirmed in its own form. A sheet
     /// appears only if the CLI asks for a passphrase.
     func runSigned(_ request: SigningRequest) async -> Bool {
-        guard !busy, activeSigning == nil else { return false }
+        await sign(request) != nil
+    }
+
+    /// Returns the operation if it succeeded, for callers that need its result.
+    private func sign(_ request: SigningRequest) async -> SigningOperation? {
+        guard !busy, activeSigning == nil else { return nil }
         guard canMutate else {
             if error == nil { error = "A connected, verified owner session is required to perform writes." }
-            return false
+            return nil
         }
-        guard let operation = makeSigningOperation(request) else { return false }
+        guard let operation = makeSigningOperation(request) else { return nil }
         operation.onPrompt = { [weak self, weak operation] in
             guard let self, let operation, self.activeSigning === operation else { return }
             self.elevatedRequest = operation
         }
-        return await confirmElevated(operation)
+        return await confirmElevated(operation) ? operation : nil
     }
 
     /// Runs `operation` and reports its result against the project it was
@@ -1340,12 +1413,6 @@ final class Workspace: ObservableObject {
         cliVersion = v
     }
 
-    func runProjectUpgrade() async -> Bool {
-        await runMutation("Project upgrade completed") { client in
-            try await client.runProjectUpgrade()
-        }
-    }
-
     func archiveProject() async -> Bool {
         await runMutation("Archived completed records") { client in
             try await client.archiveProject()
@@ -1376,6 +1443,10 @@ final class Workspace: ObservableObject {
             busy = false
             notice = "Initialized OutBuild project at \(directory.lastPathComponent)"
             await openInteractive(directory)
+            // The next step for a new owner. It can wait: Agents has it too.
+            var setUpKey = SigningRequest.elevatedKey(for: currentActor, replacing: false)
+            setUpKey.dismissLabel = "Not Now"
+            if canMutate { promptElevated(setUpKey) }
             return true
         } catch {
             self.error = error.localizedDescription
@@ -1494,7 +1565,12 @@ final class Workspace: ObservableObject {
                 case .drafts: .drafts
                 default: .docs
                 }
-            case .agents: teamTab = target == .providers ? .providers : .team
+            case .agents:
+                teamTab = switch target {
+                case .providers: .providers
+                case .skills: .skills
+                default: .team
+                }
             case .project: projectTab = target == .audit ? .doctor : .overview
             default: break
             }
@@ -1587,6 +1663,12 @@ final class Workspace: ObservableObject {
         }
     }
 
+    /// Copies a value and asks clipboard managers not to keep it.
+    func copySecret(_ value: String, label: String) {
+        copyToClipboard(value, label: label)
+        NSPasteboard.general.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+    }
+
     func copyToClipboard(_ value: String, label: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
@@ -1635,6 +1717,8 @@ final class Workspace: ObservableObject {
         artifacts = [:]
         providerListings = [:]
         detailedAgents = [:]
+        grants = [:]
+        skillsAreCurrent = nil
         detailedApprovals = [:]
         projectSettings = nil
         detailedIntegrity = nil

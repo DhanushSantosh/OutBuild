@@ -167,6 +167,25 @@ final class SigningTests: XCTestCase {
         guard case .unknown = try await outcome(usable, history: "other") else { return XCTFail("not in history") }
     }
 
+    /// The invitation line has no second copy, so losing it is not a success.
+    func testAnInvitationCarriesItsLineOrSaysItWasLost() async throws {
+        let request = SigningRequest(title: "Invite", summary: "", impact: "", command: ["agent", "grant", "--id", "codex"], action: "agent.grant", target: "codex")
+        let start = "action=agent.grant; target=codex; prompt passphrase 1; submitting; "
+        let grant = #"{"agent_id":"codex","role":"REVIEWER","scopes":null,"expires_at":"2030-01-02T03:04:05Z","token":"t","env":["OUTBUILD_ACTOR='codex'","OUTBUILD_JOIN_TOKEN='t'"]}"#
+        let issued = try operation(start + "ok '\(grant.replacingOccurrences(of: "'", with: #"'\''"#))'", request: request)
+        let outcome = await drive(issued, answers: [Self.secret])
+        XCTAssertEqual(outcome, .succeeded)
+        XCTAssertEqual(issued.invitation?.launchLine, "export OUTBUILD_ACTOR='codex' OUTBUILD_JOIN_TOKEN='t'")
+        XCTAssertNotNil(issued.invitation?.expiresDate)
+
+        for lost in ["kill -9 $$", "ok"] {
+            let operation = try operation(start + lost, request: request, history: "key-1")
+            guard case .unknown(let message) = await drive(operation, answers: [Self.secret]) else { return XCTFail(lost) }
+            XCTAssertTrue(message.contains("Withdraw the invitation"))
+            XCTAssertNil(operation.invitation)
+        }
+    }
+
     func testAnOlderOrNewerCLIIsRefused() async throws {
         for (protocols, advice) in [("", "Update the CLI"), (#","prompt_protocols":[2]"#, "Update the app")] {
             let outcome = await drive(try operation("prompt passphrase 1", protocols: protocols), answers: [Self.secret])
@@ -264,13 +283,26 @@ final class SigningTests: XCTestCase {
         }
         XCTAssertEqual(workspace.status?.agents["codex-signing"]?.status, "SUSPENDED")
 
+        let inviting = Task { await workspace.inviteAgent(id: "claude", role: "Reviewer", scopes: ["docs"], expires: "1h") }
+        await answer(try await eventually { workspace.elevatedRequest }, [Self.secret])
+        let result = await inviting.value
+        let invitation = try XCTUnwrap(result, workspace.error ?? "")
+        XCTAssertTrue(invitation.launchLine.contains("OUTBUILD_JOIN_TOKEN="))
+        try await eventually { workspace.openInvitations.first?.agent_id == "claude" ? true : nil }
+        XCTAssertEqual(workspace.suggestedAgentID(for: "claude"), "claude-2")
+        let withdrawing = Task { await workspace.withdrawInvitation(id: "claude") }
+        await answer(try await eventually { workspace.elevatedRequest }, [Self.secret])
+        let withdrawn = await withdrawing.value
+        XCTAssertTrue(withdrawn, workspace.error ?? "")
+        try await eventually { workspace.openInvitations.isEmpty ? true : nil }
+
         let replaced = try await sign(elevate, ["second value", "second value", Self.secret])
         XCTAssertTrue(replaced, workspace.error ?? "")
         struct KeyStatus: Decodable, Sendable { let registered: Bool, ready: Bool, public_key: String? }
         let key: KeyStatus = try await client.request(["agent", "elevate-key", "--check"])
         XCTAssertTrue(key.registered && key.ready)
         let finalCount = try await events()
-        XCTAssertEqual(finalCount, before + 5)
+        XCTAssertEqual(finalCount, before + 7)
 
         let delete = SigningRequest(title: "Delete", summary: "", impact: "", command: ["project", "delete"], action: "project.delete", target: nil, destructive: true)
         let deleted = try await sign(delete, [client.project.lastPathComponent, "second value"])
@@ -315,6 +347,7 @@ final class SigningTests: XCTestCase {
         } while !remaining.isEmpty
     }
 
+    @discardableResult
     private func eventually<T>(_ value: () -> T?) async throws -> T {
         for _ in 0..<1000 {
             if let value = value() { return value }

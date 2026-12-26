@@ -168,7 +168,7 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertEqual(pages.map(\.rawValue), [
             "Overview", "My work", "Blockers", "Approvals", "Tasks", "Documents",
             "Contracts & decisions", "Artifacts", "Drafts", "Archive search",
-            "Agents", "Providers", "Inbox", "Activity", "Project settings", "Audit & health"
+            "Agents", "Providers", "Skills", "Inbox", "Activity", "Project settings", "Audit & health"
         ])
         for page in pages {
             workspace.jump(to: .page(page))

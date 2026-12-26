@@ -183,7 +183,7 @@ struct SigningSheet: View {
         HStack {
             switch operation.phase {
             case .review:
-                Button("Cancel") { workspace.closeElevated(operation) }
+                Button(request.dismissLabel) { workspace.closeElevated(operation) }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Continue") { Task { await workspace.confirmElevated(operation) } }

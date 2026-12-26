@@ -36,6 +36,8 @@ struct WorkspaceSheetRouter: View {
             SaveDraftSheet(workspace: workspace, existing: workspace.drafts.first(where: { $0.id == id }))
         case .registerAgent:
             RegisterAgentSheet(workspace: workspace)
+        case .inviteAgent:
+            InviteAgentSheet(workspace: workspace)
         case .addProvider:
             AddProviderSheet(workspace: workspace)
         case .renameAgent(let id):
@@ -46,6 +48,8 @@ struct WorkspaceSheetRouter: View {
             RequestApprovalSheet(workspace: workspace)
         case .initProject:
             InitProjectSheet(workspace: workspace)
+        case .upgradeProjects:
+            UpgradeProjectsSheet()
         }
     }
 }
@@ -256,6 +260,7 @@ private struct DocumentEditorSheet: View {
     @State private var bodyText: String
     @State private var tags: String
     @State private var notifyText = ""
+    @State private var isDecision: Bool
 
     init(workspace: Workspace, existing: GovernedDocument?) {
         self.workspace = workspace
@@ -263,7 +268,8 @@ private struct DocumentEditorSheet: View {
         _id = State(initialValue: existing?.id ?? "")
         _title = State(initialValue: existing?.title ?? "")
         _bodyText = State(initialValue: existing?.cleanBody ?? "")
-        _tags = State(initialValue: existing?.tagList.joined(separator: ", ") ?? (workspace.documentMode == .decisions ? "decision" : ""))
+        _tags = State(initialValue: existing?.tagList.joined(separator: ", ") ?? "")
+        _isDecision = State(initialValue: workspace.documentMode == .decisions)
     }
 
     var body: some View {
@@ -281,6 +287,7 @@ private struct DocumentEditorSheet: View {
                     TextField("Title", text: $title)
                     TextField("Tags (comma-separated)", text: $tags)
                     if existing == nil {
+                        Toggle("Record as a decision", isOn: $isDecision)
                         TextField("Notify actors for acknowledgement (optional)", text: $notifyText)
                     }
                 }
@@ -315,7 +322,8 @@ private struct DocumentEditorSheet: View {
                             title: title.trimmingCharacters(in: .whitespaces),
                             body: bodyText,
                             tags: tagList,
-                            notify: notifyList
+                            notify: notifyList,
+                            decision: isDecision
                         )
                     }
                     if ok { dismiss() }
@@ -396,14 +404,7 @@ private struct RegisterAgentSheet: View {
                         Text("Human").tag("HUMAN")
                     }
                     if principalType == "AGENT" {
-                        Picker("Provider", selection: $provider) {
-                            ForEach(["claude", "codex", "opencode"], id: \.self) { name in
-                                Text(name == "opencode" ? "OpenCode" : name.capitalized).tag(name)
-                            }
-                            ForEach(workspace.allProviders.filter { !$0.isBuiltIn && $0.status == "ACTIVE" }) { custom in
-                                Text(custom.display_name ?? custom.name).tag(custom.name)
-                            }
-                        }
+                        ProviderPicker(workspace: workspace, selection: $provider)
                         HStack {
                             ProviderMark(actor: provider)
                             Text("Start the actor ID with \(provider)-").foregroundStyle(.secondary)
@@ -558,7 +559,7 @@ private struct InitProjectSheet: View {
 
 // MARK: - Shared Sheet Chrome
 
-private struct SheetHeader: View {
+struct SheetHeader: View {
     let title: String
     let subtitle: String
 
@@ -576,7 +577,7 @@ private struct SheetHeader: View {
     }
 }
 
-private struct SheetFooter: View {
+struct SheetFooter: View {
     let primaryLabel: String
     let disabled: Bool
     let onCancel: () -> Void

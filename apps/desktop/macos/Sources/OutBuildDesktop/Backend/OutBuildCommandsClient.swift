@@ -123,8 +123,8 @@ extension OutBuildClient {
         try await request(["task", "offer", "--id", id, "--to", actor, "--expires-in", expiresIn])
     }
 
-    func claimTask(id: String, worktree: String? = nil) async throws -> AnyJSON {
-        var args = ["task", "claim", "--id", id]
+    func claimTask(id: String, duration: String, worktree: String?) async throws -> AnyJSON {
+        var args = ["task", "claim", "--id", id, "--duration", duration]
         if let worktree, !worktree.isEmpty { args += ["--worktree", worktree] }
         return try await request(args)
     }
@@ -162,8 +162,9 @@ extension OutBuildClient {
 
     // MARK: Documents, Drafts, Artifacts
 
-    func createDocument(id: String, title: String, body: String, tags: [String], notify: [String]) async throws -> AnyJSON {
+    func createDocument(id: String, title: String, body: String, tags: [String], notify: [String], decision: Bool) async throws -> AnyJSON {
         var args = ["document", "create", "--title", title, "--body", body]
+        if decision { args.append("--decision") }
         if !id.isEmpty { args += ["--id", id] }
         for t in tags where !t.isEmpty { args += ["--tag", t] }
         for n in notify where !n.isEmpty { args += ["--notify", n] }
@@ -210,6 +211,33 @@ extension OutBuildClient {
         return try await request(args)
     }
 
+    // MARK: Skills
+
+    func fetchSkills() async throws -> [AgentSkill] {
+        try await request(["skill", "list"])
+    }
+
+    func fetchSkillContent(_ name: String) async throws -> String {
+        struct Skill: Decodable, Sendable { let content: String }
+        let skill: Skill = try await request(["skill", "show", name])
+        return skill.content
+    }
+
+    /// `skill install --check` fails with VALIDATION when a skill is missing or
+    /// out of date.
+    func skillsAreCurrent() async throws -> Bool {
+        do {
+            let _: AnyJSON = try await request(["skill", "install", "--check"])
+            return true
+        } catch let failure as Failure where failure.code == "VALIDATION" {
+            return false
+        }
+    }
+
+    func installSkills() async throws -> AnyJSON {
+        try await request(["skill", "install"])
+    }
+
     // MARK: Approvals
 
     func requestApproval(action: String, tier: String, reason: String, affected: [String], expiresIn: String = "24h") async throws -> AnyJSON {
@@ -240,10 +268,6 @@ extension OutBuildClient {
 
     func fetchUpgradePlan() async throws -> AnyJSON {
         try await request(["project", "upgrade", "plan"])
-    }
-
-    func runProjectUpgrade() async throws -> AnyJSON {
-        try await request(["project", "upgrade"])
     }
 
     func archiveProject() async throws -> AnyJSON {
@@ -405,16 +429,62 @@ enum OutBuildSystemClient {
         return result.stdout
     }
 
-    static func checkForCLIUpdate() async throws -> String {
-        let result = try await runRaw(arguments: ["update"])
-        let combined = [result.stdout, result.stderr]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
-        if result.status != 0 {
-            throw OutBuildClient.Failure(message: combined.isEmpty ? "Update check failed." : combined)
+    /// Asks whether a newer release exists. `--check` matters: `update --json`
+    /// on its own installs without asking (RFC 0054).
+    static func checkForUpdate(channel: String, executable: URL = OutBuildClient.installedCLI) async throws -> CLIRelease {
+        let raw = try await runRaw(
+            executable: executable,
+            arguments: ["--json", "--non-interactive", "update", "--check", "--channel", channel], timeout: 30
+        )
+        do {
+            return try OutBuildClient.decode(raw).value
+        } catch let failure as OutBuildClient.Failure where failure.message.contains("unknown flag: --check") {
+            throw OutBuildClient.Failure(message: "This CLI is too old to update from the app. Install the current release from docs.outbuild.dev.")
         }
-        return combined.isEmpty ? "CLI is up to date." : combined
+    }
+
+    /// Installs exactly the release that was shown, and leaves projects alone.
+    /// It has no time limit here, so it is never stopped halfway. The CLI has
+    /// its own.
+    static func installUpdate(_ release: CLIRelease, executable: URL = OutBuildClient.installedCLI) async throws {
+        let raw = try await runRaw(
+            executable: executable,
+            arguments: ["--json", "--non-interactive", "update", "--version", release.latest, "--skip-project-upgrade"]
+        )
+        let _: AnyJSON = try OutBuildClient.decode(raw).value
+    }
+
+    static func upgradePlan(for project: URL, executable: URL = OutBuildClient.installedCLI) async throws -> ProjectUpgradePlan {
+        struct Plans: Decodable, Sendable { let projects: [ProjectUpgradePlan] }
+        let raw = try await runRaw(
+            executable: executable,
+            arguments: ["--project", project.path, "--json", "--non-interactive", "project", "upgrade", "plan"],
+            workingDirectory: project, timeout: 30
+        )
+        let plans: Plans
+        do {
+            plans = try OutBuildClient.decode(raw).value
+        } catch is DecodingError {
+            throw OutBuildClient.Failure(message: "This app needs a newer CLI to upgrade projects.")
+        }
+        guard let plan = plans.projects.first else {
+            throw OutBuildClient.Failure(message: "OutBuild returned no upgrade plan for this project.")
+        }
+        return plan
+    }
+
+    /// Applies the plan the person approved and no other. The CLI compares it
+    /// again under its own lock and answers UPGRADE_PLAN_CHANGED if anything in
+    /// it differs. It has no time limit, so it is never stopped halfway.
+    static func upgradeProject(
+        at project: URL, plan: ProjectUpgradePlan, executable: URL = OutBuildClient.installedCLI
+    ) async throws {
+        let raw = try await runRaw(
+            executable: executable,
+            arguments: ["--project", project.path, "--json", "--non-interactive", "project", "upgrade", "--plan", plan.digest],
+            workingDirectory: project
+        )
+        let _: AnyJSON = try OutBuildClient.decode(raw).value
     }
 
     private struct GlobalEnvelope<T: Decodable>: Decodable {

@@ -21,6 +21,11 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   needs the shared authority token. That access covers only its project, and
   ends when the agent is suspended or revoked. Several agents can join one
   checkout without depending on each other's access.
+- The Mac app takes the elevated-key passphrase itself. Approving, activating,
+  revoking, renaming, suspending, provider changes, setting up or replacing the
+  elevated key, and deleting a project no longer need Terminal.
+- Error codes `PASSPHRASE_REJECTED` and `ELEVATED_KEY_NOT_STORED`, and
+  `prompt_protocols` in `version --json`.
 
 ### Changed (tasks)
 - `task review` names a reviewer. For a non-ROUTINE task, or when the project
@@ -40,6 +45,11 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   as a project grows.
 
 ### Fixed
+- A failed save while registering or replacing an elevated key could leave the
+  project expecting a key nobody had. The new key is now saved before the request
+  is sent, and an interrupted setup finishes with the next owner action.
+- `project delete` stops if the project's folder, ID, mode or authority changes
+  after it was confirmed.
 - Team history and idempotent replies use UTC. History searches use the same
   UTC timestamps as the displayed results, including results from older caches.
 - `outbuild profile use` accepts either a positional profile name or `--name`.

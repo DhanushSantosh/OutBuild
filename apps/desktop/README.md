@@ -32,9 +32,10 @@ Glass controls on supported macOS versions.
   commits events. The native apps handle no private keys.
 - Read project status, open ACTIONs, work ownership and pending approvals
   through the shared workspace contract. An acknowledgement uses
-  `message ack` and shows its signed receipt. The app can pass privileged
-  commands to the installed CLI in Terminal for interactive signing. The CLI
-  and authority enforce the operation's role and signing requirements.
+  `message ack` and shows its signed receipt. On macOS, owner actions are
+  confirmed in the app. When the CLI asks for the elevated-key passphrase, the
+  app shows a field and passes the answer to the CLI. The CLI and authority
+  enforce the operation's role and signing requirements.
 - Show failures from disconnected or stale data. A verified Team cache remains
   readable during an outage, with governed writes disabled until the authority
   is reachable. Project switching resolves the new owner independently.

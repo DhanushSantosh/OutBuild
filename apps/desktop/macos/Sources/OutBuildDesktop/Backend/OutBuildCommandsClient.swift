@@ -210,27 +210,6 @@ extension OutBuildClient {
         return try await request(args)
     }
 
-    func renameAgent(id: String, displayName: String) async throws -> AnyJSON {
-        try await request(["agent", "rename", "--id", id, "--display-name", displayName])
-    }
-
-    func suspendAgent(id: String) async throws -> AnyJSON {
-        try await request(["agent", "suspend", "--id", id])
-    }
-
-    func addProvider(name: String, displayName: String, description: String) async throws -> AnyJSON {
-        var args = ["provider", "add", name]
-        if !displayName.isEmpty { args += ["--display-name", displayName] }
-        if !description.isEmpty { args += ["--description", description] }
-        return try await request(args)
-    }
-
-    func retireProvider(name: String, reason: String) async throws -> AnyJSON {
-        var args = ["provider", "retire", name]
-        if !reason.isEmpty { args += ["--reason", reason] }
-        return try await request(args)
-    }
-
     // MARK: Approvals
 
     func requestApproval(action: String, tier: String, reason: String, affected: [String], expiresIn: String = "24h") async throws -> AnyJSON {
@@ -381,6 +360,9 @@ enum OutBuildSystemClient {
         let go: String?
         let os: String?
         let arch: String?
+        /// Versions of the structured prompt protocol (RFC 0054). A CLI that
+        /// predates it reports none.
+        var prompt_protocols: [Int]? = nil
 
         struct Detail: Identifiable, Equatable {
             let label: String

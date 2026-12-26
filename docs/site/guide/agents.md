@@ -140,10 +140,11 @@ A human principal can register a separate passphrase-protected signing key:
 outbuild --actor owner agent elevate-key
 ```
 
-Elevated-key registration is CLI-only so an unattended MCP client cannot
-enroll one. When configured, the key is required for sensitive identity
+Register the key in the CLI or in the Mac app, under **Team**, with your own
+entry's **Set Up My Elevated Key…**. MCP cannot register one, so an unattended
+client cannot enroll itself. When configured, the key is required for sensitive identity
 operations and human-tier approvals; human operators can enter its passphrase
-in the corresponding CLI prompt or masked TUI form. Replacing an enrolled
+in the CLI prompt, the masked TUI form or the Mac app. Replacing an enrolled
 key requires its current passphrase. Before enrollment, older projects may
 still authorize sensitive actions with the primary credential. Do not give the passphrase
 to an agent or put it in a message.

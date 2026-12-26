@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -135,7 +134,7 @@ var dangerZoneForm = &ActionForm{
 	// state machine's own storage. Dispatch is the only escape hatch that
 	// fits.
 	Dispatch: func(m Model, v []string, passphrase string) (tea.Model, tea.Cmd) {
-		result, err := m.svc.DeleteProject(m.actor, passphrase, v[0])
+		result, err := m.svc.DeleteProject(m.actor, passphrase, v[0], m.deletionTarget)
 		if err != nil {
 			m.err = err
 			return m, nil
@@ -158,7 +157,15 @@ func (m Model) openDangerZoneForm() (tea.Model, tea.Cmd) {
 	// system without the operator having typed anything at all, defeating
 	// the entire point of asking.
 	if m.svc != nil && len(opened.inputs) > 0 {
-		opened.inputs[0].Placeholder = filepath.Base(m.svc.Store.Root)
+		target, err := m.svc.DeletionTarget()
+		if err != nil {
+			m.err = err
+			return m, nil
+		}
+		// Submitting deletes this project or, if its details have changed by
+		// then, nothing (RFC 0054).
+		opened.deletionTarget = target
+		opened.inputs[0].Placeholder = target.DirectoryName
 	}
 	return opened, cmd
 }

@@ -334,9 +334,7 @@ struct WorkspaceRootView: View {
         .sheet(item: $workspace.selectedCLICommand) { command in
             CommandDetailView(workspace: workspace, command: command)
         }
-        .sheet(item: $workspace.elevatedRequest) { req in
-            ElevatedConfirmationSheet(workspace: workspace, request: req)
-        }
+        .signingSheet(workspace, over: false)
         .alert(
             "Remove \"\(railPendingRemoval?.name ?? "Project")\" from OutBuild?",
             isPresented: Binding(

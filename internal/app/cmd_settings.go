@@ -233,6 +233,7 @@ func (c *cli) profileCmd() *cobra.Command {
 				removedNames = append(removedNames, p.Name)
 				actors[p.Actor] = struct{}{}
 				actors[identity.ElevatedActor(p.Actor)] = struct{}{}
+				actors[identity.PendingElevatedActor(p.Actor)] = struct{}{}
 			}
 			cachePurged := false
 			cachePath := strings.TrimSpace(os.Getenv("OUTBUILD_CACHE_PATH"))

@@ -15,7 +15,9 @@ struct WorkspaceSheetRouter: View {
                 }.frame(maxHeight: 74)
             }
             content
-        }.interactiveDismissDisabled(workspace.busy)
+        }
+        .interactiveDismissDisabled(workspace.busy || workspace.activeSigning != nil)
+        .signingSheet(workspace, over: true)
     }
 
     @ViewBuilder private var content: some View {
@@ -36,110 +38,15 @@ struct WorkspaceSheetRouter: View {
             RegisterAgentSheet(workspace: workspace)
         case .addProvider:
             AddProviderSheet(workspace: workspace)
+        case .renameAgent(let id):
+            if let agent = workspace.detailedAgents[id] {
+                RenameAgentSheet(workspace: workspace, agent: agent)
+            }
         case .requestApproval:
             RequestApprovalSheet(workspace: workspace)
         case .initProject:
             InitProjectSheet(workspace: workspace)
         }
-    }
-}
-
-// MARK: - Elevated Signer Confirmation Sheet (All 8 Privileged Commands)
-
-struct ElevatedConfirmationSheet: View {
-    @ObservedObject var workspace: Workspace
-    let request: ElevatedOperationRequest
-    @Environment(\.dismiss) private var dismiss
-
-    private var commandString: String {
-        guard let project = workspace.project else { return "ob " + request.command.joined(separator: " ") }
-        return ManagedProcessController.shellCommandString(project: project, profile: workspace.selectedProfile, command: request.command)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                Image(systemName: request.destructive ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(request.destructive ? OutBuildTheme.halted : OutBuildTheme.caution)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(request.title)
-                        .font(.system(size: 16, weight: .semibold))
-                    Text("Signing as \(workspace.currentActor) · \(workspace.project?.lastPathComponent ?? "No project")")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Text(request.summary)
-                .font(.system(size: 13))
-                .foregroundStyle(.primary.opacity(0.9))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Impact")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(request.impact)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Signed CLI Command")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Copy") {
-                        workspace.copyToClipboard(commandString, label: "command")
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(OutBuildTheme.signal)
-                }
-                Text(commandString)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-
-            Text("Private keys and passphrases never enter OutBuild Desktop. If your elevated key requires interactive verification, use Sign in Terminal.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.tertiary)
-
-            HStack {
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Sign in Terminal") {
-                    Task {
-                        if await workspace.launchElevatedInTerminal(request) { dismiss() }
-                    }
-                }
-                .outbuildGlassButton(prominent: false)
-                .disabled(!workspace.canMutate)
-
-                Button(request.destructive ? "Confirm & Execute" : "Execute Now") {
-                    Task {
-                        let ok = await workspace.executeElevatedDirect(request)
-                        if ok { dismiss() }
-                    }
-                }
-                .outbuildGlassButton(prominent: true, tint: request.destructive ? OutBuildTheme.halted : OutBuildTheme.signal)
-                .disabled(!workspace.canMutate)
-            }
-
-            if let error = workspace.error {
-                Label(error, systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.updatesFrequently)
-            }
-        }
-        .padding(OutBuildMetrics.sheet)
-        .frame(width: 500)
     }
 }
 
@@ -539,7 +446,7 @@ private struct AddProviderSheet: View {
             }
             .formStyle(.grouped)
 
-            SheetFooter(primaryLabel: "Add Provider", disabled: name.isEmpty || workspace.busy, onCancel: { dismiss() }) {
+            SheetFooter(primaryLabel: "Add Provider", disabled: name.isEmpty || !workspace.canMutate, onCancel: { dismiss() }) {
                 Task {
                     if await workspace.addProvider(name: name.lowercased(), displayName: displayName, description: description) {
                         dismiss()

@@ -150,14 +150,13 @@ func (c *cli) agentCmd() *cobra.Command {
 		}
 		return c.emit("agent.rotate-key", v)
 	}}
-	// elevate-key is deliberately CLI-only: it exists to prove a human typed
-	// a passphrase into a real terminal, which is meaningless to expose over
-	// MCP (an agent connection has no interactive terminal to answer the
-	// prompt with in the first place). See docs/governance.md for what this
+	// elevate-key exists to prove a human typed a passphrase, in a terminal or
+	// in the Mac app's own field (RFC 0054). It is never exposed over MCP: an
+	// agent connection has nowhere for a human to type one. See docs/governance.md for what this
 	// closes: a locally-running agent can otherwise sign anything with the
 	// primary key exactly as if it were the human, indistinguishably.
 	elevate := &cobra.Command{Use: "elevate-key", Args: cobra.NoArgs, Short: "Register a passphrase-protected key for sensitive identity and HUMAN-approval actions", RunE: func(cmd *cobra.Command, args []string) error {
-		passphrase, e := promptNewPassphrase(c.actor)
+		passphrase, e := c.newPassphrase()
 		if e != nil {
 			return e
 		}

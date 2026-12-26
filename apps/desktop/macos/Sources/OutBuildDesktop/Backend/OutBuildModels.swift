@@ -353,6 +353,7 @@ struct HistoryEntry: Decodable, Identifiable, Hashable, Sendable {
         let entity_id: String?
         let payload: AnyJSON?
         let hash: String?
+        let idempotency_key: String?
     }
 
     struct AuthorityReceipt: Decodable, Hashable, Sendable {
@@ -554,15 +555,6 @@ struct InboxEntry: Identifiable, Hashable {
     let isUnread: Bool
     let date: Date?
     let taskID: String?
-}
-
-struct ElevatedOperationRequest: Identifiable, Hashable {
-    let id = UUID()
-    let title: String
-    let summary: String
-    let impact: String
-    let command: [String]
-    let destructive: Bool
 }
 
 struct ManagedProcessEntry: Identifiable, Hashable {

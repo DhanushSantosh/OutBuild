@@ -42,6 +42,9 @@ type Service struct {
 	// transitions then fail with a clear error rather than silently
 	// falling back to the actor's unprotected primary key.
 	PassphrasePrompt func(actor string) (string, error)
+	// Signing, when set, replaces PassphrasePrompt and is told what each
+	// request is for (RFC 0054).
+	Signing SigningSession
 	// CheckSigner authorizes the caller context before any signing key is loaded.
 	CheckSigner func(actor string, registering model.PrincipalType) error
 	// Draft writes bypass signed events but still require a valid session.
@@ -411,11 +414,11 @@ func (s *Service) elevateCredentialIfNeeded(
 	if !protocol.RequiresElevatedKey(st, actor, typ, id, payload) {
 		return primary, nil
 	}
-	elevated, err := s.Store.Credentials.Get(cfg.ProjectID, identity.ElevatedActor(actor))
+	elevated, err := s.elevatedCredential(cfg.ProjectID, actor)
 	if err != nil {
 		return primary, nil
 	}
-	return s.decryptElevatedKey(elevated, actor, fmt.Sprintf("%s for %s", typ, actor), overridePassphrase)
+	return s.decryptElevatedKey(elevated, SigningContext{ProjectID: cfg.ProjectID, Actor: actor, Action: typ, Target: id}, fmt.Sprintf("%s for %s", typ, actor), overridePassphrase)
 }
 
 // decryptElevatedKey decrypts an already-resolved elevated credential --
@@ -431,17 +434,24 @@ func (s *Service) elevateCredentialIfNeeded(
 // (a caller that already collected it through its own UI, e.g. the TUI's
 // masked form field, rather than a separate terminal prompt racing
 // bubbletea's raw-mode stdin).
-func (s *Service) decryptElevatedKey(elevated identity.Credential, actor, context, overridePassphrase string) (identity.Credential, error) {
+func (s *Service) decryptElevatedKey(elevated identity.Credential, request SigningContext, context, overridePassphrase string) (identity.Credential, error) {
 	if !elevated.Encrypted {
 		return elevated, nil
 	}
 	if overridePassphrase != "" {
 		return elevated.Decrypted(overridePassphrase)
 	}
+	if s.Signing != nil {
+		passphrase, err := s.Signing.Passphrase(request)
+		if err != nil {
+			return identity.Credential{}, err
+		}
+		return elevated.Decrypted(passphrase)
+	}
 	if s.PassphrasePrompt == nil {
 		return identity.Credential{}, fmt.Errorf("%s requires the elevated key, but no passphrase prompt is available in this context", context)
 	}
-	passphrase, err := s.PassphrasePrompt(actor)
+	passphrase, err := s.PassphrasePrompt(request.Actor)
 	if err != nil {
 		return identity.Credential{}, err
 	}
@@ -468,6 +478,9 @@ func (s *Service) executeRemoteWithCredential(
 		command.PublicKey = credential.PublicKey
 	}
 	if err = command.Sign(credential.PrivateKey); err != nil {
+		return model.Event{}, err
+	}
+	if err = s.announce(command); err != nil {
 		return model.Event{}, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
@@ -728,6 +741,9 @@ func (s *Service) RotateKey(actor string) (model.Event, error) {
 	if encodeErr = command.Sign(old.PrivateKey); encodeErr != nil {
 		return model.Event{}, encodeErr
 	}
+	if encodeErr = s.announce(command); encodeErr != nil {
+		return model.Event{}, encodeErr
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), controlplane.DefaultRequestTimeout)
 	defer cancel()
 	remoteEvent, metadata, remoteErr := s.remote.Command(ctx, command)
@@ -751,6 +767,10 @@ func (s *Service) RotateKey(actor string) (model.Event, error) {
 // ElevateKey enrolls a passphrase-protected signing key. The first key is
 // authorized by the primary credential. Replacement requires access to the
 // currently registered elevated key and its passphrase.
+//
+// The new key is saved in a pending slot before the request is sent, and the
+// current key is replaced only after the event commits (RFC 0054). Both steps
+// run under the same per-actor lock as Join.
 func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 	if err := s.authorizeSigner(actor, "agent.elevate-key"); err != nil {
 		return model.Event{}, err
@@ -768,12 +788,12 @@ func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 	if existingKey == "" {
 		signer, e = identity.ResolveCredential(s.Store.Credentials, cfg.ProjectID, actor)
 	} else {
-		signer, e = s.Store.Credentials.Get(cfg.ProjectID, identity.ElevatedActor(actor))
+		signer, e = s.elevatedCredential(cfg.ProjectID, actor)
 		if e == nil {
 			if signer.PublicKey != existingKey {
 				return model.Event{}, fmt.Errorf("the stored elevated key for %q does not match this project's current key", actor)
 			}
-			signer, e = s.decryptElevatedKey(signer, actor, "replacing the current elevated key", "")
+			signer, e = s.decryptElevatedKey(signer, SigningContext{ProjectID: cfg.ProjectID, Actor: actor, Action: "agent.elevate-key", Target: actor}, "replacing the current elevated key", "")
 		}
 	}
 	if e != nil {
@@ -783,15 +803,23 @@ func (s *Service) ElevateKey(actor, passphrase string) (model.Event, error) {
 	if e != nil {
 		return model.Event{}, e
 	}
+	unlock, e := identity.LockCredential(cfg.ProjectID, actor)
+	if e != nil {
+		return model.Event{}, fmt.Errorf("lock %s's key: %w", actor, e)
+	}
+	defer unlock()
+	if e = s.savePendingElevatedKey(actor, existingKey, elevated); e != nil {
+		return model.Event{}, e
+	}
 	payload := model.AgentElevatedKeyRegistered{PublicKey: elevated.PublicKey}
 	event, e := s.executeRemoteWithCredential(cfg, actor, "agent.elevate-key", actor, payload, signer, 0)
 	if e != nil {
+		if definitelyNotCommitted(e) {
+			_ = s.Store.Credentials.Delete(cfg.ProjectID, identity.PendingElevatedActor(actor))
+		}
 		return model.Event{}, e
 	}
-	if e = s.Store.Credentials.Put(elevated); e != nil {
-		return event, fmt.Errorf("elevated key recorded but could not be stored locally: %w", e)
-	}
-	return event, nil
+	return event, s.confirmElevatedKey(cfg.ProjectID, actor, elevated.PublicKey)
 }
 
 // DeleteProjectResult reports exactly what DeleteProject did, itemized --
@@ -843,12 +871,15 @@ func ambiguousDeleteResult(err error) bool {
 		(controlErr.Code == controlplane.CodeOffline || controlErr.Code == controlplane.CodeUnavailable)
 }
 
-func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) (DeleteProjectResult, error) {
+func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string, confirmed DeletionTarget) (DeleteProjectResult, error) {
 	if err := s.authorizeSigner(actor, "project.delete"); err != nil {
 		return DeleteProjectResult{}, err
 	}
 	cfg, err := s.Store.Config()
 	if err != nil {
+		return DeleteProjectResult{}, err
+	}
+	if err = s.requireUnchangedTarget(confirmed); err != nil {
 		return DeleteProjectResult{}, err
 	}
 	result := DeleteProjectResult{ProjectID: cfg.ProjectID, RuntimeMode: cfg.RuntimeMode}
@@ -859,17 +890,22 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 	if state.Agents[actor].Role != model.RoleOwner {
 		return DeleteProjectResult{}, fmt.Errorf("project delete: only the project owner can delete a project (actor: %s)", actor)
 	}
-	directoryName := filepath.Base(s.Store.Root)
+	directoryName := confirmed.DirectoryName
 	if confirmDirectoryName != directoryName {
 		return DeleteProjectResult{}, fmt.Errorf("project delete: typed confirmation %q does not match the project directory name %q", confirmDirectoryName, directoryName)
 	}
-	elevated, err := s.Store.Credentials.Get(cfg.ProjectID, identity.ElevatedActor(actor))
+	elevated, err := s.elevatedCredential(cfg.ProjectID, actor)
 	if err != nil {
 		return DeleteProjectResult{}, fmt.Errorf(
 			"project delete: %s has no registered elevated key -- run `outbuild agent elevate-key` first: %w", actor, err)
 	}
-	credential, err := s.decryptElevatedKey(elevated, actor, "deleting project "+cfg.ProjectID, passphrase)
+	credential, err := s.decryptElevatedKey(elevated, SigningContext{ProjectID: cfg.ProjectID, Actor: actor, Action: "project.delete", Target: cfg.ProjectID}, "deleting project "+cfg.ProjectID, passphrase)
 	if err != nil {
+		return DeleteProjectResult{}, err
+	}
+	// The passphrase prompt can stay open for minutes, so check again right
+	// before signing (RFC 0054).
+	if err = s.requireUnchangedTarget(confirmed); err != nil {
 		return DeleteProjectResult{}, err
 	}
 	command := controlplane.Command{
@@ -894,6 +930,9 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 			return DeleteProjectResult{}, errors.New(
 				"project delete: the authority server does not yet support project deletion -- it needs upgrading first")
 		}
+		if err = s.announce(command); err != nil {
+			return DeleteProjectResult{}, err
+		}
 		deleteErr := client.DeleteProject(ctx, command)
 		if schemaVersion, _ := capabilities["schema_version"].(float64); schemaVersion >= 10 && ambiguousDeleteResult(deleteErr) {
 			// A disconnected response can hide a committed DELETE. The
@@ -907,6 +946,14 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 			return DeleteProjectResult{}, fmt.Errorf("project delete: %w", deleteErr)
 		}
 		result.RemoteDeleted = true
+		// The shared data is gone. If this folder now belongs to something
+		// else, leave it alone and say so.
+		if changedErr := s.requireUnchangedTarget(confirmed); changedErr != nil {
+			result.Warnings = append(result.Warnings, "local cleanup stopped: "+changedErr.Error())
+			return result, nil
+		}
+	} else if err = s.announce(command); err != nil {
+		return DeleteProjectResult{}, err
 	}
 
 	// Everything below is local cleanup. Remote state (if any) is already
@@ -942,6 +989,7 @@ func (s *Service) DeleteProject(actor, passphrase, confirmDirectoryName string) 
 		if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, identity.ElevatedActor(id)); deleteErr == nil {
 			result.KeyringRemoved = append(result.KeyringRemoved, identity.ElevatedActor(id))
 		}
+		_ = s.Store.Credentials.Delete(cfg.ProjectID, identity.PendingElevatedActor(id))
 	}
 	for _, account := range []string{identity.PersonalAuthorityActor, identity.AuthorityAccessActor} {
 		if deleteErr := s.Store.Credentials.Delete(cfg.ProjectID, account); deleteErr == nil {

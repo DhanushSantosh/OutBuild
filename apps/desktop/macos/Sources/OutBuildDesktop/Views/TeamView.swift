@@ -11,7 +11,6 @@ struct TeamView: View {
 
     @ObservedObject var workspace: Workspace
     private var tab: Tab { workspace.teamTab }
-    @State private var renamingAgent: DetailedAgent?
     @State private var roleChange: AgentRoleChange?
 
     var body: some View {
@@ -47,9 +46,6 @@ struct TeamView: View {
             }
         }
         .background(OutBuildTheme.windowCanvas)
-        .sheet(item: $renamingAgent) { agent in
-            RenameAgentSheet(workspace: workspace, agent: agent)
-        }
         .sheet(item: $roleChange) { change in
             SwitchRoleSheet(workspace: workspace, change: change)
         }
@@ -147,7 +143,7 @@ struct TeamView: View {
         }
         Button("Send Message…") { workspace.activeSheet = .composeMessage(replyTo: agent.id) }
         Divider()
-        Button("Rename…") { renamingAgent = agent }
+        Button("Rename…") { workspace.activeSheet = .renameAgent(id: agent.id) }
         Button("Suspend") { Task { _ = await workspace.suspendAgent(id: agent.id) } }
         Divider()
         Button("Activate…") { roleChange = AgentRoleChange(agent: agent, activate: true) }
@@ -155,40 +151,43 @@ struct TeamView: View {
         if workspace.selectedProfile?.actor == agent.id {
             Button("Switch My Role…") { roleChange = AgentRoleChange(agent: agent, activate: false) }
             Button("Rotate My Signing Key…") {
-                workspace.promptElevated(
+                workspace.promptElevated(SigningRequest(
                     title: "Rotate Signing Key",
                     summary: "Rotate the primary Ed25519 key for \(agent.id).",
                     impact: "Replaces the active signing key fingerprint for future events.",
-                    command: ["agent", "rotate-key"]
-                )
+                    command: ["agent", "rotate-key"], action: "agent.rotate-key", target: agent.id
+                ))
             }
-            Button("Register My Elevated Key…") {
-                workspace.promptElevated(
-                    title: "Register Elevated Key",
-                    summary: "Register a dedicated elevated signing key for \(agent.id).",
-                    impact: "Requires elevated signatures for sensitive governance operations.",
-                    command: ["agent", "elevate-key"]
-                )
+            let hasKey = agent.elevated_key_fingerprint?.isEmpty == false
+            Button(hasKey ? "Replace My Elevated Key…" : "Set Up My Elevated Key…") {
+                workspace.promptElevated(SigningRequest(
+                    title: hasKey ? "Replace Elevated Key" : "Set Up Elevated Key",
+                    summary: hasKey
+                        ? "Replace the elevated key for \(agent.id). You choose a new passphrase, then enter the current one."
+                        : "Create an elevated key for \(agent.id), protected by a passphrase you choose.",
+                    impact: "Owner actions, such as approving releases and activating agents, will ask for this passphrase. It cannot be recovered if you forget it.",
+                    command: ["agent", "elevate-key"], action: "agent.elevate-key", target: agent.id
+                ))
             }
         }
         Divider()
         Button("Revoke Principal (Privileged)…", role: .destructive) {
-            workspace.promptElevated(
+            workspace.promptElevated(SigningRequest(
                 title: "Revoke \(agent.displayLabel)",
                 summary: "Permanently revoke \(agent.id)'s access to this project.",
                 impact: "Blocks all future signatures from \(agent.id).",
                 command: ["agent", "revoke", "--id", agent.id, "--reason", "Revoked via OutBuild Desktop"],
-                destructive: true
-            )
+                action: "agent.revoke", target: agent.id, destructive: true
+            ))
         }
         Button("Delete Principal (Privileged)…", role: .destructive) {
-            workspace.promptElevated(
+            workspace.promptElevated(SigningRequest(
                 title: "Delete \(agent.displayLabel)",
                 summary: "Delete unactivated/candidate principal \(agent.id).",
                 impact: "Removes principal record from active state.",
                 command: ["agent", "delete", "--id", agent.id, "--reason", "Deleted via OutBuild Desktop"],
-                destructive: true
-            )
+                action: "agent.delete", target: agent.id, destructive: true
+            ))
         }
     }
 
@@ -279,7 +278,7 @@ struct TeamView: View {
     }
 }
 
-private struct RenameAgentSheet: View {
+struct RenameAgentSheet: View {
     @ObservedObject var workspace: Workspace
     let agent: DetailedAgent
     @Environment(\.dismiss) private var dismiss
@@ -301,7 +300,7 @@ private struct RenameAgentSheet: View {
                     }
                 }
                 .outbuildGlassButton(prominent: true)
-                .disabled(newName.isEmpty)
+                .disabled(newName.isEmpty || !workspace.canMutate)
             }
         }
         .padding(OutBuildMetrics.sheet)
@@ -350,12 +349,12 @@ private struct SwitchRoleSheet: View {
                         for capability in entries(capabilities) { args += ["--capability", capability] }
                     }
                     dismiss()
-                    workspace.promptElevated(
+                    workspace.promptElevated(SigningRequest(
                         title: title,
                         summary: "\(agent.displayLabel) will use the role \(role).",
                         impact: "Changes authorization for future signed events.",
-                        command: args
-                    )
+                        command: args, action: change.activate ? "agent.activate" : "agent.switch-role", target: agent.id
+                    ))
                 }
                 .outbuildGlassButton(prominent: true)
                 .disabled(!workspace.canMutate || role.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

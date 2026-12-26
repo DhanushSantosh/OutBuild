@@ -47,6 +47,8 @@ Interfaces may return `consistency`, `server_sequence`, `receipt`, `cache_sequen
 |---|---:|---|
 | `VALIDATION` | 2 | Command, payload, state transition, or cursor is invalid. |
 | `AUTHORIZATION` | 3 | Identity, role, scope, or human authority is insufficient. |
+| `PASSPHRASE_REJECTED` | 3 | The elevated-key passphrase is wrong. Nothing was signed or sent. |
+| `ELEVATED_KEY_NOT_STORED` | 3 | A new elevated key was registered but is not usable on this machine. |
 | `INTEGRITY` | 5 | Signature, receipt, hash, or chain verification failed. |
 | `EXTERNAL` | 7 | A process or remote dependency failed. |
 | `OFFLINE` / `UNAVAILABLE` | 8 | The required authority or daemon cannot currently serve the action. |

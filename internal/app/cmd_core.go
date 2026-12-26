@@ -119,11 +119,15 @@ func (c *cli) confirmDeletion(target service.DeletionTarget) (string, error) {
 
 func (c *cli) projectUpgradeCmd() *cobra.Command {
 	var yes, allKnown bool
+	var planDigest string
 	upgrade := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Inspect, back up, reconcile, restart, and verify a project",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("plan") && planDigest == "" {
+				return errors.New("--plan needs a digest from outbuild project upgrade plan")
+			}
 			roots, err := c.upgradeRoots(allKnown)
 			if err != nil {
 				return err
@@ -135,7 +139,7 @@ func (c *cli) projectUpgradeCmd() *cobra.Command {
 					return inspectErr
 				}
 				approved := yes
-				if plan.RequiresConfirmation && !approved {
+				if plan.RequiresConfirmation && !approved && planDigest == "" {
 					if c.nonInteractive {
 						return &projectlifecycle.Error{Code: projectlifecycle.CodeUpgradeRequired, Message: "project upgrade requires --yes in non-interactive mode"}
 					}
@@ -148,7 +152,7 @@ func (c *cli) projectUpgradeCmd() *cobra.Command {
 				}
 				result, reconcileErr := projectlifecycle.Reconcile(cmd.Context(), projectlifecycle.Options{
 					Root: root, Version: Version, BuildID: buildinfo.ResolvedBuildID(),
-					Apply: true, Approved: approved, Timeout: c.timeout, StopDaemon: true,
+					Apply: true, Approved: approved, PlanDigest: planDigest, Timeout: c.timeout, StopDaemon: true,
 				})
 				if reconcileErr != nil {
 					return reconcileErr
@@ -185,6 +189,9 @@ func (c *cli) projectUpgradeCmd() *cobra.Command {
 	}
 	upgrade.Flags().BoolVarP(&yes, "yes", "y", false, "approve confirmation-required migrations")
 	upgrade.Flags().BoolVar(&allKnown, "all-known", false, "upgrade distinct projects recorded in identity profiles")
+	upgrade.Flags().StringVar(&planDigest, "plan", "", "approve and apply only the plan with this digest, as shown by project upgrade plan --json")
+	upgrade.MarkFlagsMutuallyExclusive("plan", "yes")
+	upgrade.MarkFlagsMutuallyExclusive("plan", "all-known")
 
 	for _, operation := range []string{"plan"} {
 		operation := operation
@@ -202,7 +209,15 @@ func (c *cli) projectUpgradeCmd() *cobra.Command {
 				}
 				plans = append(plans, plan)
 			}
-			result := map[string]any{"projects": plans}
+			type reviewedPlan struct {
+				projectlifecycle.Plan
+				Digest string `json:"digest"`
+			}
+			projects := make([]reviewedPlan, 0, len(plans))
+			for _, plan := range plans {
+				projects = append(projects, reviewedPlan{Plan: plan, Digest: plan.Digest()})
+			}
+			result := map[string]any{"projects": projects}
 			actions, confirmations := 0, 0
 			for _, plan := range plans {
 				actions += len(plan.Actions)

@@ -21,12 +21,13 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/durablefs"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/releaseverify"
+	"github.com/blang/semver"
 	"github.com/spf13/cobra"
 )
 
 func (c *cli) updateCmd() *cobra.Command {
 	var channel, version string
-	var yes, currentProjectOnly, skipProjectUpgrade bool
+	var yes, currentProjectOnly, skipProjectUpgrade, check bool
 	allKnown := true
 	update := &cobra.Command{
 		Use:   "update",
@@ -43,6 +44,11 @@ func (c *cli) updateCmd() *cobra.Command {
 				return err
 			}
 			latest := strings.TrimPrefix(release.Tag, "v")
+			if check {
+				// Nothing past this point may run: --check never installs or
+				// upgrades anything (RFC 0054).
+				return c.emitUpdateCheck(release.Tag, channel)
+			}
 			if latest == Version {
 				return c.emitDocument("update.check", map[string]any{
 					"current": Version, "latest": release.Tag, "channel": channel, "update_available": false,
@@ -132,13 +138,42 @@ func (c *cli) updateCmd() *cobra.Command {
 			return c.emitUpdateApply(result)
 		},
 	}
+	update.Flags().BoolVar(&check, "check", false, "only report whether a newer release is available")
 	update.Flags().StringVar(&channel, "channel", "stable", "stable or preview")
 	update.Flags().StringVar(&version, "version", "", "exact release tag")
 	update.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt and approve confirmation-required project migrations")
 	update.Flags().BoolVar(&allKnown, "all-known", true, "reconcile projects recorded in identity profiles")
 	update.Flags().BoolVar(&currentProjectOnly, "current-project-only", false, "reconcile only the current initialized project")
 	update.Flags().BoolVar(&skipProjectUpgrade, "skip-project-upgrade", false, "install the binary without reconciling projects")
+	update.MarkFlagsMutuallyExclusive("check", "yes")
 	return update
+}
+
+func (c *cli) emitUpdateCheck(tag, channel string) error {
+	available := newerRelease(Version, tag)
+	document := cliui.Document{
+		Title: "OutBuild is up to date", Status: cliui.StatusSuccess,
+		Fields: []cliui.Field{{Label: "Current", Value: Version}, {Label: "Latest", Value: tag}, {Label: "Channel", Value: channel}},
+	}
+	if available {
+		document.Title, document.Status = "Update available", cliui.StatusInfo
+		document.Hint = "Run outbuild update to install it."
+	}
+	return c.emitDocument("update.check", map[string]any{
+		"current": Version, "latest": tag, "channel": channel, "update_available": available,
+	}, document)
+}
+
+// newerRelease reports whether tag is a later version than current, so a
+// preview or development build is not offered an older stable release. When
+// either is not a version, any difference counts.
+func newerRelease(current, tag string) bool {
+	installed, installedErr := semver.ParseTolerant(current)
+	latest, latestErr := semver.ParseTolerant(tag)
+	if installedErr != nil || latestErr != nil {
+		return strings.TrimPrefix(tag, "v") != strings.TrimPrefix(current, "v")
+	}
+	return latest.GT(installed)
 }
 
 func (c *cli) emitUpdateApply(result map[string]any) error {

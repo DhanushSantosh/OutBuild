@@ -191,6 +191,14 @@ func versionOlder(a, b string) bool {
 	return running.LT(minimum)
 }
 
+// checkPlan refuses a plan other than the one that was reviewed.
+func (o Options) checkPlan(plan Plan) error {
+	if o.PlanDigest == "" || o.PlanDigest == plan.Digest() {
+		return nil
+	}
+	return &Error{Code: CodeUpgradePlanChanged, Message: "the project's upgrade plan changed after it was reviewed; run `outbuild project upgrade plan` again"}
+}
+
 func Reconcile(ctx context.Context, options Options) (Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -203,11 +211,14 @@ func Reconcile(ctx context.Context, options Options) (Result, error) {
 		return Result{}, err
 	}
 	result := Result{Plan: plan, Resumed: plan.Interrupted}
+	if err = options.checkPlan(plan); err != nil {
+		return result, err
+	}
 	if !options.Apply || len(plan.Actions) == 0 && !plan.Interrupted {
 		result.Verified = len(plan.Actions) == 0 && !plan.Interrupted
 		return result, nil
 	}
-	if plan.RequiresConfirmation && !options.Approved {
+	if plan.RequiresConfirmation && !options.Approved && options.PlanDigest == "" {
 		return result, &Error{Code: CodeUpgradeRequired, Message: "project upgrade requires explicit confirmation"}
 	}
 	lock, err := lockFile(filepath.Join(plan.ProjectRoot, store.Runtime, "upgrade.lock"), options.Timeout)
@@ -223,13 +234,16 @@ func Reconcile(ctx context.Context, options Options) (Result, error) {
 		return result, err
 	}
 	result.Plan = plan
+	if err = options.checkPlan(plan); err != nil {
+		return result, err
+	}
 	// Re-check confirmation against the freshly re-Inspect()'d, post-lock
 	// plan, not just the pre-lock one checked above: on-disk state could
 	// change during the lock-wait window (e.g. a concurrent process
 	// advances a database) such that a new disruptive action appears.
 	// Checking only the stale pre-lock plan would let that slip through
 	// unconfirmed.
-	if plan.RequiresConfirmation && !options.Approved {
+	if plan.RequiresConfirmation && !options.Approved && options.PlanDigest == "" {
 		return result, &Error{Code: CodeUpgradeRequired, Message: "project upgrade requires explicit confirmation"}
 	}
 	if len(plan.Actions) == 0 && !plan.Interrupted {

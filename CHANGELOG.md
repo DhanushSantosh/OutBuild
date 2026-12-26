@@ -24,6 +24,17 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 - The Mac app takes the elevated-key passphrase itself. Approving, activating,
   revoking, renaming, suspending, provider changes, setting up or replacing the
   elevated key, and deleting a project no longer need Terminal.
+- The Mac app invites agents and withdraws unused invitations, takes and
+  releases tasks, shows and installs OutBuild's agent skills, installs CLI
+  updates, and upgrades every project on the Mac after listing what changes. It
+  offers to set up the elevated key right after creating a project. Forms gain
+  the claim duration, a decision switch for new documents, and an event range
+  for verifying history.
+- `update --check` reports whether a newer release exists. It never installs or
+  upgrades anything, and never offers a release older than the installed one.
+- `project upgrade --plan <digest>` applies only the plan that was reviewed, as
+  returned by `project upgrade plan --json`. If the plan has changed since, it
+  fails with `UPGRADE_PLAN_CHANGED` and changes nothing.
 - `agent elevate-key --check` reports which elevated key is registered and
   whether it is usable on this machine. It signs nothing.
 - Error codes `PASSPHRASE_REJECTED` and `ELEVATED_KEY_NOT_STORED`, and

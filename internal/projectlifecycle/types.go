@@ -1,6 +1,11 @@
 package projectlifecycle
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"time"
+)
 
 // This file is the pure types layer of internal/projectlifecycle: the
 // declarations callers need to NAME lifecycle state, with no dependency on
@@ -25,6 +30,7 @@ const (
 	CodeProjectTooNew      ErrorCode = "PROJECT_TOO_NEW"
 	CodeUpgradeUnsupported ErrorCode = "UPGRADE_UNSUPPORTED"
 	CodeUpgradeFailed      ErrorCode = "UPGRADE_FAILED"
+	CodeUpgradePlanChanged ErrorCode = "UPGRADE_PLAN_CHANGED"
 	CodeConflict           ErrorCode = "CONFLICT"
 	CodeNotAProject        ErrorCode = "NOT_A_PROJECT"
 )
@@ -62,6 +68,17 @@ type Plan struct {
 	Interrupted          bool     `json:"interrupted"`
 }
 
+// Digest identifies everything in the plan: the project, both builds and every
+// action. Approving a digest approves that plan and no other (RFC 0054).
+func (p Plan) Digest() string {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return "" // Plan holds only strings, bools and slices of them.
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
 type Result struct {
 	Plan             Plan   `json:"plan"`
 	Changed          bool   `json:"changed"`
@@ -73,11 +90,14 @@ type Result struct {
 }
 
 type Options struct {
-	Root       string
-	Version    string
-	BuildID    string
-	Apply      bool
-	Approved   bool
+	Root     string
+	Version  string
+	BuildID  string
+	Apply    bool
+	Approved bool
+	// PlanDigest, when set, is the only plan that may be applied, and approves
+	// it. Any other pending plan is refused before anything changes.
+	PlanDigest string
 	Timeout    time.Duration
 	StopDaemon bool
 }

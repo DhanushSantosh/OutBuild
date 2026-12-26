@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -250,5 +251,61 @@ func TestUpdateDoesNotReconcileProjectsWithTheOutgoingBinary(t *testing.T) {
 	// -- the one outcome this test exists to rule out.
 	if !handoffCalled {
 		t.Error("update never handed the project reconcile to the installed binary")
+	}
+}
+
+// TestUpdateCheckNeverInstalls is the Mac app's contract (RFC 0054): --check
+// answers in JSON, where a plain `update` would install without asking.
+func TestUpdateCheckNeverInstalls(t *testing.T) {
+	t.Setenv("OUTBUILD_CONFIG_DIR", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("OUTBUILD_CREDENTIAL_DIR", filepath.Join(t.TempDir(), "credentials"))
+	previous := Version
+	t.Cleanup(func() { Version = previous })
+	for _, test := range []struct {
+		current, latest string
+		available       bool
+	}{
+		{"0.7.0", "v0.7.1", true},
+		{"0.7.1", "v0.7.1", false},
+		{"1.1.1-rc.1.dev", "v1.1.0", false},
+		{"1.1.1-rc.1", "v1.1.1", true},
+		{"dev", "v1.1.0", true},
+	} {
+		Version = test.current
+		var stdout, stderr bytes.Buffer
+		c := &cli{
+			out: &stdout, err: &stderr, timeout: time.Second,
+			fetchReleaseFn: func(context.Context, string, string) (githubRelease, error) {
+				return fakeRelease(test.latest), nil
+			},
+			installReleaseFn: func(context.Context, githubRelease) (map[string]any, error) {
+				t.Fatal("--check must not install")
+				return nil, nil
+			},
+			handoffRunner: func(context.Context, string, []string, io.Reader, io.Writer, io.Writer) error {
+				t.Fatal("--check must not upgrade projects")
+				return nil
+			},
+		}
+		root := c.root()
+		root.SetOut(&stdout)
+		root.SetErr(&stderr)
+		root.SetArgs([]string{"--json", "--non-interactive", "update", "--check"})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%s: %v\n%s", test.current, err, stderr.String())
+		}
+		var envelope struct {
+			Result struct {
+				Current   string `json:"current"`
+				Latest    string `json:"latest"`
+				Available bool   `json:"update_available"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+			t.Fatalf("decode %q: %v", stdout.String(), err)
+		}
+		if got := envelope.Result; got.Current != test.current || got.Latest != test.latest || got.Available != test.available {
+			t.Fatalf("got %+v, want %+v", got, test)
+		}
 	}
 }

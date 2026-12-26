@@ -16,7 +16,7 @@ OutBuild separates updating the user-level binary from reconciling a project's m
 outbuild update
 ```
 
-It checks for a newer release first, then prompts to install it (`Update available: vX -> vY. Install? [y/N]`); pass `--yes` or `--non-interactive` to install without prompting, which scripts should use. The installer replaces the user-level binary once. It does not copy executables into every project. The next eligible command in a managed project checks product version, build ID, project format, cache schema, draft schema, and managed files.
+It checks for a newer release first, then prompts to install it (`Update available: vX -> vY. Install? [y/N]`); pass `--yes` or `--non-interactive` to install without prompting, which scripts should use. `outbuild update --check` only reports whether a newer release exists, and changes nothing. The installer replaces the user-level binary once. It does not copy executables into every project. The next eligible command in a managed project checks product version, build ID, project format, cache schema, draft schema, and managed files.
 
 ## Inspect an explicit project upgrade
 

@@ -5,9 +5,11 @@
 package projectlifecycle
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -670,6 +672,65 @@ func TestReconcileRequiresApprovalForDisruptiveActions(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(root, store.Runtime, journalName)); !os.IsNotExist(statErr) {
 		t.Fatal("Reconcile must not create a journal (or start mutating) before approval is confirmed")
+	}
+}
+
+// Approval covers the plan that was reviewed. One that changed afterwards needs
+// a fresh review, even if the change is automatic.
+func TestReconcileAppliesOnlyTheReviewedPlan(t *testing.T) {
+	root := newUpgradableFixture(t)
+	options := Options{Root: root, Version: "0.2.0", BuildID: "new-build", Apply: true}
+	reviewed, config, err := Inspect(root, options.Version, options.BuildID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.PlanDigest = reviewed.Digest()
+	config.ToolkitVersion = "0.1.5"
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(root, store.Runtime, "config.json")
+	if err = os.WriteFile(configPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(options Options) {
+		t.Helper()
+		_, err := Reconcile(context.Background(), options)
+		var lifecycleErr *Error
+		if !errors.As(err, &lifecycleErr) || lifecycleErr.Code != CodeUpgradePlanChanged {
+			t.Fatalf("expected CodeUpgradePlanChanged, got %v", err)
+		}
+		if after, readErr := os.ReadFile(configPath); readErr != nil || !bytes.Equal(after, raw) {
+			t.Fatalf("a refused plan changed the project: %v", readErr)
+		}
+		if _, statErr := os.Stat(filepath.Join(root, store.Runtime, journalName)); !os.IsNotExist(statErr) {
+			t.Fatal("a refused plan must not create a journal")
+		}
+	}
+	refused(options)
+	// --yes style approval does not widen a digest.
+	options.Approved = true
+	refused(options)
+	options.Approved = false
+
+	current, _, err := Inspect(root, options.Version, options.BuildID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options.PlanDigest = current.Digest()
+	// A different target build is a different plan too.
+	otherBuild := options
+	otherBuild.BuildID = "newer-build"
+	refused(otherBuild)
+
+	result, err := Reconcile(context.Background(), options)
+	if err != nil || !result.Changed {
+		t.Fatalf("the reviewed plan must apply without more approval: %+v %v", result, err)
+	}
+	// Someone else finishing the upgrade also ends the approval.
+	if _, err = Reconcile(context.Background(), options); err == nil {
+		t.Fatal("an applied plan's digest must not match again")
 	}
 }
 

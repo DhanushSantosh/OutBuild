@@ -15,6 +15,14 @@ struct ProjectsHubView: View {
     @State private var hoveredProject: String?
     @State private var showIdentity = false
     @State private var pendingRemoval: DiscoveredProject?
+    /// Fixed when Home appears, so the page keeps its layout while projects load
+    /// and while a project opens from it.
+    @State private var isWelcomeLayout: Bool
+
+    init(workspace: Workspace) {
+        self.workspace = workspace
+        _isWelcomeLayout = State(initialValue: workspace.opensWelcomeHome)
+    }
 
     private var activeProjects: [DiscoveredProject] {
         workspace.knownProjects.filter(\.existsOnDisk)
@@ -53,9 +61,7 @@ struct ProjectsHubView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // Until discovery finishes, an empty list means "not loaded yet". Showing
-            // the welcome layout then makes Home jump as soon as projects arrive.
-            let welcome = workspace.project == nil && workspace.projectsLoaded && activeProjects.isEmpty
+            let welcome = isWelcomeLayout
             let inset = min(welcome ? 152 : 88, max(40, geo.size.height * (welcome ? 0.15 : 0.09)))
             VStack(spacing: 0) {
                 header(welcome: welcome)
@@ -87,6 +93,9 @@ struct ProjectsHubView: View {
             .frame(maxWidth: .infinity)
         }
         .ignoresSafeArea(.container, edges: .top)
+        .onChange(of: workspace.opensWelcomeHome) { _, opens in
+            if opens { isWelcomeLayout = true }
+        }
         .task {
             await workspace.loadGlobalSystemInfo()
             if workspace.knownProjects.isEmpty {

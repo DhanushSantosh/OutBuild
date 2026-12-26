@@ -116,6 +116,9 @@ final class Workspace: ObservableObject {
     @Published private(set) var projectsLoaded = false
     /// An empty list only means "no projects" once discovery has finished.
     var hasNoProjects: Bool { projectsLoaded && !loadingProjects && knownProjects.isEmpty }
+    /// With no project open, Home is the centred welcome page, whether or not
+    /// this Mac has projects.
+    var opensWelcomeHome: Bool { project == nil }
 
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false

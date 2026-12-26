@@ -8,6 +8,8 @@
     "postcss": "^8.5.34",
     "sharp": "^0.35.6",
     "svgo": "^4.1.0",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0",
     "astro": {
       "svgo": "4.1.0"
     }

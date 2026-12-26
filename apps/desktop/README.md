@@ -54,11 +54,10 @@ Open a project to use its owner automatically. The app checks the folder,
 project ID, owner profile and CLI identity before enabling writes. Offline
 Team projects retain verified history with writes disabled.
 
-Open **Workspace → CLI Commands** (Shift–Command–K) for commands and flags beyond
-the dedicated workspace screens. Choose the working folder, check the owner,
-enter the arguments, and run the command in the app. The command window opens
-interactive signing and long-running commands in Terminal. Build the CLI from
-the same checkout to get the complete versioned command catalog.
+The app has its own controls for everything a person does with OutBuild, and
+never opens Terminal. [coverage.json](backend/coverage.json) lists where each CLI
+command lives in the app and why a few are left out. Build the CLI from the same
+checkout so that signing and upgrades work.
 
 The build script creates an ad-hoc signed local preview on the host
 architecture. It uses the separately installed CLI. Set `OUTBUILD_DESKTOP_CLI`

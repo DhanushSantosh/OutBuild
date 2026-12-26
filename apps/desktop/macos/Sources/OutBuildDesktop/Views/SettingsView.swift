@@ -97,7 +97,7 @@ struct SettingsView: View {
                     LabeledContent("Projects", value: "⌘0")
                     LabeledContent("Inbox, Work, Documents", value: "⌘1, ⌘2, ⌘3")
                     LabeledContent("Agents", value: "⌘5")
-                    LabeledContent("Search items and commands", value: "⌘K")
+                    LabeledContent("Search", value: "⌘K")
                     LabeledContent("Filter this view", value: "⌘F")
                 }
                 Section("Review") {

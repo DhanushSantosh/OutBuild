@@ -30,6 +30,9 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   offers to set up the elevated key right after creating a project. Forms gain
   the claim duration, a decision switch for new documents, and an event range
   for verifying history.
+- The Mac app no longer shows CLI commands or opens Terminal. The command
+  browser, its ⌘⇧K shortcut, the TUI and MCP launchers and the shell completions
+  are gone. Advice from the CLI names the matching control in the app instead.
 - `update --check` reports whether a newer release exists. It never installs or
   upgrades anything, and never offers a release older than the installed one.
 - `project upgrade --plan <digest>` applies only the plan that was reviewed, as

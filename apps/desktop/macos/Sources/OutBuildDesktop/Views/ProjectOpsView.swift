@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Native macOS System Settings-style Project Operations hub.
 /// Covers `config`, `doctor`, `profile *`, `agent-instructions`, `export`,
-/// `archive`, `project upgrade`, `project delete`, `init`, `version`, `update`, `completion`, `mcp`, `tui`.
+/// `archive`, `project upgrade`, `project delete`, `init`.
 struct ProjectOpsView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case overview = "Overview"
@@ -13,8 +13,6 @@ struct ProjectOpsView: View {
 
     @ObservedObject var workspace: Workspace
     private var tab: Tab { workspace.projectTab }
-    @State private var completionShell = "zsh"
-    @State private var completionPreview: String?
     @State private var verifyFrom = ""
     @State private var verifyTo = ""
 
@@ -94,7 +92,7 @@ struct ProjectOpsView: View {
             SettingsCard("Agent Onboarding Instructions") {
                 if let guide = workspace.agentInstructionsText, !guide.isEmpty {
                     HStack {
-                        Text("Copy project participation guide (`outbuild agent-instructions`)")
+                        Text("The guide agents read before they work in this project.")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -110,7 +108,7 @@ struct ProjectOpsView: View {
         } footer: {
             if let cfg = workspace.resolvedConfigJSON {
                 SettingsCard("Resolved Configuration") {
-                    DisclosureGroup("Inspect JSON (`outbuild config`)") {
+                    DisclosureGroup("Show Configuration") {
                         Text(cfg)
                             .font(.system(size: 11, design: .monospaced))
                             .textSelection(.enabled)
@@ -201,10 +199,10 @@ struct ProjectOpsView: View {
                                         .font(.system(size: 11))
                                         .foregroundStyle(OutBuildTheme.statusColor(finding.severity))
                                 }
-                                Text(finding.message)
+                                Text(AppWording.adapt(finding.message))
                                     .font(.system(size: 12.5))
                                 if let g = finding.guidance, !g.isEmpty {
-                                    Text(g)
+                                    Text(AppWording.adapt(g))
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(.secondary)
                                 }
@@ -217,7 +215,7 @@ struct ProjectOpsView: View {
         }
     }
 
-    // MARK: - Maintenance, Export, Upgrade, Completions & Danger Zone
+    // MARK: - Maintenance, Export, Upgrade & Danger Zone
 
     private var maintenanceForm: some View {
         SettingsColumns {
@@ -249,28 +247,6 @@ struct ProjectOpsView: View {
                 }
             }
         } trailing: {
-            SettingsCard("Shell Completions") {
-                HStack {
-                    Picker("Shell", selection: $completionShell) {
-                        ForEach(["zsh", "bash", "fish", "powershell"], id: \.self) { Text($0).tag($0) }
-                    }
-                    .frame(width: 180)
-                    Button("Copy Completion Script") {
-                        Task {
-                            if let script = try? await OutBuildSystemClient.generateCompletion(shell: completionShell) {
-                                workspace.copyToClipboard(script, label: "\(completionShell) completions")
-                                completionPreview = "Copied \(completionShell) completion script (\(script.count) chars)."
-                            }
-                        }
-                    }
-                }
-                if let msg = completionPreview {
-                    Text(msg)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
             SettingsCard("Danger Zone") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

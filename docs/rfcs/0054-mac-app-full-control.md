@@ -2,7 +2,8 @@
 
 ## Status and owners
 
-- Status: accepted (owner, 2026-12-26), revised after two reviews by codex
+- Status: accepted (owner, 2026-12-26), revised after two reviews by codex.
+  All three rollout steps are implemented.
 - Author: claude (2026-12-26)
 - Builds on: RFC 0020 (project deletion), RFC 0050 (providers), RFC 0052
   (join grants and the governance list), RFC 0053 (skills)
@@ -237,8 +238,10 @@ decision.
   behind them.
 - Shell completions.
 - Command text in labels, confirmations and messages. Errors that name a
-  command are reworded with the matching app control where the app knows the
-  error code, and shown as they are otherwise.
+  command are reworded with the matching app control, and shown as they are when
+  the app has no wording for them. The CLI gives most of this advice one general
+  error code, so the app matches the phrase. A test checks each phrase against the
+  CLI's source, so a change in the CLI's wording fails the test.
 
 **One exception.** An invitation produces a line for the agent's own terminal.
 The app shows it once with a Copy button, because that text is for another

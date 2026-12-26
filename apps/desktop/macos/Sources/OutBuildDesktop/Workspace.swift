@@ -113,7 +113,6 @@ final class Workspace: ObservableObject {
     @Published private(set) var upgradePlanJSON: String?
     @Published private(set) var agentInstructionsText: String?
     @Published private(set) var cliVersion: OutBuildSystemClient.CLIVersion?
-    @Published private(set) var cliCatalog: [CatalogCommand] = []
     @Published private(set) var hydratingDetails = false
     @Published private(set) var lastRefreshedAt: Date?
     @Published private(set) var lastReceipt: Receipt?
@@ -132,7 +131,6 @@ final class Workspace: ObservableObject {
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false
     @Published private(set) var liveStreamEvents: [LiveStreamEvent] = []
-    let processController = ManagedProcessController()
 
     // Navigation, Selection, Sheets & Inspector
     @Published var showProjectsHub = false
@@ -196,7 +194,6 @@ final class Workspace: ObservableObject {
     @Published var showCommandPalette = false
     @Published var globalSearchScope: GlobalSearchScope = .all
     @Published private(set) var globalSearchSession = UUID()
-    @Published var selectedCLICommand: CatalogCommand?
     @Published var activeSheet: WorkspaceSheet?
     /// The owner action whose sheet is showing.
     @Published private(set) var elevatedRequest: SigningOperation?
@@ -341,9 +338,6 @@ final class Workspace: ObservableObject {
     func loadGlobalSystemInfo() async {
         if cliVersion == nil {
             cliVersion = await OutBuildSystemClient.fetchVersion()
-        }
-        if cliCatalog.isEmpty, let fetched = try? await OutBuildSystemClient.commandCatalog() {
-            cliCatalog = fetched
         }
     }
 
@@ -557,13 +551,12 @@ final class Workspace: ObservableObject {
 
         // Workspace Commands
         items.append(CommandPaletteItem(id: "cmd:open", category: "Workspace", title: "Open OutBuild Project…", subtitle: "Attach an existing project directory", icon: "folder", shortcut: "⌘O", destination: .openProject))
-        items.append(CommandPaletteItem(id: "cmd:init", category: "Workspace", title: "Initialize New Project…", subtitle: "Run outbuild init in a folder", icon: "folder.badge.plus", shortcut: "⌘⇧N", destination: .initProject))
+        items.append(CommandPaletteItem(id: "cmd:init", category: "Workspace", title: "Initialize New Project…", subtitle: "Set up OutBuild in a folder", icon: "folder.badge.plus", shortcut: "⌘⇧N", destination: .initProject))
         if project != nil {
             items.append(CommandPaletteItem(id: "cmd:refresh", category: "Workspace", title: "Refresh Workspace", subtitle: "Reload full control-plane state", icon: "arrow.clockwise", shortcut: "⌘R", destination: .refresh))
             items.append(CommandPaletteItem(id: "cmd:verify", category: "Workspace", title: "Verify Signed History", subtitle: "Cryptographically verify the event chain", icon: "checkmark.seal", shortcut: "⌘⇧V", destination: .verifyHistory))
             items.append(CommandPaletteItem(id: "cmd:doctor", category: "Workspace", title: "Run Project Doctor", subtitle: "Check integrity, schema, and configuration health", icon: "stethoscope", shortcut: nil, destination: .runDoctor))
             items.append(CommandPaletteItem(id: "cmd:inspector", category: "Workspace", title: "Toggle Inspector", subtitle: "Show or hide technical metadata panel", icon: "sidebar.right", shortcut: "⌘I", destination: .toggleInspector))
-            items.append(CommandPaletteItem(id: "cmd:tui", category: "Workspace", title: "Launch OutBuild TUI in Terminal", subtitle: "Open interactive terminal interface", icon: "terminal", shortcut: nil, destination: .launchTUI))
             items.append(CommandPaletteItem(id: "cmd:finder", category: "Workspace", title: "Reveal Project in Finder", subtitle: project?.path ?? "", icon: "arrow.up.forward.app", shortcut: "⌘⇧R", destination: .revealInFinder))
         }
 
@@ -1439,7 +1432,7 @@ final class Workspace: ObservableObject {
         busy = true
         error = nil
         do {
-            _ = try await OutBuildSystemClient.initProject(at: directory, owner: owner, mode: mode, authorityURL: authorityURL, servicePublicKey: servicePublicKey)
+            try await OutBuildSystemClient.initProject(at: directory, owner: owner, mode: mode, authorityURL: authorityURL, servicePublicKey: servicePublicKey)
             busy = false
             notice = "Initialized OutBuild project at \(directory.lastPathComponent)"
             await openInteractive(directory)
@@ -1500,7 +1493,6 @@ final class Workspace: ObservableObject {
         watchTask?.cancel()
         watchTask = nil
         watchActive = false
-        processController.stopAll()
     }
 
     // MARK: - Navigation & Utilities
@@ -1522,8 +1514,6 @@ final class Workspace: ObservableObject {
 
     func jump(to destination: CommandDestination) {
         switch destination {
-        case .cliCommand(let command):
-            selectedCLICommand = command
         case .filterCurrentView(let query):
             searchQuery = query
         case .showProjectsHub:
@@ -1643,23 +1633,9 @@ final class Workspace: ObservableObject {
             Task { await runDoctor(fix: false) }
         case .toggleInspector:
             showInspector.toggle()
-        case .launchTUI:
-            Task { await openInTerminal(["tui"]) }
         case .setAppearance(let mode):
             UserDefaults.standard.set(mode.rawValue, forKey: "dev.outbuild.desktop.appearance")
             notice = "Appearance: \(mode.label)"
-        }
-    }
-
-    func openInTerminal(_ command: [String]) async {
-        guard let project else { return }
-        do {
-            try await ManagedProcessController.launchInTerminal(
-                project: project, profile: selectedProfile, command: command
-            )
-            notice = "Opened OutBuild in Terminal"
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 
@@ -1698,7 +1674,6 @@ final class Workspace: ObservableObject {
         documentMode = .docs
         teamTab = .team
         projectTab = .overview
-        selectedCLICommand = nil
         activeSheet = nil
         showInspector = false
         expandedEvidence = false

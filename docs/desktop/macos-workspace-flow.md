@@ -11,13 +11,13 @@ The sidebar and section menu follow the terminal workspace in order.
 
 - **Command** — Overview, My work, Blockers, Approvals
 - **Work** — Tasks, Documents, Contracts & decisions, Artifacts, Drafts, Archive search
-- **Team** — Agents, Providers
+- **Team** — Agents, Providers, Skills
 - **Relay** — Inbox, Activity
 - **Project** — Project settings, Audit & health
 
-## Find and run commands
+## Search
 
-Use **⌘K** or the toolbar magnifying glass to search the current workspace and the installed CLI catalog. **⌘⇧K** opens the same search scoped to CLI commands. Select a result to review its flags, folder and signing profile, then choose **Run** or **Open in Terminal**. Selecting a command does not execute it. **⌘F** opens the **This View** scope for filtering the current list.
+Use **⌘K** or the toolbar magnifying glass to search the open project and the app's own actions. CLI commands do not appear in the app ([RFC 0054](../rfcs/0054-mac-app-full-control.md)). **⌘F** opens the **This View** scope for filtering the current list.
 
 ## Next design passes
 

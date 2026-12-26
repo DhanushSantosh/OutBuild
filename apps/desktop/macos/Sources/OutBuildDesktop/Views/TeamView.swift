@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Team hub: principals, invitations, providers, skills and terminal launchers.
+/// Team hub: principals, invitations, providers and skills.
 struct TeamView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case team = "Team"
         case providers = "Providers"
         case skills = "Skills"
-        case launchers = "Launchers"
         var id: String { rawValue }
     }
 
@@ -26,7 +25,7 @@ struct TeamView: View {
                         switch $0 {
                         case .team: return workspace.allAgents.count
                         case .providers: return workspace.allProviders.count
-                        case .skills, .launchers: return nil
+                        case .skills: return nil
                         }
                     }
                 )
@@ -43,8 +42,6 @@ struct TeamView: View {
                     providersList
                 case .skills:
                     SkillsView(workspace: workspace)
-                case .launchers:
-                    launchersView
                 }
             }
         }
@@ -59,7 +56,6 @@ struct TeamView: View {
         case .team: "Select a participant to see their work, permissions and signing keys."
         case .providers: "The AI providers whose agents can take part in this project."
         case .skills: "Instructions that teach coding agents how to work with OutBuild."
-        case .launchers: "Open OutBuild's terminal programs."
         }
     }
 
@@ -76,7 +72,7 @@ struct TeamView: View {
         case .providers:
             Button("Add Provider") { workspace.activeSheet = .addProvider }
                 .controlSize(.small)
-        case .skills, .launchers:
+        case .skills:
             EmptyView()
         }
     }
@@ -279,38 +275,6 @@ struct TeamView: View {
         .outbuildScrollEdge(.top)
     }
 
-    // MARK: - Terminal Launchers (`mcp`, `tui`)
-
-    private var launchersView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Quick Launchers")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    launcherButton("OutBuild TUI", symbol: "terminal") {
-                        Task { await workspace.openInTerminal(["tui"]) }
-                    }
-                    launcherButton("MCP Server (Terminal)", symbol: "cable.connector") {
-                        Task { await workspace.openInTerminal(["mcp"]) }
-                    }
-                }
-                .disabled(workspace.project == nil)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OutBuildMetrics.gutter)
-            .padding(.vertical, OutBuildMetrics.gutter)
-        }
-        .outbuildScrollEdge(.top)
-    }
-
-    private func launcherButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 12, weight: .medium))
-        }
-        .controlSize(.regular)
-    }
 }
 
 struct RenameAgentSheet: View {

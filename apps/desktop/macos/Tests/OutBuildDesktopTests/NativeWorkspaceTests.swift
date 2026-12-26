@@ -133,6 +133,27 @@ final class NativeWorkspaceTests: XCTestCase {
         XCTAssertEqual(workspace.section, .inbox)
     }
 
+    func testTheOwnerProfileIsChosenOverAnAgentAndSignsWrites() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["OUTBUILD_DESKTOP_TEST_PROJECT"], let name = env["OUTBUILD_DESKTOP_TEST_PROFILE"] else {
+            throw XCTSkip("Requires the disposable OutBuild integration fixture")
+        }
+        let project = URL(fileURLWithPath: path)
+        let profiles: Profiles = try await OutBuildClient(executable: OutBuildClient.installedCLI, project: project).request(["profile", "list"])
+        let owner = try XCTUnwrap(profiles.profiles[name])
+        let agent = try XCTUnwrap(profiles.profiles.values.first { $0.actor == "codex-fixture" })
+        XCTAssertNil(LocalProfile.owner(in: project, among: [agent]))
+        XCTAssertEqual(LocalProfile.owner(in: project, among: [agent, owner]), owner)
+
+        let client = OutBuildClient(executable: OutBuildClient.installedCLI, project: project, profile: owner)
+        let _: Receipt = try await client.request([
+            "task", "create", "--id", "owner-fixture", "--title", "It's \"quoted\" $(exit 9)", "--branch", "dev", "--resource", "docs"
+        ])
+        let state: ProjectStatus = try await client.request(["status"])
+        XCTAssertEqual(state.acting_as.actor, owner.actor)
+        XCTAssertEqual(state.tasks["owner-fixture"]?.title, "It's \"quoted\" $(exit 9)")
+    }
+
     @MainActor
     func testTeamConnectivityControlsWrites() async throws {
         let env = ProcessInfo.processInfo.environment

@@ -284,7 +284,7 @@ extension OutBuildClient {
     }
 }
 
-// MARK: - Non-Project & Raw CLI System Operations (`init`, `version`, `update`, `export`, `completion`)
+// MARK: - Operations outside an open project (`init`, `version`, `update`, `export`)
 
 enum OutBuildSystemClient {
     struct RawOutput: Sendable {
@@ -352,16 +352,16 @@ enum OutBuildSystemClient {
         }
     }
 
-    static func initProject(at directory: URL, owner: String, mode: String, authorityURL: String, servicePublicKey: String) async throws -> String {
+    static func initProject(at directory: URL, owner: String, mode: String, authorityURL: String, servicePublicKey: String) async throws {
         var args = ["--project", directory.path, "--json", "--non-interactive", "init", "--yes", "--owner", owner, "--mode", mode]
         if mode == "service" {
             args += ["--authority-url", authorityURL, "--service-public-key", servicePublicKey]
         }
         let result = try await runRaw(arguments: args, workingDirectory: directory)
-        guard result.status == 0 else {
-            throw OutBuildClient.Failure(message: result.stderr.isEmpty ? result.stdout : result.stderr, exitStatus: result.status)
+        if result.status != 0 {
+            // Throws the CLI's own message instead of showing its JSON.
+            let _: (value: AnyJSON, nextCursor: String?) = try OutBuildClient.decode(result)
         }
-        return result.stdout
     }
 
     static func exportProject(project: URL, profile: LocalProfile?, format: String, destination: URL) async throws {
@@ -419,14 +419,6 @@ enum OutBuildSystemClient {
 
     static func decodeVersion(from raw: RawOutput) -> CLIVersion? {
         try? decodeGlobalEnvelope(CLIVersion.self, from: raw, fallbackError: "Failed to read the CLI version.")
-    }
-
-    static func generateCompletion(shell: String) async throws -> String {
-        let result = try await runRaw(arguments: ["completion", shell])
-        guard result.status == 0 else {
-            throw OutBuildClient.Failure(message: result.stderr.isEmpty ? "Completion generation failed." : result.stderr)
-        }
-        return result.stdout
     }
 
     /// Asks whether a newer release exists. `--check` matters: `update --json`

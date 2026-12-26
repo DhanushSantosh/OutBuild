@@ -62,7 +62,7 @@ The first four content destinations stay visible in normal navigation. Activity,
 
 ### Interaction and settings
 
-- ⌘K searches project items and CLI commands. ⌘⇧K scopes to commands, ⌘F filters locally. Return opens details. Running a command requires a separate action with the target and signer visible. Distinguish unloaded results from no matches.
+- ⌘K searches project items and the app's own actions. ⌘F filters locally. Return opens details. CLI commands do not appear in the app ([RFC 0054](../rfcs/0054-mac-app-full-control.md)). Distinguish unloaded results from no matches.
 - ⌘, opens native app Settings. Retain appearance, menu bar and CLI location. Propose startup destination, notification categories and previews, text size, shortcut reference and diagnostic export. Validate permissions and implementation cost before promising notifications. Respect system accessibility preferences.
 - Project Settings holds profile selection, access policy, providers, verification, storage and maintenance. Moving a project offers Locate. Removal explains local credential effects. Destructive deletion never appears as a fallback for failed removal.
 - At full width, allow evidence alongside the request. At compact width, use forward and back navigation. Move secondary controls into native menus, allow wrapping and vertical scrolling, and preserve keyboard focus. Use system typography, the Outward Frame mark and Signal accents for selection. Pair state colors with text and symbols.
@@ -87,7 +87,7 @@ Record first selection, backtracking, time to identify the next action and mista
 
 ## Capability map
 
-Grouped from [desktop coverage](../../apps/desktop/backend/coverage.json). This allocates command paths for design review. It does not assert native control parity. All paths remain discoverable via unified search. Transport rules still apply.
+Grouped from [desktop coverage](../../apps/desktop/backend/coverage.json). This allocates command paths for design review. It does not assert native control parity. The coverage file records where each command lives in the Mac app and which ones it leaves out. Transport rules still apply.
 
 Suffixes indicate approval or elevation (`*`), stream (`~`) and terminal or process (`>`). The common outbuild prefix is omitted below.
 

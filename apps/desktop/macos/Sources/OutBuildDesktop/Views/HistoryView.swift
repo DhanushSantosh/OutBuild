@@ -162,7 +162,7 @@ struct HistoryView: View {
             ContentUnavailableView(
                 workspace.watchActive ? "Listening for Events…" : "Live Watch Inactive",
                 systemImage: "dot.radiowaves.left.and.right",
-                description: Text("Start Live Watch to stream real-time events from `outbuild watch`.")
+                description: Text("Start Live Watch to see events as they happen.")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

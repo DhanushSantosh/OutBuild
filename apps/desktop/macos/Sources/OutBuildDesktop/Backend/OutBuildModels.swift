@@ -654,15 +654,6 @@ struct InboxEntry: Identifiable, Hashable {
     let taskID: String?
 }
 
-struct ManagedProcessEntry: Identifiable, Hashable {
-    let id: String
-    let title: String
-    let commandDisplay: String
-    var running: Bool
-    var exitCode: Int32?
-    var logs: [String]
-}
-
 struct LiveStreamEvent: Identifiable, Hashable {
     let id = UUID()
     let timestamp: Date
@@ -672,12 +663,10 @@ struct LiveStreamEvent: Identifiable, Hashable {
 
 enum GlobalSearchScope: String, CaseIterable {
     case all = "All"
-    case cli = "CLI Commands"
     case currentView = "This View"
 }
 
 enum CommandDestination: Hashable {
-    case cliCommand(CatalogCommand)
     case filterCurrentView(String)
     case showProjectsHub
     case switchProject(URL)
@@ -699,7 +688,6 @@ enum CommandDestination: Hashable {
     case verifyHistory
     case runDoctor
     case toggleInspector
-    case launchTUI
     case setAppearance(OutBuildTheme.AppearancePreference)
 }
 

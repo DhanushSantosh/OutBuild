@@ -80,7 +80,7 @@ struct SearchSurfaceLayout {
     }
 }
 
-/// Global search for workspace items and the installed CLI catalog.
+/// Global search for the open project and the app's own actions.
 struct WorkspaceSearch: View {
     @ObservedObject var workspace: Workspace
     let origin: CGRect?
@@ -90,9 +90,6 @@ struct WorkspaceSearch: View {
     @State private var closing = false
     @State private var browsing = false
     @State private var query = ""
-    @State private var catalog: [CatalogCommand] = []
-    @State private var catalogLoading = true
-    @State private var catalogError: String?
     @State private var selectedIndex = 0
     @FocusState private var searchFocused: Bool
 
@@ -101,9 +98,8 @@ struct WorkspaceSearch: View {
     }
 
     private var filteredItems: [CommandPaletteItem] {
-        let scope = workspace.globalSearchScope
         let terms = searchText.split(whereSeparator: \.isWhitespace).map(String.init)
-        if scope == .currentView {
+        if workspace.globalSearchScope == .currentView {
             return [CommandPaletteItem(
                 id: "filter", category: "This View",
                 title: searchText.isEmpty ? "Clear Filter" : "Filter Current View",
@@ -112,21 +108,14 @@ struct WorkspaceSearch: View {
             )]
         }
 
-        let commands = catalog.filter { $0.matchesSearch(terms) }.map { command in
-            CommandPaletteItem(id: "cli:\(command.id)", category: "CLI",
-                               title: command.path, subtitle: command.summary, icon: "terminal",
-                               shortcut: nil, destination: .cliCommand(command))
-        }
-        if scope == .cli { return SearchMatches.ranked(commands, query: searchText) }
-
         let items = workspace.commandPaletteItems
-        if terms.isEmpty { return items + commands }
+        if terms.isEmpty { return items }
         let matches = items.filter { item in
             terms.allSatisfy { term in
                 [item.title, item.subtitle, item.category].contains { $0.localizedCaseInsensitiveContains(term) }
             }
         }
-        return SearchMatches.ranked(matches + commands, query: searchText)
+        return SearchMatches.ranked(matches, query: searchText)
     }
 
     private var wantsResults: Bool {
@@ -174,14 +163,6 @@ struct WorkspaceSearch: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.29, bounce: 0.04), value: wantsResults)
         }
         .defaultFocus($searchFocused, true)
-        .task {
-            if workspace.cliCatalog.isEmpty {
-                await loadCatalog()
-            } else {
-                catalog = workspace.cliCatalog
-                catalogLoading = false
-            }
-        }
         .onAppear { present() }
         .onChange(of: workspace.globalSearchSession) {
             if expanded && workspace.globalSearchScope == .all {
@@ -221,7 +202,7 @@ struct WorkspaceSearch: View {
 
     private func present() {
         closing = false
-        browsing = workspace.globalSearchScope == .cli
+        browsing = false
         selectedIndex = 0
         query = workspace.globalSearchScope == .currentView ? workspace.searchQuery : ""
         searchFocused = true
@@ -231,7 +212,6 @@ struct WorkspaceSearch: View {
     private var prompt: String {
         switch workspace.globalSearchScope {
         case .all: "Search OutBuild"
-        case .cli: "Search CLI commands"
         case .currentView: "Filter current view"
         }
     }
@@ -259,8 +239,7 @@ struct WorkspaceSearch: View {
                 }
             }
         } label: {
-            Image(systemName: workspace.globalSearchScope == .cli ? "terminal" :
-                    workspace.globalSearchScope == .currentView ? "line.3.horizontal.decrease.circle" : "magnifyingglass")
+            Image(systemName: workspace.globalSearchScope == .currentView ? "line.3.horizontal.decrease.circle" : "magnifyingglass")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.white.opacity(0.8))
                 .frame(width: 28, height: 34)
@@ -354,29 +333,11 @@ struct WorkspaceSearch: View {
     @ViewBuilder
     private var emptyResults: some View {
         VStack(spacing: 8) {
-            if workspace.globalSearchScope == .cli && catalogLoading {
-                ProgressView("Loading CLI commands…")
-            } else if workspace.globalSearchScope == .cli, let catalogError {
-                Text(catalogError)
-                Button("Retry") { Task { await loadCatalog() } }
-            } else {
-                Text("No results for “\(searchText)”")
-                    .foregroundStyle(.secondary)
-            }
+            Text("No results for “\(searchText)”")
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(16)
-    }
-
-    private func loadCatalog() async {
-        catalogLoading = true
-        defer { catalogLoading = false }
-        catalogError = nil
-        do {
-            catalog = try await OutBuildSystemClient.commandCatalog()
-        } catch {
-            catalogError = error.localizedDescription
-        }
     }
 
     private func executeSelected() {
@@ -408,44 +369,26 @@ struct WorkspaceSearch: View {
     }
 }
 
-private extension CommandPaletteItem {
-    var isCommand: Bool {
-        if case .cliCommand = destination { return true }
-        return false
-    }
-}
-
-/// Select the strongest title match before grouping the remaining destinations.
-/// Keep the CLI catalog's flag and description matches available below direct hits.
+/// Puts the strongest title matches first, then description matches.
 enum SearchMatches {
     static func ranked(_ items: [CommandPaletteItem], query: String) -> [CommandPaletteItem] {
         guard !query.isEmpty else { return items }
         let needle = query.lowercased()
         func score(_ item: CommandPaletteItem) -> Int {
             let title = item.title.lowercased()
-            let name = item.isCommand && title.hasPrefix("outbuild ") ? String(title.dropFirst(9)) : title
-            if title == needle || name == needle { return 0 }
-            if name.hasPrefix(needle) || title.hasPrefix(needle) { return 1 }
-            if name.split(whereSeparator: \.isWhitespace).contains(where: { $0 == needle }) { return 2 }
+            if title == needle { return 0 }
+            if title.hasPrefix(needle) { return 1 }
+            if title.split(whereSeparator: \.isWhitespace).contains(where: { $0 == needle }) { return 2 }
             let words = item.subtitle.lowercased().split { !$0.isLetter && !$0.isNumber }
             if words.contains(where: { $0 == needle }) { return 3 }
             if words.contains(where: { $0.hasPrefix(needle) }) { return 4 }
-            return name.contains(needle) ? 5 : 6
+            return title.contains(needle) ? 5 : 6
         }
-        let sorted = items.map { ($0, score($0)) }.sorted { $0.1 < $1.1 }.map { $0.0 }
-        guard let first = sorted.first else { return [] }
-        let rest = sorted.dropFirst()
-        return [first] + rest.filter { !$0.isCommand } + rest.filter(\.isCommand)
+        return items.map { ($0, score($0)) }.sorted { $0.1 < $1.1 }.map { $0.0 }
     }
 
     static func headings(for items: [CommandPaletteItem], showTopHit: Bool) -> [Int: String] {
-        var headings = [Int: String]()
-        for index in items.indices where index > 0 {
-            if (showTopHit && index == 1) || items[index].isCommand != items[index - 1].isCommand {
-                headings[index] = items[index].isCommand ? "CLI Commands" : "Workspace"
-            }
-        }
-        return headings
+        showTopHit && items.count > 1 ? [1: "More Results"] : [:]
     }
 }
 
@@ -461,7 +404,7 @@ private struct SearchResultRow: View {
                 } else {
                     Image(systemName: item.icon)
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(item.isCommand ? .white.opacity(0.82) : OutBuildTheme.signal)
+                        .foregroundStyle(OutBuildTheme.signal)
                 }
             }
             .frame(width: 26)
@@ -489,7 +432,7 @@ private struct SearchResultRow: View {
             } else if selected {
                 Image(systemName: "return").font(.callout.weight(.medium))
                     .accessibilityHidden(true)
-            } else if !item.isCommand {
+            } else {
                 Text(item.category).font(.callout).lineLimit(1)
             }
         }

@@ -21,8 +21,8 @@ on submit, on cancel and when the project changes.
 ## Coverage gate
 
 `coverage.json` classifies every currently documented CLI command. It is an
-access plan. The preview list identifies the commands exercised by the current
-macOS client. Run the checks from the repository root:
+access plan. For the Mac app it also records where each command lives, or why the
+app leaves it out. Run the checks from the repository root:
 
 ```sh
 go run ./cmd/outbuild-docgen --check
@@ -31,23 +31,24 @@ python3 apps/desktop/backend/check_coverage.py
 
 The check compares the plan to the generated public command tree and fails if
 a command is missing, duplicated, stale, or tied to a different protocol
-version. Pass `--cli /absolute/path/to/outbuild` to check that the candidate
-binary exposes each path in its help output and the macOS command catalog.
-The preview evidence list tracks representative signed and interactive tests.
+version, or if it has neither a Mac location nor a reason. This proves that a
+decision exists for each command. It does not prove that the control works; the
+app's tests cover that. Pass `--cli /absolute/path/to/outbuild` to check that the
+candidate binary exposes each path in its help output and command catalog.
 
-The macOS **Workspace → CLI Commands** window loads commands, arguments, and
-flags from the installed CLI. Ordinary requests use an argument array with the
-chosen folder and profile. Long-lived streams and
-provider launchers use the same command and context in Terminal. The existing
-workflow screens remain the primary controls for day-to-day tasks. A compatible
-CLI must expose the versioned command catalog to use the command window.
+The Mac app does everything through its own controls. It never opens Terminal and
+does not show CLI commands
+([RFC 0054](../../../docs/rfcs/0054-mac-app-full-control.md)). When CLI advice names a
+command, `AppWording.swift` names the matching control instead. The one exception is
+an agent's invitation line, which belongs in that agent's own terminal.
+`NoTerminalTests.swift` enforces this.
 
 | Access method | Client behavior |
 | --- | --- |
 | Request | Use structured argument lists and the versioned CLI envelope. Preserve the error code and exit status. Supply an explicit project and profile for writes. |
 | Privileged | Preserve the core's existing conditional elevation, approval and destructive-action rules. Collect a passphrase only when the CLI asks for one. Verify denial without authorization as well as the successful path. |
 | Stream | Present updates from the existing process or stream. Handle reconnect, cancellation, missed updates and cursor recovery. |
-| Terminal or process | Offer a task-specific launcher or operator UI for interactive and long-running commands. Use the existing process lifecycle and pass project and profile. Keep terminal integration attached to the same core. |
+| Terminal or process | These commands belong to a terminal or another program. Leave them out of the native apps and record the reason. |
 | Navigation | Keep command groups discoverable as workflows. Groups do not add independent backend operations. |
 
 ## Workspace snapshot
@@ -76,7 +77,5 @@ project attach and switching, explicit profile selection, workspace parity
 between the CLI and MCP, signed ACTION acknowledgement, task creation, and
 history verification. Additional disposable-project tests cover HUMAN approval
 denial without an interactive signer, successful approval through an interactive
-CLI, Team outage recovery, and watch and managed-process lifecycle. The complete
-public CLI surface is reachable through the macOS app. The catalog acceptance
-compares it against the CLI tree and exercises a signed task creation through the
-command window transport. Windows and Linux are Coming Soon.
+CLI, Team outage recovery, and watch lifecycle. The fixture also creates a signed
+task as the project owner. Windows and Linux are Coming Soon.

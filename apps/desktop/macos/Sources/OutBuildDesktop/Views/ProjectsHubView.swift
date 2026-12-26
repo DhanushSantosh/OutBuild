@@ -45,20 +45,6 @@ struct ProjectsHubView: View {
         }
     }
 
-    private var quickCLICommands: [CatalogCommand] {
-        let targets = ["outbuild status", "outbuild verify", "outbuild doctor"]
-        let resolved = targets.compactMap { path in
-            workspace.cliCatalog.first(where: { $0.path == path })
-        }
-        return resolved.isEmpty ? Array(workspace.cliCatalog.prefix(3)) : resolved
-    }
-
-    private var cliSummaryLine: String {
-        let versionPart = workspace.cliVersion?.version ?? "OutBuild CLI"
-        let count = workspace.cliCatalog.count
-        return count > 0 ? "\(versionPart) · \(count) commands" : versionPart
-    }
-
     var body: some View {
         GeometryReader { geo in
             let welcome = isWelcomeLayout
@@ -558,23 +544,6 @@ struct ProjectsHubView: View {
                 }
                 Hairline(axis: .vertical).frame(height: 16)
             }
-            Menu {
-                Text(cliSummaryLine)
-                Divider()
-                ForEach(quickCLICommands) { command in
-                    Button(command.path) { workspace.selectedCLICommand = command }
-                }
-                Divider()
-                Button("All Commands…") { workspace.openGlobalSearch(.cli) }
-            } label: {
-                Label("Commands", systemImage: "terminal")
-                    .frame(height: 34)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .padding(.horizontal, 10)
-            .help("Browse CLI commands (⌘⇧K)")
-            Hairline(axis: .vertical).frame(height: 16)
             Button {
                 Task { await workspace.refreshKnownProjects() }
             } label: {

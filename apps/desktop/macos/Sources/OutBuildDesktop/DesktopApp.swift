@@ -133,11 +133,6 @@ private struct OutBuildCommands: Commands {
             }
             .keyboardShortcut("k", modifiers: .command)
 
-            Button("Find CLI Command…") {
-                workspace.openGlobalSearch(.cli)
-            }
-            .keyboardShortcut("k", modifiers: [.command, .shift])
-
             Button("Filter Current View…") {
                 workspace.openGlobalSearch(.currentView)
             }
@@ -331,9 +326,6 @@ struct WorkspaceRootView: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: workspace.notice)
         .sheet(item: $workspace.activeSheet) { sheet in
             WorkspaceSheetRouter(workspace: workspace, sheet: sheet)
-        }
-        .sheet(item: $workspace.selectedCLICommand) { command in
-            CommandDetailView(workspace: workspace, command: command)
         }
         .signingSheet(workspace, over: false)
         .alert(

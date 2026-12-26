@@ -108,8 +108,15 @@ struct OutBuildClient {
 
     struct Failure: LocalizedError {
         let message: String
-        var code: String? = nil
-        var exitStatus: Int32? = nil
+        let code: String?
+        let exitStatus: Int32?
+
+        init(message: String, code: String? = nil, exitStatus: Int32? = nil) {
+            self.message = AppWording.adapt(message)
+            self.code = code
+            self.exitStatus = exitStatus
+        }
+
         var errorDescription: String? { message }
     }
 

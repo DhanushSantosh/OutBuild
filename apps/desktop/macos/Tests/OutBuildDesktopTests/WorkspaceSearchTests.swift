@@ -28,26 +28,22 @@ final class WorkspaceSearchTests: XCTestCase {
 
     func testTopMatchPrecedesDescriptionAndSubstringMatches() {
         let items = [
-            command("outbuild task renew", "Renew a lease"),
-            command("outbuild document supersede", "Replace a document with a newer one"),
-            command("outbuild agent join", "Join as a new agent"),
-            CommandPaletteItem(id: "init", category: "Workspace", title: "Initialize New Project…",
-                               subtitle: "Run outbuild init in a folder", icon: "folder.badge.plus",
-                               shortcut: "⌘⇧N", destination: .initProject)
+            item("renew", "Renewal policy", "Task lease"),
+            item("replace", "Replace the plan", "Superseded by a new version"),
+            item("doc", "New Governed Document", "Author a spec"),
+            item("task", "Add a New Task", "Create a work item")
         ]
         let hits = SearchMatches.ranked(items, query: "new")
-        XCTAssertEqual(hits.map(\.id), ["init", "outbuild agent join", "outbuild document supersede", "outbuild task renew"])
-        XCTAssertEqual(SearchMatches.headings(for: hits, showTopHit: true), [1: "CLI Commands"])
-        XCTAssertEqual(SearchMatches.ranked(items, query: "AGENT JOIN").first?.id, "outbuild agent join")
-        XCTAssertEqual(SearchMatches.ranked(items, query: "outbuild task renew").first?.id, "outbuild task renew")
+        XCTAssertEqual(hits.map(\.id), ["doc", "task", "replace", "renew"])
+        XCTAssertEqual(SearchMatches.headings(for: hits, showTopHit: true), [1: "More Results"])
+        XCTAssertEqual(SearchMatches.headings(for: hits, showTopHit: false), [:])
+        XCTAssertEqual(SearchMatches.headings(for: [hits[0]], showTopHit: true), [:])
+        XCTAssertEqual(SearchMatches.ranked(items, query: "ADD A NEW TASK").first?.id, "task")
         XCTAssertEqual(SearchMatches.ranked(items, query: ""), items)
     }
 
-    private func command(_ path: String, _ summary: String) -> CommandPaletteItem {
-        let command = CatalogCommand(path: path, use: "", summary: summary, flags: [], runnable: true,
-                                     requires_project: true, requires_terminal: false, local_actor_flag: false,
-                                     required_flags: nil)
-        return CommandPaletteItem(id: path, category: "CLI", title: path, subtitle: summary, icon: "terminal",
-                                  shortcut: nil, destination: .cliCommand(command))
+    private func item(_ id: String, _ title: String, _ subtitle: String) -> CommandPaletteItem {
+        CommandPaletteItem(id: id, category: "Workspace", title: title, subtitle: subtitle, icon: "doc",
+                           shortcut: nil, destination: .refresh)
     }
 }

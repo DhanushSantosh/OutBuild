@@ -1,4 +1,4 @@
-"""Verify that every public CLI command has a desktop access plan."""
+"""Verify that every public CLI command has a desktop access plan and a place in the Mac app."""
 import argparse
 import json
 import subprocess
@@ -30,8 +30,20 @@ def check_cli(paths, executable):
         raise SystemExit("CLI command catalog did not return a successful v1 response.")
     entries = [entry["path"] for entry in envelope["result"]]
     if set(entries) != paths or len(entries) != len(paths):
-        raise SystemExit("The desktop command catalog differs from the public CLI command tree.")
-    print(f"Desktop command catalog contains all {len(entries)} paths from this binary.")
+        raise SystemExit("The CLI command catalog differs from the public CLI command tree.")
+    print(f"CLI command catalog contains all {len(entries)} paths from this binary.")
+
+
+def check_macos(macos, commands):
+    """Each command needs an app location or a reason to leave it out, not both."""
+    locations, excluded = macos["locations"], macos["excluded"]
+    problems = [f"No app location or exclusion reason: {path}" for path in sorted(commands - set(locations) - set(excluded))]
+    problems += [f"Both located and excluded: {path}" for path in sorted(set(locations) & set(excluded))]
+    problems += [f"Not a public CLI command: {path}" for path in sorted((set(locations) | set(excluded)) - commands)]
+    problems += [f"Empty location or reason: {path}" for path, text in sorted({**locations, **excluded}.items()) if not text.strip()]
+    if problems:
+        raise SystemExit("\n".join(problems))
+    return len(locations)
 
 
 def main():
@@ -58,13 +70,10 @@ def main():
             print(f"Coverage entry no longer matches a public CLI command: {path}")
         raise SystemExit(1)
 
-    for name in coverage["macos_preview"]:
-        if name not in modes or modes[name] == "navigation":
-            raise SystemExit(f"Verified macOS operation has no CLI command: {name}")
+    located = check_macos(coverage["macos"], {path for path in modes if modes[path] != "navigation"})
     print(
-        "Desktop access planned for "
-        f"{len(expected)} CLI paths, including {len(coverage['macos_preview'])} "
-        "commands exercised by the macOS preview."
+        f"Desktop access planned for {len(expected)} CLI paths. The Mac app has a place for "
+        f"{located} commands and a reason for leaving out {len(coverage['macos']['excluded'])}."
     )
     if arguments.cli:
         check_cli(expected, arguments.cli.resolve())

@@ -1,6 +1,7 @@
 .tools/
 dist/
 /.agents
+/.claude/skills/
 /.outbuild-project
 /.outbuild/
 # Protect pre-cutover local data while this checkout is migrated.

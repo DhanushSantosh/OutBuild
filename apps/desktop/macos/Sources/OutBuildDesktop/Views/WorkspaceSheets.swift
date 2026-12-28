@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// All native macOS modal sheets for creating and mutating OutBuild entities.
-/// Uses native `.formStyle(.grouped)` so macOS 26/27 Liquid Glass sheet geometry applies automatically.
+/// Grouped forms use native sheet geometry and the shared scroll edge.
 struct WorkspaceSheetRouter: View {
     @ObservedObject var workspace: Workspace
     let sheet: WorkspaceSheet
@@ -12,7 +12,9 @@ struct WorkspaceSheetRouter: View {
             if let error = workspace.error {
                 ScrollView {
                     Text(error).foregroundStyle(.red).textSelection(.enabled).padding(12)
-                }.frame(maxHeight: 74)
+                }
+                .outbuildScrollEdge()
+                .frame(maxHeight: 74)
             }
             content
         }
@@ -119,7 +121,7 @@ private struct ComposeMessageSheet: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(
                 primaryLabel: requestApproval ? "Request Approval" : "Send Message",
@@ -185,7 +187,7 @@ private struct CreateTaskSheet: View {
                     TextField("External ref (optional)", text: $externalRef)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(
                 primaryLabel: "Create Task",
@@ -233,7 +235,7 @@ private struct LockWorktreeSheet: View {
                     TextField("Duration (e.g. 2h, 30m)", text: $duration)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(primaryLabel: "Acquire Lock", disabled: worktree.isEmpty || workspace.busy, onCancel: { dismiss() }) {
                 Task {
@@ -297,7 +299,7 @@ private struct DocumentEditorSheet: View {
                         .frame(minHeight: 220)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(
                 primaryLabel: existing == nil ? "Publish Document" : "Save New Version",
@@ -369,7 +371,7 @@ private struct SaveDraftSheet: View {
                         .frame(minHeight: 160)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(primaryLabel: "Save Draft", disabled: id.isEmpty || bodyText.isEmpty || workspace.busy, onCancel: { dismiss() }) {
                 Task {
@@ -413,7 +415,7 @@ private struct RegisterAgentSheet: View {
                 }
                 Text("A project administrator can activate the registered identity separately.")
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(primaryLabel: "Register", disabled: id.isEmpty || displayName.isEmpty || workspace.busy, onCancel: { dismiss() }) {
                 Task {
@@ -445,7 +447,7 @@ private struct AddProviderSheet: View {
                     TextField("Description (optional)", text: $description)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(primaryLabel: "Add Provider", disabled: name.isEmpty || !workspace.canMutate, onCancel: { dismiss() }) {
                 Task {
@@ -484,7 +486,7 @@ private struct RequestApprovalSheet: View {
                     TextField("Expires in (e.g. 24h)", text: $expiresIn)
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(primaryLabel: "Submit Request", disabled: action.isEmpty || reason.isEmpty || workspace.busy, onCancel: { dismiss() }) {
                 let affList = affected.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -541,7 +543,7 @@ private struct InitProjectSheet: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
 
             SheetFooter(primaryLabel: "Initialize Project", disabled: directory == nil || owner.isEmpty || workspace.busy
                 || (mode == "service" && (authorityURL.isEmpty || servicePublicKey.isEmpty)), onCancel: { dismiss() }) {

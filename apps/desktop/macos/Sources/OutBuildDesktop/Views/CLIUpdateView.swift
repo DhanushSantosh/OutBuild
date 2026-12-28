@@ -224,6 +224,7 @@ struct UpgradeProjectsSheet: View {
                             }
                         }
                     }
+                    .outbuildScrollEdge()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

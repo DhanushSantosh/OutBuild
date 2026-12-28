@@ -152,7 +152,7 @@ struct HistoryView: View {
                 }
                 .padding(.bottom, OutBuildMetrics.gutter)
             }
-            .outbuildScrollEdge(.top)
+            .outbuildScrollEdge()
         }
     }
 
@@ -189,7 +189,7 @@ struct HistoryView: View {
                 }
                 .padding(.vertical, 10)
             }
-            .outbuildScrollEdge(.top)
+            .outbuildScrollEdge()
         }
     }
 }

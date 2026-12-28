@@ -117,6 +117,7 @@ struct InboxView: View {
                 Text(reply.subject).font(.headline)
                 if let task = reply.task { Text("Task · \(task)") }
                 ScrollView { Text(reply.body).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
+                    .outbuildScrollEdge()
                     .frame(height: 145)
                 Text("Sends an FYI. This leaves the request and task open.").foregroundStyle(.secondary)
                 if let error = workspace.error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
@@ -161,7 +162,7 @@ struct InboxView: View {
                             listRow(item, selected: selected?.id == item.id)
                         }
                     }.padding(.horizontal, OutBuildMetrics.rowInset).padding(.vertical, 6)
-                }.outbuildScrollEdge(.top)
+                }.outbuildScrollEdge()
             }
         }
     }
@@ -237,7 +238,9 @@ struct InboxView: View {
                     }.buttonStyle(.plain).help("Inspect signed event")
                 }
             }.outbuildReading().padding(.vertical, OutBuildMetrics.gutter)
-        }.id(task.id)
+        }
+        .outbuildScrollEdge()
+        .id(task.id)
     }
 
     private func discussion(_ entry: InboxEntry, compact: Bool) -> some View {
@@ -289,6 +292,7 @@ struct InboxView: View {
                     }
                 }.outbuildReading().padding(.vertical, OutBuildMetrics.gutter)
             }
+            .outbuildScrollEdge()
             responseBar(entry).outbuildNoticeArea(\.bottomBar)
         }.outbuildNoticeArea(\.page).id(entry.id)
     }
@@ -316,7 +320,9 @@ struct InboxView: View {
                 ForEach(task.declaredResources, id: \.self) { Text($0).font(.body.monospaced()) }
                 Button("Open Task") { workspace.jump(to: .task(task.id)) }
             }.textSelection(.enabled).outbuildReading().padding(.vertical, OutBuildMetrics.gutter)
-        }.background(OutBuildTheme.editorialCanvas)
+        }
+        .outbuildScrollEdge(canvas: OutBuildTheme.editorialCanvas)
+        .background(OutBuildTheme.editorialCanvas)
     }
 
     @ViewBuilder

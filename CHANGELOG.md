@@ -61,6 +61,8 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   as a project grows.
 
 ### Fixed
+- The Mac app uses the same soft top-edge fade across vertically scrolling panes.
+  Each pane fades as it scrolls, keeping fixed headers clear.
 - A failed save while registering or replacing an elevated key could leave the
   project expecting a key nobody had. The new key is now saved before the request
   is sent, and an interrupted setup finishes with the next owner action.

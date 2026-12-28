@@ -90,7 +90,7 @@ struct SkillsView: View {
             }
             .padding(OutBuildMetrics.rowInset)
         }
-        .outbuildScrollEdge(.top)
+        .outbuildScrollEdge()
     }
 
     private var reader: some View {
@@ -111,7 +111,7 @@ struct SkillsView: View {
             .padding(OutBuildMetrics.gutter)
             .frame(maxWidth: .infinity)
         }
-        .outbuildScrollEdge(.top)
+        .outbuildScrollEdge()
         .background(OutBuildTheme.editorialCanvas)
     }
 

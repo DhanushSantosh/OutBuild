@@ -67,7 +67,7 @@ struct ProjectsHubView: View {
                     .padding(.bottom, 28)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .outbuildScrollEdge([.top, .bottom])
+                .outbuildScrollEdge(canvas: nil, softBottom: true)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     utilities
                         .outbuildNoticeArea(\.bottomBar)

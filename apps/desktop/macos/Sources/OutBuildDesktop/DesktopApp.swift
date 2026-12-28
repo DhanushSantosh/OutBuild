@@ -528,6 +528,7 @@ struct WorkspaceRootView: View {
                 .modifier(ProjectListDrag(workspace: workspace))
                 .padding(.vertical, 12)
             }
+            .outbuildScrollEdge(canvas: nil)
             .scrollIndicators(.hidden)
 
             Hairline().frame(width: 30)
@@ -616,35 +617,7 @@ struct WorkspaceRootView: View {
 
     private var projectSidebar: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(workspace.project?.lastPathComponent ?? "OutBuild")
-                        .font(.system(size: 17, weight: .semibold))
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(projectSidebarSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                Button {
-                    workspace.showProjectSidebar = false
-                } label: {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28, alignment: .trailing)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Hide Project Sidebar (⌘\\)")
-                .accessibilityLabel("Hide Project Sidebar")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, OutBuildMetrics.columnGutter)
-            .frame(height: OutBuildMetrics.header)
-
+            projectSidebarHeader
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -672,7 +645,7 @@ struct WorkspaceRootView: View {
                     .padding(.horizontal, OutBuildMetrics.rowInset)
                     .padding(.vertical, 16)
                 }
-                .outbuildScrollEdge(.top)
+                .outbuildScrollEdge(canvas: nil)
                 .onChange(of: workspace.page, initial: true) {
                     if let hub = ProjectPage.hubs.first(where: { $0.pages.contains(workspace.page) }) {
                         collapsedHubs.remove(hub.id)
@@ -682,6 +655,37 @@ struct WorkspaceRootView: View {
             }
             .id(workspace.project?.path ?? "none")
         }
+    }
+
+    private var projectSidebarHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(workspace.project?.lastPathComponent ?? "OutBuild")
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(projectSidebarSubtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                workspace.showProjectSidebar = false
+            } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Hide Project Sidebar (⌘\\)")
+            .accessibilityLabel("Hide Project Sidebar")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, OutBuildMetrics.columnGutter)
+        .frame(height: OutBuildMetrics.header)
     }
 
     private func sidebarNavLink(_ sec: ProjectPage) -> some View {
@@ -927,7 +931,8 @@ struct WorkspaceRootView: View {
     // MARK: - Project navigation
 
     private var projectShell: some View {
-        HStack(spacing: 0) {
+        let canvas = workspace.section == .documents ? OutBuildTheme.editorialCanvas : OutBuildTheme.windowCanvas
+        return HStack(spacing: 0) {
             HStack(spacing: 0) {
                 projectRail
                 if workspace.showProjectSidebar {
@@ -979,33 +984,28 @@ struct WorkspaceRootView: View {
             .outbuildNoticeArea(\.page)
             .safeAreaInset(edge: .top, spacing: 0) {
                 projectFloatingTopBar
+                    .frame(maxWidth: .infinity)
+                    .background(canvas.ignoresSafeArea(.container, edges: .top))
             }
-            .background {
-                (workspace.section == .documents ? OutBuildTheme.editorialCanvas : OutBuildTheme.windowCanvas)
-                    .ignoresSafeArea(.container, edges: .top)
-            }
+            .background(canvas.ignoresSafeArea(.container, edges: .top))
 
             if workspace.showInspector && !layout.inspectorAsSheet {
                 HStack(spacing: 0) {
                     Hairline(axis: .vertical).ignoresSafeArea(.container, edges: .top)
-                    VStack(spacing: 0) {
-                        Text("Details").font(.headline)
-                            .accessibilityAddTraits(.isHeader)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, OutBuildMetrics.columnGutter)
-                            .frame(height: OutBuildMetrics.header)
-                        InspectorPanelView(workspace: workspace)
-                    }
-                    .frame(width: 300)
-                    .background(OutBuildTheme.windowCanvas)
+                    InspectorPanelView(workspace: workspace)
+                        .safeAreaInset(edge: .top, spacing: 0) {
+                            Text("Details").font(.headline)
+                                .accessibilityAddTraits(.isHeader)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, OutBuildMetrics.columnGutter)
+                                .frame(height: OutBuildMetrics.header)
+                                .background(OutBuildTheme.windowCanvas.ignoresSafeArea(.container, edges: .top))
+                        }
+                        .frame(width: 300)
+                        .background(OutBuildTheme.windowCanvas)
                 }
                 .transition(PanelMotion.transition(reduceMotion: reduceMotion))
             }
-        }
-        // One border under every column's header. The shell owns it, so it stays put
-        // while pages load, change or slide a panel in.
-        .overlay(alignment: .top) {
-            Hairline().padding(.top, OutBuildMetrics.header - 1).allowsHitTesting(false)
         }
         .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showProjectSidebar)
         .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showInspector)

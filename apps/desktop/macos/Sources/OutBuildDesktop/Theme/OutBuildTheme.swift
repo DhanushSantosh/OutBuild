@@ -159,7 +159,6 @@ private struct OutBuildScrollFade: ViewModifier {
 
     @State private var scrollDepth = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         withoutSystemEdge(content)
@@ -169,38 +168,11 @@ private struct OutBuildScrollFade: ViewModifier {
             } action: { _, depth in
                 scrollDepth = depth
             }
-            .overlay(alignment: .top) {
-                backdrop
-                    .frame(height: Self.reach)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black.opacity(0.72), location: 0.3),
-                            .init(color: .black.opacity(0.2), location: 0.7),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                    .opacity(reduceMotion
-                             ? (scrollDepth > 0 ? 1 : 0)
-                             : Double(scrollDepth) / Double(Self.fadeInDistance))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .modifier(TopFade(canvas: canvas, strength: strength, reach: Self.reach))
     }
 
-    @ViewBuilder
-    private var backdrop: some View {
-        if reduceTransparency {
-            Rectangle().fill(canvas ?? OutBuildTheme.windowCanvas)
-        } else {
-            Rectangle().fill(.ultraThinMaterial)
-                .overlay {
-                    if let canvas {
-                        LinearGradient(colors: [canvas, canvas.opacity(0.55)],
-                                       startPoint: .top, endPoint: .bottom)
-                    }
-                }
-        }
+    private var strength: Double {
+        reduceMotion ? (scrollDepth > 0 ? 1 : 0) : Double(scrollDepth) / Double(Self.fadeInDistance)
     }
 
     @ViewBuilder
@@ -211,6 +183,55 @@ private struct OutBuildScrollFade: ViewModifier {
                 .scrollEdgeEffectStyle(softBottom ? .soft : .automatic, for: .bottom)
         } else {
             content
+        }
+    }
+}
+
+/// An opaque pane blurs into its own colour. On a translucent one any layer on top
+/// shows as a strip, because it can't match what is behind the window, so there the
+/// content itself fades out.
+private struct TopFade: ViewModifier {
+    let canvas: Color?
+    let strength: Double
+    let reach: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if let canvas {
+            content.overlay(alignment: .top) {
+                backdrop(canvas)
+                    .frame(height: reach)
+                    .mask { ramp { $0 } }
+                    .opacity(strength)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            content.mask {
+                VStack(spacing: 0) {
+                    ramp { 1 - strength * $0 }.frame(height: reach)
+                    Color.black
+                }
+                .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+            }
+        }
+    }
+
+    /// Strongest at the header and gone at the end of the reach.
+    private func ramp(_ opacity: (Double) -> Double) -> LinearGradient {
+        LinearGradient(stops: [(1, 0), (0.72, 0.3), (0.2, 0.7), (0, 1)].map { fade, location in
+            .init(color: .black.opacity(opacity(fade)), location: location)
+        }, startPoint: .top, endPoint: .bottom)
+    }
+
+    @ViewBuilder
+    private func backdrop(_ canvas: Color) -> some View {
+        if reduceTransparency {
+            Rectangle().fill(canvas)
+        } else {
+            Rectangle().fill(.ultraThinMaterial).overlay {
+                LinearGradient(colors: [canvas, canvas.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+            }
         }
     }
 }

@@ -130,7 +130,7 @@ struct WorkView: View {
                             }
                             .padding(.bottom, OutBuildMetrics.gutter)
                         }
-                        .outbuildScrollEdge(.top)
+                        .outbuildScrollEdge()
                     }
                 }
                 .background(OutBuildTheme.windowCanvas)
@@ -296,7 +296,7 @@ private struct TaskDetailView: View {
                 }
                 .padding(OutBuildMetrics.gutter)
             }
-            .outbuildScrollEdge(.top)
+            .outbuildScrollEdge()
         }
         .background(OutBuildTheme.editorialCanvas)
         .onAppear { workspace.selectedTaskID = task.id }

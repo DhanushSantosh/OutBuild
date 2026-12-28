@@ -81,7 +81,7 @@ struct SettingsColumns<Leading: View, Trailing: View, Footer: View>: View {
                 }
                 .padding(OutBuildMetrics.gutter)
             }
-            .outbuildScrollEdge(.top)
+            .outbuildScrollEdge()
         }
     }
 

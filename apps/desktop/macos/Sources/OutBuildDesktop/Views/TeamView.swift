@@ -101,7 +101,7 @@ struct TeamView: View {
             }
             .padding(.bottom, OutBuildMetrics.gutter)
         }
-        .outbuildScrollEdge(.top)
+        .outbuildScrollEdge()
     }
 
     private func invitationRow(_ invitation: AgentGrant) -> some View {
@@ -272,7 +272,7 @@ struct TeamView: View {
                 }
             }
         }
-        .outbuildScrollEdge(.top)
+        .outbuildScrollEdge()
     }
 
 }
@@ -359,7 +359,7 @@ private struct SwitchRoleSheet: View {
                 .disabled(!workspace.canMutate || role.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).outbuildScrollEdge()
         .frame(width: 420)
         .onAppear {
             role = change.agent.role ?? ""

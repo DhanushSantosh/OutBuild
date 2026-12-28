@@ -30,7 +30,7 @@ struct InspectorPanelView: View {
             }
             .padding(OutBuildMetrics.columnGutter)
         }
-        .outbuildScrollEdge(.top)
+        .outbuildScrollEdge(canvas: OutBuildTheme.windowCanvas)
     }
 
     // MARK: - Inbox Inspector

@@ -53,7 +53,6 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case renameAgent(id: String)
     case requestApproval
     case initProject
-    case upgradeProjects
 
     var id: String {
         switch self {
@@ -65,7 +64,6 @@ enum WorkspaceSheet: Identifiable, Hashable {
         case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
         case .registerAgent: return "registerAgent"
         case .inviteAgent: return "inviteAgent"
-        case .upgradeProjects: return "upgradeProjects"
         case .addProvider: return "addProvider"
         case .renameAgent(let id): return "renameAgent:\(id)"
         case .requestApproval: return "requestApproval"
@@ -110,7 +108,6 @@ final class Workspace: ObservableObject {
     // On-Demand Diagnostics & System State
     @Published private(set) var doctorReport: DoctorReport?
     @Published private(set) var resolvedConfigJSON: String?
-    @Published private(set) var upgradePlanJSON: String?
     @Published private(set) var agentInstructionsText: String?
     @Published private(set) var cliVersion: OutBuildSystemClient.CLIVersion?
     @Published private(set) var hydratingDetails = false
@@ -1393,15 +1390,13 @@ final class Workspace: ObservableObject {
         guard let client else { return }
         async let doc = try? client.runDoctor(fix: false)
         async let cfg = try? client.fetchConfig()
-        async let upg = try? client.fetchUpgradePlan()
         async let inst = try? client.fetchAgentInstructions()
         async let ver = OutBuildSystemClient.fetchVersion()
 
-        let (d, c, u, i, v) = await (doc, cfg, upg, inst, ver)
+        let (d, c, i, v) = await (doc, cfg, inst, ver)
         guard !Task.isCancelled, project == client.project, selectedProfile?.id == client.profile?.id else { return }
         doctorReport = d
         resolvedConfigJSON = c?.prettyPrinted
-        upgradePlanJSON = u?.prettyPrinted
         agentInstructionsText = i?.instructions
         cliVersion = v
     }
@@ -1701,7 +1696,6 @@ final class Workspace: ObservableObject {
         liveStreamEvents = []
         doctorReport = nil
         resolvedConfigJSON = nil
-        upgradePlanJSON = nil
         agentInstructionsText = nil
         lastReceipt = nil
         activeSigning?.projectChanged()

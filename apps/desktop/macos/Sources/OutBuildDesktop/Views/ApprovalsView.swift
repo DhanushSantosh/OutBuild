@@ -71,7 +71,7 @@ struct ApprovalsView: View {
                             }
                         }
                     }
-                    .outbuildScrollEdge(.top)
+                    .outbuildScrollEdge()
                     .onChange(of: approvals.map(\.id), initial: true) {
                         if let id = workspace.selectedApprovalID { reader.scrollTo(id, anchor: .center) }
                     }

@@ -44,7 +44,7 @@ struct SettingsView: View {
                 }
 
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
             .tabItem { Label("General", systemImage: "gearshape") }
 
             Form {
@@ -79,11 +79,9 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Updates") {
-                    CLIUpdateRows { Task { cliVersion = await OutBuildSystemClient.fetchVersion() } }
-                }
+                CLIUpdateSections { Task { cliVersion = await OutBuildSystemClient.fetchVersion() } }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).outbuildScrollEdge()
             .task {
                 cliVersion = await OutBuildSystemClient.fetchVersion()
                 cliVersionLoaded = true
@@ -106,7 +104,7 @@ struct SettingsView: View {
                     LabeledContent("Review reply before sending", value: "⌘Return")
                     LabeledContent("New item", value: "⌘N")
                 }
-            }.formStyle(.grouped).tabItem { Label("Shortcuts", systemImage: "keyboard") }
+            }.formStyle(.grouped).outbuildScrollEdge().tabItem { Label("Shortcuts", systemImage: "keyboard") }
 
             VStack(spacing: 14) {
                 OutwardFrameMark(size: 56, showTile: true)

@@ -45,7 +45,7 @@ struct InviteAgentSheet: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).outbuildScrollEdge()
         SheetFooter(
             primaryLabel: "Invite", disabled: trimmed(id).isEmpty || trimmed(role).isEmpty || !workspace.canMutate,
             onCancel: { dismiss() }
@@ -80,6 +80,7 @@ struct InvitationLine: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
             }
+            .outbuildScrollEdge()
             .background(OutBuildTheme.subtleFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(OutBuildTheme.hairline, lineWidth: 1))
             Label("Anyone with this line can join as \(invitation.agent_id). It is shown only once and expires \(OutBuildDates.relative(invitation.expiresDate)).", systemImage: "key")

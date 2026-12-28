@@ -11,7 +11,7 @@ The [interaction plan](macos-interaction-plan.md) and D5 discussion prototype no
 5. Use Work to follow assignments and review task details. Use Documents to browse governed versions, local drafts and artifacts. Narrow windows move the browser into a popover.
 6. In Agents, inspect access, follow assigned work or compose a message. Only Claude, Codex and OpenCode have bundled marks. Other participants use system symbols.
 7. Follow an approval to its row and check the affected scope. Rejection requires confirmation. Elevated approval still uses the existing signing flow. Inspect Activity to trace changes back to their source.
-8. Use Overview for a project summary and Project Settings for health, profiles and maintenance. App Settings controls appearance, landing section, reading size, evidence, menu bar privacy and the CLI. Search combines navigation, project records and commands.
+8. Use Overview for a project summary and Project Settings for health, profiles and maintenance. App Settings controls appearance, landing section, reading size, evidence, menu bar privacy, the CLI and project upgrades. Search combines navigation, project records and commands.
 
 ## Verification and remaining work
 

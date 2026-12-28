@@ -7,7 +7,10 @@ import SwiftUI
 enum OutBuildTheme {
     // MARK: - Brand & Semantic Status Accents (Used Sparingly)
 
+    /// Button fills. White text has to read on these in light and dark, so they
+    /// don't lighten in dark mode the way `signal` and `halted` do.
     static let actionTint = Color(red: 0.02, green: 0.36, blue: 0.64)
+    static let dangerTint = Color(red: 0.80, green: 0.11, blue: 0.13)
 
     static let signal = Color(nsColor: dynamicColor(
         dark: NSColor(srgbRed: 0.220, green: 0.741, blue: 0.973, alpha: 1.0),  // #38BDF8
@@ -116,8 +119,8 @@ enum OutBuildTheme {
 /// The app's one spacing scale. Columns share a header height, and everything in
 /// a column starts on the same gutter, so borders and text line up across pages.
 enum OutBuildMetrics {
-    /// Rail tile, sidebar title, toolbar and inspector title. The shell draws a
-    /// single border under this row, across the whole window.
+    /// Rail tile, sidebar title, toolbar and inspector title. No line runs
+    /// under it; panes that scroll beneath it use `outbuildScrollEdge`.
     static let header: CGFloat = 60
     /// Filter and action bars under the header.
     static let bar: CGFloat = 44
@@ -150,14 +153,88 @@ struct Hairline: View {
 
 // MARK: - Progressive macOS 26/27 Liquid Glass Modifiers
 
-struct OutBuildScrollEdgeModifier: ViewModifier {
-    let edges: Edge.Set
+/// One top-edge fade for independently scrolling panes.
+private struct OutBuildScrollFade: ViewModifier {
+    private static let reach: CGFloat = 22
+    private static let fadeInDistance: CGFloat = 8
+    let canvas: Color?
+    let softBottom: Bool
+
+    @State private var scrollDepth = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
+        withoutSystemEdge(content)
+            .onScrollGeometryChange(for: Int.self) { geometry in
+                let distance = geometry.contentOffset.y + geometry.contentInsets.top
+                return Int(min(max(distance, 0), Self.fadeInDistance).rounded())
+            } action: { _, depth in
+                scrollDepth = depth
+            }
+            .modifier(TopFade(canvas: canvas, strength: strength, reach: Self.reach))
+    }
+
+    private var strength: Double {
+        reduceMotion ? (scrollDepth > 0 ? 1 : 0) : Double(scrollDepth) / Double(Self.fadeInDistance)
+    }
+
+    @ViewBuilder
+    private func withoutSystemEdge(_ content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: edges)
+            content
+                .scrollEdgeEffectHidden(true, for: .top)
+                .scrollEdgeEffectStyle(softBottom ? .soft : .automatic, for: .bottom)
         } else {
             content
+        }
+    }
+}
+
+/// An opaque pane blurs into its own colour. On a translucent one any layer on top
+/// shows as a strip, because it can't match what is behind the window, so there the
+/// content itself fades out.
+private struct TopFade: ViewModifier {
+    let canvas: Color?
+    let strength: Double
+    let reach: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if let canvas {
+            content.overlay(alignment: .top) {
+                backdrop(canvas)
+                    .frame(height: reach)
+                    .mask { ramp { $0 } }
+                    .opacity(strength)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            content.mask {
+                VStack(spacing: 0) {
+                    ramp { 1 - strength * $0 }.frame(height: reach)
+                    Color.black
+                }
+                .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+            }
+        }
+    }
+
+    /// Strongest at the header and gone at the end of the reach.
+    private func ramp(_ opacity: (Double) -> Double) -> LinearGradient {
+        LinearGradient(stops: [(1, 0), (0.72, 0.3), (0.2, 0.7), (0, 1)].map { fade, location in
+            .init(color: .black.opacity(opacity(fade)), location: location)
+        }, startPoint: .top, endPoint: .bottom)
+    }
+
+    @ViewBuilder
+    private func backdrop(_ canvas: Color) -> some View {
+        if reduceTransparency {
+            Rectangle().fill(canvas)
+        } else {
+            Rectangle().fill(.ultraThinMaterial).overlay {
+                LinearGradient(colors: [canvas, canvas.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+            }
         }
     }
 }
@@ -296,8 +373,9 @@ struct StatusGlyph: View {
 }
 
 extension View {
-    func outbuildScrollEdge(_ edges: Edge.Set = .top) -> some View {
-        modifier(OutBuildScrollEdgeModifier(edges: edges))
+    /// Match the pane's canvas, or pass nil for a translucent pane.
+    func outbuildScrollEdge(canvas: Color? = OutBuildTheme.windowCanvas, softBottom: Bool = false) -> some View {
+        modifier(OutBuildScrollFade(canvas: canvas, softBottom: softBottom))
     }
 
     /// A bar under the header or a page heading: fixed height, shared gutter and

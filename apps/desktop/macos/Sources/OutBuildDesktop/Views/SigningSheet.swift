@@ -179,7 +179,7 @@ struct SigningSheet: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        let tint = request.destructive ? OutBuildTheme.halted : OutBuildTheme.signal
+        let tint = request.destructive ? OutBuildTheme.dangerTint : OutBuildTheme.signal
         HStack {
             switch operation.phase {
             case .review:

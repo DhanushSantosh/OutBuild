@@ -206,10 +206,10 @@ deleted project has no history to check.
 | Agents, new Skills page | `skill list`, `skill show`, `skill install` |
 | Providers | `provider list`, `provider show`, `provider add`, `provider retire` |
 | Activity, Archive search | `history`, `watch`, `archive` |
-| Project settings, Audit & health | `config`, `doctor`, `verify`, `export`, `project upgrade`, `project upgrade plan`, `project delete` |
+| Project settings, Audit & health | `config`, `doctor`, `verify`, `export`, `project delete` |
 | Home | `init`, `profile list`, `profile relocate`, `profile remove-project` |
 | Identity popover | `whoami`, `profile current` |
-| App settings | `version`, `update` |
+| App settings | `version`, `update`, `project upgrade`, `project upgrade plan` |
 
 New controls: invite an agent and withdraw an invitation, Skills, Take,
 Release, Install Update, Upgrade All Projects, and an elevated-key step after

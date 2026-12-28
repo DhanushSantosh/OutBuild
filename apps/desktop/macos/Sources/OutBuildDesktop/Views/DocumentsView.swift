@@ -209,7 +209,7 @@ struct DocumentsView: View {
                 .padding(.horizontal, OutBuildMetrics.rowInset)
                 .padding(.vertical, 6)
             }
-            .outbuildScrollEdge(.top)
+            .outbuildScrollEdge()
         }
     }
 
@@ -254,6 +254,7 @@ struct DocumentsView: View {
                 .padding(.horizontal, OutBuildMetrics.rowInset)
                 .padding(.vertical, 6)
             }
+            .outbuildScrollEdge()
         }
     }
 
@@ -298,6 +299,7 @@ struct DocumentsView: View {
                 .padding(.horizontal, OutBuildMetrics.rowInset)
                 .padding(.vertical, 6)
             }
+            .outbuildScrollEdge()
         }
     }
 
@@ -359,7 +361,7 @@ struct DocumentsView: View {
                     .outbuildReading()
                     .padding(.vertical, OutBuildMetrics.gutter)
                 }
-                .outbuildScrollEdge(.top).id(doc.id)
+                .outbuildScrollEdge(canvas: OutBuildTheme.editorialCanvas).id(doc.id)
             } else {
                 ContentUnavailableView {
                     Label("No document selected", systemImage: "doc.text")
@@ -394,6 +396,7 @@ struct DocumentsView: View {
                     .outbuildReading()
                     .padding(.vertical, OutBuildMetrics.gutter)
                 }
+                .outbuildScrollEdge(canvas: OutBuildTheme.editorialCanvas)
             } else {
                 ContentUnavailableView("Select or Create a Draft", systemImage: "note.text")
             }
@@ -428,6 +431,7 @@ struct DocumentsView: View {
                     .outbuildReading()
                     .padding(.vertical, OutBuildMetrics.gutter)
                 }
+                .outbuildScrollEdge(canvas: OutBuildTheme.editorialCanvas)
             } else {
                 ContentUnavailableView("No Artifact Selected", systemImage: "shippingbox")
             }

@@ -317,6 +317,7 @@ struct WorkspaceSearch: View {
                     .padding(8)
                     .id("search-start")
                 }
+                .outbuildScrollEdge(canvas: nil)
                 .frame(maxHeight: .infinity)
                 .onChange(of: results.first?.id) {
                     proxy.scrollTo("search-start", anchor: .top)

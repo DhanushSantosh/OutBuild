@@ -50,8 +50,6 @@ struct WorkspaceSheetRouter: View {
             RequestApprovalSheet(workspace: workspace)
         case .initProject:
             InitProjectSheet(workspace: workspace)
-        case .upgradeProjects:
-            UpgradeProjectsSheet()
         }
     }
 }

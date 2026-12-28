@@ -79,9 +79,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Updates") {
-                    CLIUpdateRows { Task { cliVersion = await OutBuildSystemClient.fetchVersion() } }
-                }
+                CLIUpdateSections { Task { cliVersion = await OutBuildSystemClient.fetchVersion() } }
             }
             .formStyle(.grouped).outbuildScrollEdge()
             .task {

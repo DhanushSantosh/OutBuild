@@ -266,10 +266,6 @@ extension OutBuildClient {
         try await request(["agent-instructions"])
     }
 
-    func fetchUpgradePlan() async throws -> AnyJSON {
-        try await request(["project", "upgrade", "plan"])
-    }
-
     func archiveProject() async throws -> AnyJSON {
         try await request(["archive"])
     }

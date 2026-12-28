@@ -7,9 +7,9 @@ import Foundation
 enum AppWording {
     private static let phrases: [(NSRegularExpression, String)] = [
         ("run `outbuild project upgrade --yes` after reviewing `outbuild project upgrade plan`",
-         "choose Upgrade Projects… in Project settings"),
+         "choose Upgrade Projects… in Settings → Integrations"),
         ("run `outbuild project upgrade(?: plan)?`(?: again| for that project)?",
-         "choose Upgrade Projects… in Project settings"),
+         "choose Upgrade Projects… in Settings → Integrations"),
         ("run `outbuild agent elevate-key`", "set up your elevated key under Agents"),
         ("run `outbuild skill install`", "install them under Skills"),
         ("with `outbuild provider add [^`]+`", "under Providers"),

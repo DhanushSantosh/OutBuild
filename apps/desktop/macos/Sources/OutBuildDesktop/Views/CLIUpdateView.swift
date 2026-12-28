@@ -51,8 +51,8 @@ final class CLIUpdate: ObservableObject {
     func reset() { if !isBusy { phase = .idle } }
 }
 
-/// The update rows in App Settings.
-struct CLIUpdateRows: View {
+/// The Updates and Projects sections in App Settings.
+struct CLIUpdateSections: View {
     @StateObject private var update = CLIUpdate()
     @State private var channel = "stable"
     @State private var confirming = false
@@ -60,33 +60,43 @@ struct CLIUpdateRows: View {
     let onInstalled: () -> Void
 
     var body: some View {
-        Picker("Release channel", selection: $channel) {
-            Text("Stable").tag("stable")
-            Text("Preview").tag("preview")
-        }
-        .disabled(update.isBusy)
-        .onChange(of: channel) { update.reset() }
-        HStack {
-            status
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            action
-        }
-        .confirmationDialog(confirmationTitle, isPresented: $confirming) {
-            Button("Install Update") {
-                Task {
-                    await update.install()
-                    if case .installed = update.phase { onInstalled() }
-                }
+        Section("Updates") {
+            Picker("Release channel", selection: $channel) {
+                Text("Stable").tag("stable")
+                Text("Preview").tag("preview")
             }
-        } message: {
-            Text("OutBuild checks the release's signature, then replaces the CLI. It keeps the current one as a backup. Your projects are upgraded in a separate step.")
+            .disabled(update.isBusy)
+            .onChange(of: channel) { update.reset() }
+            HStack {
+                status
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                action
+            }
+            .confirmationDialog(confirmationTitle, isPresented: $confirming) {
+                Button("Install Update") {
+                    Task {
+                        await update.install()
+                        if case .installed = update.phase { onInstalled() }
+                    }
+                }
+            } message: {
+                Text("OutBuild checks the release's signature, then replaces the CLI. It keeps the current one as a backup. Your projects are upgraded in a separate step.")
+            }
         }
-        .sheet(isPresented: $upgrading) { UpgradeProjectsSheet() }
-        LabeledContent("Projects") {
-            Button("Upgrade Projects…") { upgrading = true }.disabled(update.isBusy)
+        Section("Projects") {
+            HStack {
+                Text("Bring every project on this Mac up to the installed CLI.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Upgrade Projects…") { upgrading = true }
+                    .disabled(update.isBusy)
+                    .sheet(isPresented: $upgrading) { UpgradeProjectsSheet() }
+            }
         }
     }
 

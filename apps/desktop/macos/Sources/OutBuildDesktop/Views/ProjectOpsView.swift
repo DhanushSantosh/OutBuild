@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Native macOS System Settings-style Project Operations hub.
 /// Covers `config`, `doctor`, `profile *`, `agent-instructions`, `export`,
-/// `archive`, `project upgrade`, `project delete`, `init`.
+/// `archive`, `project delete`.
 struct ProjectOpsView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case overview = "Overview"
@@ -215,7 +215,7 @@ struct ProjectOpsView: View {
         }
     }
 
-    // MARK: - Maintenance, Export, Upgrade & Danger Zone
+    // MARK: - Maintenance, Export & Danger Zone
 
     private var maintenanceForm: some View {
         SettingsColumns {
@@ -228,29 +228,11 @@ struct ProjectOpsView: View {
                     Task { _ = await workspace.archiveProject() }
                 }
             }
-
-            SettingsCard("Project Schema Upgrade") {
-                HStack {
-                    Button("Upgrade Projects…") { workspace.activeSheet = .upgradeProjects }
-                    Spacer()
-                    Button("Initialize Another Project…") {
-                        workspace.activeSheet = .initProject
-                    }
-                }
-                if let plan = workspace.upgradePlanJSON {
-                    DisclosureGroup("Upgrade Plan JSON") {
-                        Text(plan)
-                            .font(.system(size: 11, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
         } trailing: {
             SettingsCard("Danger Zone") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Delete OutBuild Project State")
+                        Text("Delete OutBuild Project")
                             .font(.system(size: 13, weight: .medium))
                         Text("Permanently removes local OutBuild metadata and event records.")
                             .font(.system(size: 11.5))
@@ -266,6 +248,7 @@ struct ProjectOpsView: View {
                             destructive: true
                         ))
                     }
+                    .outbuildGlassButton(prominent: true, tint: OutBuildTheme.dangerTint)
                 }
             }
         } footer: {

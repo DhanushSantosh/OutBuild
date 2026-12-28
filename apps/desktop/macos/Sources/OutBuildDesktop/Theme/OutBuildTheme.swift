@@ -7,7 +7,10 @@ import SwiftUI
 enum OutBuildTheme {
     // MARK: - Brand & Semantic Status Accents (Used Sparingly)
 
+    /// Button fills. White text has to read on these in light and dark, so they
+    /// don't lighten in dark mode the way `signal` and `halted` do.
     static let actionTint = Color(red: 0.02, green: 0.36, blue: 0.64)
+    static let dangerTint = Color(red: 0.80, green: 0.11, blue: 0.13)
 
     static let signal = Color(nsColor: dynamicColor(
         dark: NSColor(srgbRed: 0.220, green: 0.741, blue: 0.973, alpha: 1.0),  // #38BDF8

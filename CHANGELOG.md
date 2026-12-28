@@ -26,10 +26,10 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   elevated key, and deleting a project no longer need Terminal.
 - The Mac app invites agents and withdraws unused invitations, takes and
   releases tasks, shows and installs OutBuild's agent skills, installs CLI
-  updates, and upgrades every project on the Mac after listing what changes. It
-  offers to set up the elevated key right after creating a project. Forms gain
-  the claim duration, a decision switch for new documents, and an event range
-  for verifying history.
+  updates, and upgrades every project on the Mac from the app's Settings after
+  listing what changes. It offers to set up the elevated key right after
+  creating a project. Forms gain the claim duration, a decision switch for new
+  documents, and an event range for verifying history.
 - The Mac app no longer shows CLI commands or opens Terminal. The command
   browser, its ⌘⇧K shortcut, the TUI and MCP launchers and the shell completions
   are gone. Advice from the CLI names the matching control in the app instead.

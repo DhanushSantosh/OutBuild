@@ -10,11 +10,9 @@ struct WorkspaceSheetRouter: View {
     var body: some View {
         VStack(spacing: 0) {
             if let error = workspace.error {
-                ScrollView {
-                    Text(error).foregroundStyle(.red).textSelection(.enabled).padding(12)
-                }
-                .outbuildScrollEdge()
-                .frame(maxHeight: 74)
+                ScrollView { ErrorStrip(message: error, dismiss: workspace.dismissError).padding(12) }
+                    .frame(maxHeight: 96)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             content
         }
@@ -40,6 +38,8 @@ struct WorkspaceSheetRouter: View {
             RegisterAgentSheet(workspace: workspace)
         case .inviteAgent:
             InviteAgentSheet(workspace: workspace)
+        case .inviteFirstAgent:
+            InviteAgentSheet(workspace: workspace, isFirst: true)
         case .addProvider:
             AddProviderSheet(workspace: workspace)
         case .renameAgent(let id):
@@ -48,8 +48,8 @@ struct WorkspaceSheetRouter: View {
             }
         case .requestApproval:
             RequestApprovalSheet(workspace: workspace)
-        case .initProject:
-            InitProjectSheet(workspace: workspace)
+        case .addProject(let folder):
+            AddProjectSheet(workspace: workspace, folder: folder)
         }
     }
 }
@@ -381,7 +381,7 @@ private struct SaveDraftSheet: View {
     }
 }
 
-// MARK: - Register Agent / Provider / Approval / Init Sheets
+// MARK: - Register Agent / Provider / Approval Sheets
 
 private struct RegisterAgentSheet: View {
     @ObservedObject var workspace: Workspace
@@ -499,64 +499,6 @@ private struct RequestApprovalSheet: View {
     }
 }
 
-private struct InitProjectSheet: View {
-    @ObservedObject var workspace: Workspace
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var directory: URL?
-    @State private var owner = NSUserName()
-    @State private var mode = "personal"
-    @State private var authorityURL = ""
-    @State private var servicePublicKey = ""
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: "Initialize OutBuild Project", subtitle: "Create a new signed project directory")
-            Form {
-                Section("Location") {
-                    LabeledContent("Folder") {
-                        HStack {
-                            Text(directory?.path ?? "Not selected")
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(directory == nil ? .tertiary : .primary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Button("Choose…") {
-                                let panel = NSOpenPanel()
-                                panel.canChooseDirectories = true
-                                panel.canChooseFiles = false
-                                panel.canCreateDirectories = true
-                                if panel.runModal() == .OK { directory = panel.url }
-                            }
-                        }
-                    }
-                    TextField("Owner actor name", text: $owner)
-                    Picker("Authority Mode", selection: $mode) {
-                        Text("Personal (Local SQLite)").tag("personal")
-                        Text("Team Service (PostgreSQL)").tag("service")
-                    }
-                    if mode == "service" {
-                        TextField("Authority URL", text: $authorityURL)
-                        TextField("Authority signing public key", text: $servicePublicKey)
-                    }
-                }
-            }
-            .formStyle(.grouped).outbuildScrollEdge()
-
-            SheetFooter(primaryLabel: "Initialize Project", disabled: directory == nil || owner.isEmpty || workspace.busy
-                || (mode == "service" && (authorityURL.isEmpty || servicePublicKey.isEmpty)), onCancel: { dismiss() }) {
-                guard let dir = directory else { return }
-                Task {
-                    if await workspace.initNewProject(at: dir, owner: owner, mode: mode, authorityURL: authorityURL, servicePublicKey: servicePublicKey) {
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .frame(width: 520, height: 420)
-    }
-}
-
 // MARK: - Shared Sheet Chrome
 
 struct SheetHeader: View {
@@ -580,12 +522,13 @@ struct SheetHeader: View {
 struct SheetFooter: View {
     let primaryLabel: String
     let disabled: Bool
+    var cancelLabel = "Cancel"
     let onCancel: () -> Void
     let onSubmit: () -> Void
 
     var body: some View {
         HStack {
-            Button("Cancel", action: onCancel)
+            Button(cancelLabel, action: onCancel)
                 .keyboardShortcut(.cancelAction)
             Spacer()
             Button(primaryLabel, action: onSubmit)

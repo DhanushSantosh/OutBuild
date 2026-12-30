@@ -1,5 +1,32 @@
 import SwiftUI
 
+/// What the Documents pages list and show. The Details panel reads the same
+/// values, so it always describes the item on screen.
+extension Workspace {
+    var decisionDocuments: [GovernedDocument] {
+        allDocuments.filter { $0.tagList.contains("decision") }
+    }
+
+    var listedDocuments: [GovernedDocument] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let docs = documentMode == .decisions ? decisionDocuments : allDocuments
+        guard !query.isEmpty else { return docs }
+        return docs.filter {
+            $0.title.localizedCaseInsensitiveContains(query)
+                || $0.id.localizedCaseInsensitiveContains(query)
+                || $0.cleanBody.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var shownDocument: GovernedDocument? {
+        let listed = listedDocuments
+        return listed.first { $0.id == selectedDocumentID } ?? listed.first
+    }
+
+    var shownDraft: LocalDraft? { drafts.first { $0.id == selectedDraftID } ?? drafts.first }
+    var shownArtifact: DetailedArtifact? { allArtifacts.first { $0.id == selectedArtifactID } ?? allArtifacts.first }
+}
+
 /// Apple Notes / Craft inspired 3-column reading & authoring workspace covering
 /// Governed Documents, Local Drafts, and Verified Artifacts.
 struct DocumentsView: View {
@@ -17,41 +44,10 @@ struct DocumentsView: View {
     @State private var notifyDocID: String?
     @State private var supersedeDocID: String?
 
-    private var decisionDocs: [GovernedDocument] {
-        workspace.allDocuments.filter { $0.tagList.contains("decision") }
-    }
-
-    private var filteredDocs: [GovernedDocument] {
-        let q = workspace.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let docs = mode == .decisions ? decisionDocs : workspace.allDocuments
-        guard !q.isEmpty else { return docs }
-        return docs.filter {
-            $0.title.localizedCaseInsensitiveContains(q)
-                || $0.id.localizedCaseInsensitiveContains(q)
-                || $0.cleanBody.localizedCaseInsensitiveContains(q)
-        }
-    }
-
-    private var selectedDoc: GovernedDocument? {
-        if let id = workspace.selectedDocumentID, let found = filteredDocs.first(where: { $0.id == id }) {
-            return found
-        }
-        return filteredDocs.first
-    }
-
-    private var selectedDraft: LocalDraft? {
-        if let id = workspace.selectedDraftID, let found = workspace.drafts.first(where: { $0.id == id }) {
-            return found
-        }
-        return workspace.drafts.first
-    }
-
-    private var selectedArtifact: DetailedArtifact? {
-        if let id = workspace.selectedArtifactID, let found = workspace.allArtifacts.first(where: { $0.id == id }) {
-            return found
-        }
-        return workspace.allArtifacts.first
-    }
+    private var filteredDocs: [GovernedDocument] { workspace.listedDocuments }
+    private var selectedDoc: GovernedDocument? { workspace.shownDocument }
+    private var selectedDraft: LocalDraft? { workspace.shownDraft }
+    private var selectedArtifact: DetailedArtifact? { workspace.shownArtifact }
 
     private enum ReadingPanel: Hashable {
         case document(String?), draft(String?), artifact(String?)
@@ -117,26 +113,13 @@ struct DocumentsView: View {
                     count: {
                         switch $0 {
                         case .docs: return workspace.allDocuments.count
-                        case .decisions: return decisionDocs.count
+                        case .decisions: return workspace.decisionDocuments.count
                         case .drafts: return workspace.drafts.count
                         case .artifacts: return workspace.allArtifacts.count
                         }
                     }
                 )
                 Spacer()
-                Button {
-                    switch mode {
-                    case .docs, .decisions: workspace.activeSheet = .createDocument
-                    case .drafts: workspace.activeSheet = .saveDraft()
-                    case .artifacts: workspace.addArtifactFromPanel()
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("New \(mode.rawValue.dropLast())")
             }
             .outbuildBar(gutter: OutBuildMetrics.columnGutter)
 

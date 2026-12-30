@@ -13,6 +13,7 @@ enum OutBuildSnapshotHarness {
         let dirURL = URL(fileURLWithPath: outputDir, isDirectory: true)
         try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
 
+        workspace.hideSetupForSnapshots()
         // Wait until project & full hydration settle (up to 6s)
         for _ in 0..<30 {
             if workspace.status != nil && !workspace.busy && !workspace.hydratingDetails { break }

@@ -42,6 +42,16 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   whether it is usable on this machine. It signs nothing.
 - Error codes `PASSPHRASE_REJECTED` and `ELEVATED_KEY_NOT_STORED`, and
   `prompt_protocols` in `version --json`.
+- `profile owner set`, `show` and `clear` save one owner profile for this
+  computer: an owner ID and a name. `init` uses it when `--owner` is not
+  given, and records the name on the new project's owner. Existing projects
+  keep their owner, and every project still has its own signing keys.
+- The Mac app has a first-run setup that checks the command-line tool and
+  saves the owner profile. It resumes where it stopped. Each project then has
+  a Get Started guide that ticks its steps from what happened in the project
+  and points at the control for the next one. Both are in the Help menu.
+- Projects in the Mac app can have a photo, such as a logo. It is resized,
+  stripped of metadata and kept on that Mac only.
 
 ### Changed (tasks)
 - `task review` names a reviewer. For a non-ROUTINE task, or when the project
@@ -59,6 +69,14 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   copy of the body. Builds before this one can't replay those events.
 - Both authorities load only the records a write needs, so writes stay fast
   as a project grows.
+- The Mac app has one Add Project command (⌘O) that opens a folder, or sets
+  it up if it is new. ⌘⇧N is gone.
+- The Mac app's sidebar lists eight pages instead of seventeen. The others
+  are tabs of those pages, and stay in search. Repeated buttons, status
+  lines, identity cards and the Shortcuts tab were removed.
+- Take in the Mac app asks how long to hold the task, then claims and starts
+  it. The separate Claim action is gone. Verifying history is done in Audit &
+  health.
 
 ### Fixed
 - The Mac app uses the same soft top-edge fade across vertically scrolling panes.
@@ -76,6 +94,11 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   binaries ignore project-scoped selections and can discard them if they
   rewrite the local config. Back up the config before rolling back and
   explicitly reselect the intended signing profile after changing versions.
+- The Mac app's Details panel describes the item on screen. It showed a
+  document while Drafts or Artifacts was open, and the first item in a list
+  when nothing was selected.
+- A folder that is not a project no longer stays in the Mac app's project
+  list after it fails to open.
 
 ### Security
 - Updated `golang.org/x/net` to v0.64.0 to address GO-2026-7052.

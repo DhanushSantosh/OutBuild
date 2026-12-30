@@ -184,13 +184,10 @@ final class NativeWorkspaceTests: XCTestCase {
     @MainActor
     func testTerminalNavigationOrderAndHistory() {
         let workspace = Workspace()
-        let pages = ProjectPage.hubs.flatMap(\.pages)
-        XCTAssertEqual(ProjectPage.hubs.map(\.id), ["Command", "Work", "Team", "Relay", "Project"])
-        XCTAssertEqual(pages.map(\.rawValue), [
-            "Overview", "My work", "Blockers", "Approvals", "Tasks", "Documents",
-            "Contracts & decisions", "Artifacts", "Drafts", "Archive search",
-            "Agents", "Providers", "Skills", "Inbox", "Activity", "Project settings", "Audit & health"
+        XCTAssertEqual(ProjectPage.destinations.map(\.rawValue), [
+            "Overview", "Inbox", "Approvals", "Tasks", "Documents", "Agents", "Activity", "Project settings"
         ])
+        let pages = ProjectPage.allCases
         for page in pages {
             workspace.jump(to: .page(page))
             XCTAssertEqual(workspace.page, page)

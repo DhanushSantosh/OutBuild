@@ -63,29 +63,26 @@ struct WorkspaceOverviewView: View {
             Text(workspace.project?.lastPathComponent ?? "Overview")
                 .font(.system(size: 26, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            Label {
-                Text(projectState)
-                    .foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: projectStateIcon)
-                    .foregroundStyle(status.integrity.verified && !isOffline ? OutBuildTheme.verified : OutBuildTheme.caution)
+            // Only when something is wrong; the sidebar shows the normal state.
+            if !status.integrity.verified || isOffline {
+                Label {
+                    Text(projectState).foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: projectStateIcon).foregroundStyle(OutBuildTheme.caution)
+                }
+                .font(.callout)
             }
-            .font(.callout)
-            Label("Owner · \(workspace.currentActor)", systemImage: "signature")
-                .font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private var projectState: String {
         if !status.integrity.verified { return "Unverified history · Writes unavailable" }
-        if isOffline { return "Offline · Verified local history" }
-        return "Verified history"
+        return "Offline · Verified local history"
     }
 
     private var projectStateIcon: String {
         if !status.integrity.verified { return "exclamationmark.shield" }
-        if isOffline { return "wifi.slash" }
-        return "checkmark.seal"
+        return "wifi.slash"
     }
 
     private var attentionSection: some View {

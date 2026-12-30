@@ -15,6 +15,7 @@ import (
 	"github.com/DhanushSantosh/OutBuild/internal/cliui"
 	"github.com/DhanushSantosh/OutBuild/internal/controlplane"
 	"github.com/DhanushSantosh/OutBuild/internal/doctor"
+	"github.com/DhanushSantosh/OutBuild/internal/identity"
 	"github.com/DhanushSantosh/OutBuild/internal/model"
 	"github.com/DhanushSantosh/OutBuild/internal/projectlifecycle"
 	"github.com/DhanushSantosh/OutBuild/internal/runtimeinit"
@@ -294,6 +295,23 @@ func (c *cli) initCmd() *cobra.Command {
 		if root == "" {
 			root, _ = os.Getwd()
 		}
+		owner = strings.TrimSpace(owner)
+		userConfig, err := identity.LoadUserConfig()
+		if err != nil {
+			return err
+		}
+		ownerName := ""
+		if saved := userConfig.DefaultOwner; saved != nil {
+			if owner == "" {
+				owner = saved.ID
+				if !c.nonInteractive {
+					fmt.Fprintf(c.out, "Owner: %s (your default; use --owner for someone else)\n", cliui.SanitizeInline(owner))
+				}
+			}
+			if owner == saved.ID {
+				ownerName = saved.DisplayName
+			}
+		}
 		if owner == "" && !c.nonInteractive {
 			fmt.Fprint(c.out, "Owner identity [owner]: ")
 			scan := bufio.NewScanner(os.Stdin)
@@ -305,7 +323,7 @@ func (c *cli) initCmd() *cobra.Command {
 			}
 		}
 		if owner == "" {
-			return errors.New("--owner is required in non-interactive mode")
+			return errors.New("--owner is required in non-interactive mode when no default owner is set")
 		}
 		if mode != "personal" && mode != "service" {
 			return errors.New("--mode must be personal or service")
@@ -318,7 +336,7 @@ func (c *cli) initCmd() *cobra.Command {
 			}
 		}
 		initialized, e := runtimeinit.Initialize(cmd.Context(), runtimeinit.Config{
-			ProjectRoot: root, Force: force, Owner: owner, Mode: mode, AuthorityURL: authorityURL,
+			ProjectRoot: root, Force: force, Owner: owner, OwnerName: ownerName, Mode: mode, AuthorityURL: authorityURL,
 			AuthorityToken:   strings.TrimSpace(os.Getenv("OUTBUILD_AUTHORITY_TOKEN")),
 			ServicePublicKey: servicePublicKey, DaemonEndpoint: daemonEndpoint,
 		})
@@ -400,7 +418,7 @@ func (c *cli) initCmd() *cobra.Command {
 			Hint: "Open the control room with outbuild tui or invite the first collaborating agent with outbuild agent grant.",
 		}, skillWarnings...)
 	}}
-	cmd.Flags().StringVar(&owner, "owner", "", "owner principal ID")
+	cmd.Flags().StringVar(&owner, "owner", "", "owner principal ID (default: the one from `profile owner set`)")
 	cmd.Flags().StringVar(&mode, "mode", "personal", "runtime mode: personal or service")
 	cmd.Flags().StringVar(&authorityURL, "authority-url", "", "service authority URL")
 	cmd.Flags().StringVar(&servicePublicKey, "service-public-key", "", "base64 Ed25519 service public key")

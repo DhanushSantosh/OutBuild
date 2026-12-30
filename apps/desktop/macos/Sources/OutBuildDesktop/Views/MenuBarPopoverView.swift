@@ -10,10 +10,30 @@ struct MenuBarPopoverView: View {
         workspace.allInboxEntries.filter(\.needsAttention)
     }
 
+    /// Names a problem with the open project, if it has one.
+    private var statusLine: String {
+        if let integrity = workspace.status?.integrity {
+            if !integrity.verified { return "Unverified history" }
+            if !["LOCAL", "ONLINE"].contains(integrity.connectivity) { return "Offline" }
+        }
+        let count = workspace.knownProjects.count
+        return "\(count) \(count == 1 ? "project" : "projects")"
+    }
+
+    private func menuIcon(for item: DiscoveredProject) -> NSImage? {
+        guard let icon = ProjectPhotos.shared.image(for: item.projectID)?.copy() as? NSImage else { return nil }
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                OutwardFrameMark(size: 20, showTile: true)
+                if let project = workspace.project {
+                    ProjectTile(projectID: workspace.projectID, name: project.lastPathComponent, hovered: true, size: 24)
+                } else {
+                    OutwardFrameMark(size: 20, showTile: true)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Menu {
                         if !workspace.knownProjects.isEmpty {
@@ -22,10 +42,15 @@ struct MenuBarPopoverView: View {
                                     Button {
                                         Task { await workspace.openInteractive(item.url) }
                                     } label: {
-                                        Label(
-                                            item.name,
-                                            systemImage: item.id == workspace.project?.path ? "checkmark" : "folder"
-                                        )
+                                        Label {
+                                            Text(item.name)
+                                        } icon: {
+                                            if let icon = menuIcon(for: item) {
+                                                Image(nsImage: icon)
+                                            } else {
+                                                Image(systemName: item.id == workspace.project?.path ? "checkmark" : "folder")
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -35,9 +60,9 @@ struct MenuBarPopoverView: View {
                             workspace.jump(to: .showProjectsHub)
                             openMainWindow()
                         }
-                        Button("Open Folder…") {
+                        Button("Add Project…") {
                             openMainWindow()
-                            workspace.chooseProject()
+                            workspace.addProject()
                         }
                     } label: {
                         Text(workspace.project?.lastPathComponent ?? "All Projects")
@@ -48,9 +73,7 @@ struct MenuBarPopoverView: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
 
-                    Text(workspace.status?.integrity.verified == true
-                         ? "Verified · \(workspace.currentActor)"
-                         : "\(workspace.knownProjects.count) projects")
+                    Text(statusLine)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -85,9 +108,7 @@ struct MenuBarPopoverView: View {
                                 Task { await workspace.openInteractive(item.url) }
                             } label: {
                                 HStack(spacing: 8) {
-                                    Image(systemName: "folder")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(.secondary)
+                                    ProjectTile(item, hovered: true, size: 20)
                                     Text(item.name)
                                         .font(.system(size: 12.5, weight: .medium))
                                         .foregroundStyle(.primary)
@@ -119,9 +140,9 @@ struct MenuBarPopoverView: View {
                         .tint(OutBuildTheme.signal)
                         .controlSize(.small)
 
-                        Button("Open Folder…") {
+                        Button("Add Project…") {
                             openMainWindow()
-                            workspace.chooseProject()
+                            workspace.addProject()
                         }
                         .controlSize(.small)
                     }

@@ -263,28 +263,35 @@ struct WorkspaceBackdrop: View {
 
 struct ProjectMonogramTile: View {
     let monogram: String
+    var photo: NSImage? = nil
     let selected: Bool
     let hovered: Bool
     let size: CGFloat
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: selected || hovered ? size * 0.32 : size * 0.5, style: .continuous)
-        Text(monogram)
-            .font(.system(size: size * 0.34, weight: .semibold, design: .rounded))
-            .foregroundStyle(selected ? OutBuildTheme.signal : .primary)
-            .frame(width: size, height: size)
-            .background(
-                selected || hovered
-                    ? OutBuildTheme.signal.opacity(selected ? 0.16 : 0.09)
-                    : Color(nsColor: .controlBackgroundColor),
-                in: shape
+        Group {
+            if let photo {
+                Image(nsImage: photo).resizable().interpolation(.high).scaledToFill()
+            } else {
+                Text(monogram)
+                    .font(.system(size: size * 0.34, weight: .semibold, design: .rounded))
+                    .foregroundStyle(selected ? OutBuildTheme.signal : .primary)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(
+            selected || hovered
+                ? OutBuildTheme.signal.opacity(selected ? 0.16 : 0.09)
+                : Color(nsColor: .controlBackgroundColor),
+            in: shape
+        )
+        .clipShape(shape)
+        .overlay(
+            shape.strokeBorder(
+                selected ? OutBuildTheme.signal.opacity(photo == nil ? 0.45 : 0.9) : OutBuildTheme.hairline,
+                lineWidth: selected && photo != nil ? 2 : 1
             )
-            .clipShape(shape)
-            .overlay(
-                shape.strokeBorder(
-                    selected ? OutBuildTheme.signal.opacity(0.45) : OutBuildTheme.hairline,
-                    lineWidth: 1
-                )
-            )
+        )
     }
 }

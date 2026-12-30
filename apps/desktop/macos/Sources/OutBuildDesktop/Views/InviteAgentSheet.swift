@@ -4,6 +4,8 @@ import SwiftUI
 /// own terminal and exists only here, so the sheet stays open to show it.
 struct InviteAgentSheet: View {
     @ObservedObject var workspace: Workspace
+    /// Shown at the end of adding a project, where it can be skipped.
+    var isFirst = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var provider = "claude"
@@ -28,7 +30,8 @@ struct InviteAgentSheet: View {
     }
 
     @ViewBuilder private var form: some View {
-        SheetHeader(title: "Invite Agent", subtitle: "The agent joins by itself, with the role and scopes you choose")
+        SheetHeader(title: isFirst ? "Invite Your First Agent" : "Invite Agent",
+                    subtitle: "The agent joins by itself, with the role and scopes you choose")
         Form {
             Section("Agent") {
                 ProviderPicker(workspace: workspace, selection: $provider)
@@ -48,7 +51,7 @@ struct InviteAgentSheet: View {
         .formStyle(.grouped).outbuildScrollEdge()
         SheetFooter(
             primaryLabel: "Invite", disabled: trimmed(id).isEmpty || trimmed(role).isEmpty || !workspace.canMutate,
-            onCancel: { dismiss() }
+            cancelLabel: isFirst ? "Not Now" : "Cancel", onCancel: { dismiss() }
         ) {
             Task {
                 invitation = await workspace.inviteAgent(

@@ -49,10 +49,12 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case saveDraft(existingID: String? = nil)
     case registerAgent
     case inviteAgent
+    /// The last step of adding a project; it can be skipped.
+    case inviteFirstAgent
     case addProvider
     case renameAgent(id: String)
     case requestApproval
-    case initProject
+    case addProject(URL)
 
     var id: String {
         switch self {
@@ -64,10 +66,11 @@ enum WorkspaceSheet: Identifiable, Hashable {
         case .saveDraft(let id): return "saveDraft:\(id ?? "new")"
         case .registerAgent: return "registerAgent"
         case .inviteAgent: return "inviteAgent"
+        case .inviteFirstAgent: return "inviteFirstAgent"
         case .addProvider: return "addProvider"
         case .renameAgent(let id): return "renameAgent:\(id)"
         case .requestApproval: return "requestApproval"
-        case .initProject: return "initProject"
+        case .addProject(let folder): return "addProject:\(folder.path)"
         }
     }
 }
@@ -77,6 +80,7 @@ final class Workspace: ObservableObject {
     // MARK: - Workspace Contract
 
     @Published private(set) var project: URL?
+    @Published private(set) var projectID: String?
     @Published private(set) var status: ProjectStatus?
     @Published private(set) var actions: [String: OpenAction] = [:]
     @Published private(set) var selectedProfile: LocalProfile?
@@ -112,7 +116,6 @@ final class Workspace: ObservableObject {
     @Published private(set) var cliVersion: OutBuildSystemClient.CLIVersion?
     @Published private(set) var hydratingDetails = false
     @Published private(set) var lastRefreshedAt: Date?
-    @Published private(set) var lastReceipt: Receipt?
     @Published private(set) var recentProjects: [URL] = []
     @Published private(set) var knownProjects: [DiscoveredProject] = []
     @Published private(set) var projectProbes: [String: ProjectSummaryProbe] = [:]
@@ -124,6 +127,18 @@ final class Workspace: ObservableObject {
     /// With no project open, Home is the centred welcome page, whether or not
     /// this Mac has projects.
     var opensWelcomeHome: Bool { project == nil }
+
+    // Owner Profile, Setup & Guide (RFC 0055)
+    @Published private(set) var ownerProfile = OwnerProfileState.loading
+    /// The setup step that is showing, or nil.
+    @Published private(set) var setup: SetupStep?
+    /// The step Show Me is pointing at.
+    @Published var guideStep: GuideStep?
+    @Published private(set) var guideHidden = false
+    @Published private(set) var guideCheckedHistory = false
+    /// Help brings the guide back even when it is finished.
+    @Published private(set) var guidePinned = false
+    private var invitesFirstAgent = false
 
     // Live Streams & Managed Processes
     @Published private(set) var watchActive = false
@@ -193,7 +208,17 @@ final class Workspace: ObservableObject {
     @Published private(set) var globalSearchSession = UUID()
     @Published var activeSheet: WorkspaceSheet?
     /// The owner action whose sheet is showing.
-    @Published private(set) var elevatedRequest: SigningOperation?
+    @Published private(set) var elevatedRequest: SigningOperation? {
+        didSet {
+            guard oldValue != nil, elevatedRequest == nil, invitesFirstAgent else { return }
+            invitesFirstAgent = false
+            // The passphrase sheet closes first.
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                if canMutate, activeSheet == nil, elevatedRequest == nil { activeSheet = .inviteFirstAgent }
+            }
+        }
+    }
     /// The owner action that is running in this project, with or without a sheet.
     @Published private(set) var activeSigning: SigningOperation?
 
@@ -210,13 +235,13 @@ final class Workspace: ObservableObject {
     @Published var selectedHistoryID: String?
 
     private static let recentProjectsKey = "dev.outbuild.desktop.recentProjects"
-    private static let rememberedProfilesKey = "dev.outbuild.desktop.rememberedProfiles"
     private var hydrationGeneration = 0
     private var discoveryGeneration = 0
     private var watchTask: Task<Void, Never>?
 
     init() {
         loadRecentProjects()
+        setup = SetupProgress().step
     }
 
     var client: OutBuildClient? {
@@ -336,6 +361,87 @@ final class Workspace: ObservableObject {
         if cliVersion == nil {
             cliVersion = await OutBuildSystemClient.fetchVersion()
         }
+    }
+
+    // MARK: - Owner Profile, Setup & Guide (RFC 0055)
+
+    var suggestedOwner: OwnerProfile { OwnerProfile.suggestion(from: knownProjects) }
+
+    func loadOwnerProfile() async {
+        ownerProfile = await OutBuildSystemClient.fetchOwnerProfile()
+    }
+
+    func saveOwnerProfile(_ profile: OwnerProfile) async throws {
+        try await OutBuildSystemClient.saveOwnerProfile(profile)
+        await loadOwnerProfile()
+    }
+
+    func clearOwnerProfile() async throws {
+        try await OutBuildSystemClient.clearOwnerProfile()
+        await loadOwnerProfile()
+    }
+
+    func goToSetup(_ step: SetupStep) {
+        SetupProgress().save(step)
+        error = nil
+        setup = step
+    }
+
+    func finishSetup() {
+        SetupProgress().save(nil)
+        error = nil
+        setup = nil
+    }
+
+    /// Not saved, so setup still shows at the next launch.
+    func hideSetupForSnapshots() { setup = nil }
+
+    /// Opening a project leaves setup. It returns at the next launch unless
+    /// this was its last step.
+    private func leaveSetup() {
+        if setup == .project { SetupProgress().save(nil) }
+        setup = nil
+    }
+
+    func hideGuide() {
+        guard let projectID else { return }
+        GuideMemory().setHidden(true, projectID)
+        guideHidden = true
+        guidePinned = false
+        guideStep = nil
+    }
+
+    /// Brings back the open project's guide, or setup when none is open.
+    func reopenGuide() {
+        guard let projectID else { return goToSetup(.welcome) }
+        GuideMemory().setHidden(false, projectID)
+        guideHidden = false
+        guidePinned = true
+        showProjectsHub = false
+        showProjectSidebar = true
+    }
+
+    func showGuideStep(_ step: GuideStep) {
+        guideStep = nil
+        showInspector = false
+        jump(to: .page(step.page))
+        // The page has to be on screen before anything can point into it.
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if page == step.page { guideStep = step }
+        }
+    }
+
+    func recordHistoryCheck() {
+        guard let projectID, status != nil, !guideCheckedHistory else { return }
+        GuideMemory().setCheckedHistory(projectID)
+        guideCheckedHistory = true
+    }
+
+    /// Drops what only this app keeps about a removed project.
+    private func forget(projectID: String) {
+        ProjectPhotos.shared.remove(for: projectID)
+        GuideMemory().forget(projectID)
     }
 
     var awaitingReplies: [InboxEntry] {
@@ -547,8 +653,7 @@ final class Workspace: ObservableObject {
         }
 
         // Workspace Commands
-        items.append(CommandPaletteItem(id: "cmd:open", category: "Workspace", title: "Open OutBuild Project…", subtitle: "Attach an existing project directory", icon: "folder", shortcut: "⌘O", destination: .openProject))
-        items.append(CommandPaletteItem(id: "cmd:init", category: "Workspace", title: "Initialize New Project…", subtitle: "Set up OutBuild in a folder", icon: "folder.badge.plus", shortcut: "⌘⇧N", destination: .initProject))
+        items.append(CommandPaletteItem(id: "cmd:add", category: "Workspace", title: "Add Project…", subtitle: "Open a project folder, or set up a new one", icon: "folder.badge.plus", shortcut: "⌘O", destination: .addProject))
         if project != nil {
             items.append(CommandPaletteItem(id: "cmd:refresh", category: "Workspace", title: "Refresh Workspace", subtitle: "Reload full control-plane state", icon: "arrow.clockwise", shortcut: "⌘R", destination: .refresh))
             items.append(CommandPaletteItem(id: "cmd:verify", category: "Workspace", title: "Verify Signed History", subtitle: "Cryptographically verify the event chain", icon: "checkmark.seal", shortcut: "⌘⇧V", destination: .verifyHistory))
@@ -583,16 +688,43 @@ final class Workspace: ObservableObject {
 
     // MARK: - Project & Profile Lifecycle (Preserves Codex's NativeWorkspaceTests Contract)
 
-    func chooseProject() {
-        let dialog = NSOpenPanel()
-        dialog.title = "Open an OutBuild Project"
-        dialog.prompt = "Open"
-        dialog.message = "Select a directory initialized with OutBuild."
-        dialog.canChooseDirectories = true
-        dialog.canChooseFiles = false
-        dialog.allowsMultipleSelection = false
-        guard dialog.runModal() == .OK, let selection = dialog.url else { return }
-        Task { await openInteractive(selection) }
+    /// Opens the chosen folder, or sets it up when it isn't a project yet.
+    func addProject() {
+        let panel = NSOpenPanel()
+        panel.title = "Add Project"
+        panel.prompt = "Continue"
+        panel.message = "Choose your project's folder. OutBuild opens it, or sets it up if it's new."
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        let gate = ProjectFolderGate()
+        panel.delegate = gate
+        let response = withExtendedLifetime(gate) { panel.runModal() }
+        guard response == .OK, let folder = panel.url else { return }
+        addProject(at: folder)
+    }
+
+    func addProject(at folder: URL) {
+        error = nil
+        switch ProjectFolder.check(folder) {
+        case .ready:
+            Task { await openInteractive(folder) }
+        case .needsSetup:
+            activeSheet = .addProject(folder.standardizedFileURL.resolvingSymlinksInPath())
+            if ownerProfile == .loading { Task { await loadOwnerProfile() } }
+        case .refused(let reason):
+            error = reason
+        }
+    }
+
+    /// Goes back to the project if it is open already.
+    func show(_ item: DiscoveredProject) {
+        if item.id == project?.path {
+            showProjectsHub = false
+        } else {
+            Task { await openInteractive(item.url) }
+        }
     }
 
     func open(_ selection: URL) async {
@@ -604,7 +736,11 @@ final class Workspace: ObservableObject {
         showProjectsHub = false
         let standardized = selection.standardizedFileURL.resolvingSymlinksInPath()
         resetProjectState(for: standardized)
-        recordRecentProject(standardized)
+        leaveSetup()
+        // A folder that isn't a project must not stay in the list.
+        if projectID != nil || OutBuildSystemClient.inspectPassiveConfig(at: standardized).hasConfig {
+            recordRecentProject(standardized)
+        }
         await refresh()
     }
 
@@ -633,25 +769,23 @@ final class Workspace: ObservableObject {
             notice = "Updated folder for \(autoRelocated.joined(separator: ", "))."
         }
 
-        let activeProfileName = globalResult?.active
         let allRecords = Array((globalResult?.profiles ?? [:]).values)
 
-        var byPath: [String: (url: URL, projectID: String?, profiles: [GlobalProfileRecord], registered: Bool, isDefault: Bool)] = [:]
+        var byPath: [String: (url: URL, projectID: String?, profiles: [GlobalProfileRecord], registered: Bool)] = [:]
         for record in allRecords {
             let url = URL(fileURLWithPath: record.project_root, isDirectory: true)
                 .standardizedFileURL.resolvingSymlinksInPath()
             let key = url.path
-            var entry = byPath[key] ?? (url: url, projectID: record.project_id, profiles: [], registered: true, isDefault: false)
+            var entry = byPath[key] ?? (url: url, projectID: record.project_id, profiles: [], registered: true)
             entry.profiles.append(record)
             if entry.projectID == nil { entry.projectID = record.project_id }
-            if record.name == activeProfileName { entry.isDefault = true }
             byPath[key] = entry
         }
 
         for recent in recentProjects where !Self.isTransientTempPath(recent) {
             let url = recent.standardizedFileURL.resolvingSymlinksInPath()
             if byPath[url.path] == nil {
-                byPath[url.path] = (url: url, projectID: nil, profiles: [], registered: false, isDefault: false)
+                byPath[url.path] = (url: url, projectID: nil, profiles: [], registered: false)
             }
         }
 
@@ -672,8 +806,7 @@ final class Workspace: ObservableObject {
                 authorityURL: passive.config?.authority_url,
                 owner: passive.config?.owner,
                 schemaVersion: passive.config?.schema_version,
-                isRegistered: item.registered,
-                isDefaultActive: item.isDefault
+                isRegistered: item.registered
             )
         }.sorted { lhs, rhs in
             let comparison = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
@@ -750,7 +883,6 @@ final class Workspace: ObservableObject {
             if let result = try? await OutBuildSystemClient.relocateProject(projectID: projectID, to: destination) {
                 let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                     .standardizedFileURL.resolvingSymlinksInPath()
-                migrateRememberedProfile(from: oldURL, to: resolvedURL)
                 ProjectOrder().relocate(oldURL.path, to: resolvedURL.path)
                 removeRecentProject(oldURL)
                 relocatedNames.append(resolvedURL.lastPathComponent)
@@ -765,7 +897,6 @@ final class Workspace: ObservableObject {
         recentProjects = updated
         savedNavigation.removeValue(forKey: standardized.path)
         projectProbes.removeValue(forKey: standardized.path)
-        clearRememberedProfile(for: url)
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
         knownProjects.removeAll { !$0.isRegistered && $0.id == standardized.path }
     }
@@ -795,7 +926,6 @@ final class Workspace: ObservableObject {
             let result = try await OutBuildSystemClient.relocateProject(projectID: projectID, to: destination)
             let resolvedURL = URL(fileURLWithPath: result.project_root, isDirectory: true)
                 .standardizedFileURL.resolvingSymlinksInPath()
-            migrateRememberedProfile(from: item.url, to: resolvedURL)
             ProjectOrder().relocate(item.url.path, to: resolvedURL.path)
             removeRecentProject(item.url)
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
@@ -821,13 +951,14 @@ final class Workspace: ObservableObject {
         notice = nil
         guard item.isRegistered, let projectID = item.projectID, !projectID.isEmpty else {
             removeRecentProject(item.url)
+            if let id = item.projectID { forget(projectID: id) }
             notice = "Removed \(item.name) from recent folders."
             return
         }
         do {
             let result = try await OutBuildSystemClient.removeProjectRegistration(projectID: projectID)
             removeRecentProject(item.url)
-            clearRememberedProfiles(forProjectID: projectID)
+            forget(projectID: projectID)
             replyDrafts = replyDrafts.filter { $0.key.project.path != item.id }
             let wasOpen = project?.standardizedFileURL.resolvingSymlinksInPath().path == item.id
             if wasOpen {
@@ -979,7 +1110,6 @@ final class Workspace: ObservableObject {
         notice = nil
         do {
             let receipt: Receipt = try await client.request(["message", "ack", "--id", id])
-            lastReceipt = receipt
             notice = "Acknowledged by \(receipt.actor) · #\(receipt.sequence)"
             busy = false
             await refresh()
@@ -1080,9 +1210,13 @@ final class Workspace: ObservableObject {
             .sorted { (rank($0), $0.id) < (rank($1), $1.id) }
     }
 
-    func claimTask(id: String, duration: String, worktree: String? = nil) async -> Bool {
-        await runMutation("Claimed task \(id)") { client in
+    /// Claims a task for as long as asked, then starts it.
+    func takeTask(id: String, duration: String, worktree: String? = nil) async -> Bool {
+        guard await runMutation("Claimed task \(id)", { client in
             try await client.claimTask(id: id, duration: duration, worktree: worktree)
+        }) else { return false }
+        return await runMutation("Took task \(id)") { client in
+            try await client.transitionTask(id: id, verb: "start")
         }
     }
 
@@ -1352,7 +1486,7 @@ final class Workspace: ObservableObject {
         guard let deletion = operation.deletion, deletion.runtimeRemoved else { return }
         let url = operation.client.project
         removeRecentProject(url)
-        clearRememberedProfiles(forProjectID: operation.context.projectID)
+        forget(projectID: operation.context.projectID)
         stopStreams()
         resetProjectState(for: nil)
         showProjectsHub = true
@@ -1423,36 +1557,50 @@ final class Workspace: ObservableObject {
         }
     }
 
-    func initNewProject(at directory: URL, owner: String, mode: String, authorityURL: String, servicePublicKey: String) async -> Bool {
+    func createProject(at directory: URL, owner: OwnerProfile, server: TeamServer?, photo: Data?) async {
+        guard !busy else { return }
         busy = true
         error = nil
         do {
-            try await OutBuildSystemClient.initProject(at: directory, owner: owner, mode: mode, authorityURL: authorityURL, servicePublicKey: servicePublicKey)
-            busy = false
-            notice = "Initialized OutBuild project at \(directory.lastPathComponent)"
-            await openInteractive(directory)
-            // The next step for a new owner. It can wait: Agents has it too.
-            var setUpKey = SigningRequest.elevatedKey(for: currentActor, replacing: false)
-            setUpKey.dismissLabel = "Not Now"
-            if canMutate { promptElevated(setUpKey) }
-            return true
+            // First, so the CLI also records the display name on the owner.
+            if ownerProfile == .ready(nil) { try await saveOwnerProfile(owner) }
+            try await OutBuildSystemClient.initProject(at: directory, owner: owner.id, server: server)
         } catch {
             self.error = error.localizedDescription
             busy = false
-            return false
+            return
+        }
+        busy = false
+        var photoProblem: String?
+        if let photo {
+            do {
+                guard let id = OutBuildSystemClient.inspectPassiveConfig(at: directory).config?.project_id else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                try ProjectPhotos.shared.save(photo, for: id)
+            } catch {
+                photoProblem = "The project was created, but its photo couldn't be saved. Add it again in Project settings."
+            }
+        }
+        await openInteractive(directory)
+        guard error == nil else { return }
+        notice = "Created \(directory.lastPathComponent)"
+        if let photoProblem { error = photoProblem }
+        // The next steps for a new owner. Both can wait: the guide has them too.
+        var setUpKey = SigningRequest.elevatedKey(for: currentActor, replacing: false)
+        setUpKey.dismissLabel = "Not Now"
+        if canMutate {
+            promptElevated(setUpKey)
+            invitesFirstAgent = elevatedRequest != nil
         }
     }
 
-    func filterHistory(actor: String, grep: String, keyFingerprint: String) async {
-        guard let client else { return }
-        let generation = hydrationGeneration
-        do {
-            let results = try await client.searchHistory(actor: actor, keyFingerprint: keyFingerprint, grep: grep)
-            guard generation == hydrationGeneration, !Task.isCancelled else { return }
-            historyEntries = results
-        } catch {
-            guard generation == hydrationGeneration, !Task.isCancelled else { return }
-            self.error = error.localizedDescription
+    func changeProjectPhoto(_ png: Data?) {
+        guard let projectID else { return }
+        if let png {
+            do { try ProjectPhotos.shared.save(png, for: projectID) } catch { self.error = error.localizedDescription }
+        } else {
+            ProjectPhotos.shared.remove(for: projectID)
         }
     }
 
@@ -1605,10 +1753,8 @@ final class Workspace: ObservableObject {
             activeSheet = .createDocument
         case .requestApproval:
             activeSheet = .requestApproval
-        case .openProject:
-            chooseProject()
-        case .initProject:
-            activeSheet = .initProject
+        case .addProject:
+            addProject()
         case .revealInFinder:
             revealProjectInFinder()
         case .refresh:
@@ -1619,7 +1765,8 @@ final class Workspace: ObservableObject {
             }
         case .verifyHistory:
             showProjectsHub = false
-            section = .activity
+            section = .project
+            projectTab = .doctor
             Task { await verify() }
         case .runDoctor:
             showProjectsHub = false
@@ -1661,6 +1808,12 @@ final class Workspace: ObservableObject {
         hydratingDetails = false
         lastRefreshedAt = nil
         project = standardized
+        projectID = standardized.flatMap { OutBuildSystemClient.inspectPassiveConfig(at: $0).config?.project_id }
+        guideStep = nil
+        guidePinned = false
+        guideHidden = projectID.map(GuideMemory().isHidden) ?? false
+        guideCheckedHistory = projectID.map(GuideMemory().hasCheckedHistory) ?? false
+        invitesFirstAgent = false
         browsingInbox = false
         section = WorkspaceSection(rawValue: UserDefaults.standard.string(forKey: "dev.outbuild.desktop.landing") ?? "") ?? .inbox
         back = []
@@ -1697,7 +1850,6 @@ final class Workspace: ObservableObject {
         doctorReport = nil
         resolvedConfigJSON = nil
         agentInstructionsText = nil
-        lastReceipt = nil
         activeSigning?.projectChanged()
         activeSigning = nil
         elevatedRequest = nil
@@ -1756,37 +1908,6 @@ final class Workspace: ObservableObject {
         if updated.count > 8 { updated = Array(updated.prefix(8)) }
         recentProjects = updated
         UserDefaults.standard.set(updated.map(\.path), forKey: Self.recentProjectsKey)
-    }
-
-    private func clearRememberedProfile(for url: URL) {
-        let standardized = url.standardizedFileURL.resolvingSymlinksInPath()
-        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        let changed = dict.removeValue(forKey: url.path) != nil
-            || dict.removeValue(forKey: standardized.path) != nil
-        if changed {
-            UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
-        }
-    }
-
-    private func clearRememberedProfiles(forProjectID projectID: String) {
-        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        let prefix = projectID + ":"
-        let beforeCount = dict.count
-        dict = dict.filter { !$0.value.hasPrefix(prefix) }
-        if dict.count != beforeCount {
-            UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
-        }
-    }
-
-    private func migrateRememberedProfile(from oldURL: URL, to newURL: URL) {
-        let oldStd = oldURL.standardizedFileURL.resolvingSymlinksInPath()
-        let newStd = newURL.standardizedFileURL.resolvingSymlinksInPath()
-        var dict = UserDefaults.standard.dictionary(forKey: Self.rememberedProfilesKey) as? [String: String] ?? [:]
-        let saved = dict.removeValue(forKey: oldURL.path) ?? dict.removeValue(forKey: oldStd.path)
-        if let saved, !saved.isEmpty {
-            dict[newStd.path] = saved
-        }
-        UserDefaults.standard.set(dict, forKey: Self.rememberedProfilesKey)
     }
 
 }

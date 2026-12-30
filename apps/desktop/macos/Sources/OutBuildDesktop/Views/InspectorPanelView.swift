@@ -6,9 +6,20 @@ import SwiftUI
 struct InspectorPanelView: View {
     @ObservedObject var workspace: Workspace
 
+    /// Changes only when the page shows something else.
+    private var shownItem: String {
+        let item: String? = switch workspace.page {
+        case .documents, .decisions: workspace.shownDocument?.id
+        case .drafts: workspace.shownDraft?.id
+        case .artifacts: workspace.shownArtifact?.id
+        default: workspace.selectedItemID
+        }
+        return workspace.page.rawValue + ":" + (item ?? "")
+    }
+
     var body: some View {
         ScrollView {
-            PanelSwap(selection: workspace.selectedItemID) {
+            PanelSwap(selection: shownItem) {
                 VStack(alignment: .leading, spacing: 18) {
                     switch workspace.section {
                     case .inbox:
@@ -16,11 +27,19 @@ struct InspectorPanelView: View {
                     case .work:
                         taskInspector
                     case .documents:
-                        documentInspector
+                        switch workspace.documentMode {
+                        case .docs, .decisions: documentInspector
+                        case .drafts: draftInspector
+                        case .artifacts: artifactInspector
+                        }
                     case .activity:
                         historyInspector
                     case .agents:
-                        agentsInspector
+                        if workspace.teamTab == .team {
+                            agentsInspector
+                        } else {
+                            emptyInspector("\(workspace.page.rawValue) have no further details.")
+                        }
                     case .approvals:
                         approvalInspector
                     case .overview, .project:
@@ -38,7 +57,7 @@ struct InspectorPanelView: View {
     @ViewBuilder
     private var inboxInspector: some View {
         let source = workspace.inboxFilter == .waiting ? workspace.awaitingReplies : workspace.allInboxEntries
-        if let entry = source.first(where: { $0.id == workspace.selectedInboxID }) ?? source.first {
+        if let entry = source.first(where: { $0.id == workspace.selectedInboxID }) {
             inspectorSection("Message Details") {
                 InspectorRow(label: "Kind", value: entry.kind)
                 InspectorRow(label: "Status", value: entry.status)
@@ -84,7 +103,7 @@ struct InspectorPanelView: View {
 
     @ViewBuilder
     private var taskInspector: some View {
-        if let task = workspace.allTasks.first(where: { $0.id == workspace.selectedTaskID }) ?? workspace.allTasks.first {
+        if let task = workspace.allTasks.first(where: { $0.id == workspace.selectedTaskID }) {
             inspectorSection("Work Item") {
                 InspectorRow(label: "ID", value: task.id, monospaced: true, onCopy: workspace.copyToClipboard)
                 InspectorRow(label: "Status", value: task.status)
@@ -135,7 +154,7 @@ struct InspectorPanelView: View {
 
     @ViewBuilder
     private var documentInspector: some View {
-        if let doc = workspace.allDocuments.first(where: { $0.id == workspace.selectedDocumentID }) ?? workspace.allDocuments.first {
+        if let doc = workspace.shownDocument {
             inspectorSection("Governed Document") {
                 InspectorRow(label: "ID", value: doc.id, monospaced: true, onCopy: workspace.copyToClipboard)
                 InspectorRow(label: "Version", value: "v\(doc.version ?? 1)", monospaced: true)
@@ -163,11 +182,43 @@ struct InspectorPanelView: View {
         }
     }
 
+    @ViewBuilder
+    private var draftInspector: some View {
+        if let draft = workspace.shownDraft {
+            inspectorSection("Local Draft") {
+                InspectorRow(label: "ID", value: draft.id, monospaced: true, onCopy: workspace.copyToClipboard)
+                InspectorRow(label: "Kind", value: draft.kind)
+                if let date = draft.updatedDate {
+                    InspectorRow(label: "Updated", value: date.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+        } else {
+            emptyInspector("Select a draft to see its details.")
+        }
+    }
+
+    @ViewBuilder
+    private var artifactInspector: some View {
+        if let artifact = workspace.shownArtifact {
+            inspectorSection("Artifact") {
+                InspectorRow(label: "Name", value: artifact.name)
+                InspectorRow(label: "Type", value: artifact.media_type)
+                InspectorRow(label: "Size", value: artifact.formattedSize)
+                InspectorRow(label: "SHA-256", value: artifact.sha256, monospaced: true, onCopy: workspace.copyToClipboard)
+                if let date = artifact.createdDate {
+                    InspectorRow(label: "Added", value: date.formatted(date: .abbreviated, time: .shortened))
+                }
+            }
+        } else {
+            emptyInspector("Select an artifact to see its details.")
+        }
+    }
+
     // MARK: - Activity / History Inspector
 
     @ViewBuilder
     private var historyInspector: some View {
-        if let entry = workspace.historyEntries.first(where: { $0.id == workspace.selectedHistoryID }) ?? workspace.historyEntries.first {
+        if let entry = workspace.historyEntries.first(where: { $0.id == workspace.selectedHistoryID }) {
             inspectorSection("Signed Event") {
                 InspectorRow(label: "Sequence", value: "#\(entry.event.sequence)", monospaced: true)
                 InspectorRow(label: "Type", value: entry.event.type, monospaced: true)
@@ -218,7 +269,7 @@ struct InspectorPanelView: View {
 
     @ViewBuilder
     private var agentsInspector: some View {
-        if let agent = workspace.allAgents.first(where: { $0.id == workspace.selectedAgentID }) ?? workspace.allAgents.first {
+        if let agent = workspace.allAgents.first(where: { $0.id == workspace.selectedAgentID }) {
             HStack { ProviderMark(actor: agent.id, size: 26, human: agent.isHuman); Text(agent.displayLabel).font(.title3.bold()) }
             Button("Message…") {
                 workspace.showInspector = false
@@ -264,7 +315,7 @@ struct InspectorPanelView: View {
 
     @ViewBuilder
     private var approvalInspector: some View {
-        if let ap = workspace.allApprovals.first(where: { $0.id == workspace.selectedApprovalID }) ?? workspace.allApprovals.first {
+        if let ap = workspace.allApprovals.first(where: { $0.id == workspace.selectedApprovalID }) {
             approvalMetadata(ap)
         } else {
             emptyInspector("Select an approval request to inspect governance metadata.")
@@ -301,14 +352,8 @@ struct InspectorPanelView: View {
 
     @ViewBuilder
     private var projectInspector: some View {
-        inspectorSection("Project Integrity") {
+        inspectorSection("Project") {
             InspectorRow(label: "Path", value: workspace.project?.path ?? "—", monospaced: true, onCopy: workspace.copyToClipboard)
-            if let st = workspace.status {
-                InspectorRow(label: "Actor", value: st.acting_as.actor)
-                InspectorRow(label: "Connectivity", value: st.integrity.connectivity)
-                InspectorRow(label: "Events", value: "\(st.integrity.event_count)", monospaced: true)
-                InspectorRow(label: "Verified", value: st.integrity.verified ? "Yes" : "No")
-            }
             if let head = workspace.detailedIntegrity?.head, !head.isEmpty {
                 InspectorRow(label: "Head Hash", value: String(head.prefix(18)) + "…", monospaced: true, onCopy: { _, l in workspace.copyToClipboard(head, label: l) })
             }

@@ -23,9 +23,11 @@ import (
 const personalAuthorityActor = "__personal_authority__"
 
 type Config struct {
-	ProjectRoot      string
-	Force            bool
-	Owner            string
+	ProjectRoot string
+	Force       bool
+	Owner       string
+	// OwnerName is the owner's display name. Empty means the owner ID.
+	OwnerName        string
 	Mode             string
 	AuthorityURL     string
 	AuthorityToken   string
@@ -94,6 +96,9 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 	config.ProjectRoot = strings.TrimSpace(config.ProjectRoot)
 	config.Owner = strings.TrimSpace(config.Owner)
 	config.Mode = strings.ToLower(strings.TrimSpace(config.Mode))
+	if config.OwnerName = strings.TrimSpace(config.OwnerName); config.OwnerName == "" {
+		config.OwnerName = config.Owner
+	}
 	if config.ProjectRoot == "" || config.Owner == "" {
 		return Result{}, errors.New("project root and owner are required")
 	}
@@ -165,7 +170,7 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 		// The stage directory becomes the runtime folder, so this is
 		// DatabasePath once it is renamed into place.
 		databasePath := filepath.Join(stagePath, "data", filepath.Base(DatabasePath(config.ProjectRoot)))
-		publicKey, initializeErr := initializePersonal(ctx, databasePath, projectID, config.Owner, ownerCredential, credentialStore)
+		publicKey, initializeErr := initializePersonal(ctx, databasePath, projectID, config.Owner, config.OwnerName, ownerCredential, credentialStore)
 		if initializeErr != nil {
 			return Result{}, initializeErr
 		}
@@ -175,7 +180,7 @@ func Initialize(ctx context.Context, config Config) (Result, error) {
 		if config.AuthorityURL == "" || config.ServicePublicKey == "" {
 			return Result{}, errors.New("service mode requires authority URL and service public key")
 		}
-		if err = initializeService(ctx, config.AuthorityURL, config.AuthorityToken, projectID, config.Owner, ownerCredential); err != nil {
+		if err = initializeService(ctx, config.AuthorityURL, config.AuthorityToken, projectID, config.Owner, config.OwnerName, ownerCredential); err != nil {
 			return Result{}, err
 		}
 		result.AuthorityURL = config.AuthorityURL
@@ -285,7 +290,7 @@ func Connect(projectRoot string, grant identity.TeamJoinGrant) (Result, error) {
 	return Result{ProjectID: grant.ProjectID, RuntimeMode: "service", AuthorityURL: grant.AuthorityURL, DaemonEndpoint: config.DaemonEndpoint}, nil
 }
 
-func initializePersonal(ctx context.Context, databasePath, projectID, owner string, ownerCredential identity.Credential, credentials identity.Store) (string, error) {
+func initializePersonal(ctx context.Context, databasePath, projectID, owner, ownerName string, ownerCredential identity.Credential, credentials identity.Store) (string, error) {
 	authorityCredential, err := identity.Generate(projectID, personalAuthorityActor)
 	if err != nil {
 		return "", err
@@ -311,7 +316,7 @@ func initializePersonal(ctx context.Context, databasePath, projectID, owner stri
 	if err = engine.CreateProject(ctx, projectID, owner); err != nil {
 		return "", err
 	}
-	for _, command := range initialCommands(projectID, owner, ownerCredential) {
+	for _, command := range initialCommands(projectID, owner, ownerName, ownerCredential) {
 		if _, _, err = engine.Command(ctx, command); err != nil {
 			return "", fmt.Errorf("initialize personal authority: %w", err)
 		}
@@ -320,7 +325,7 @@ func initializePersonal(ctx context.Context, databasePath, projectID, owner stri
 	return signer.PublicKey(), nil
 }
 
-func initializeService(ctx context.Context, authorityURL, authorityToken, projectID, owner string, ownerCredential identity.Credential) error {
+func initializeService(ctx context.Context, authorityURL, authorityToken, projectID, owner, ownerName string, ownerCredential identity.Credential) error {
 	client, err := remote.NewWithToken(authorityURL, controlplane.DefaultRequestTimeout, authorityToken)
 	if err != nil {
 		return err
@@ -328,7 +333,7 @@ func initializeService(ctx context.Context, authorityURL, authorityToken, projec
 	if err = client.CreateProject(ctx, projectID, owner); err != nil {
 		return fmt.Errorf("create authoritative project: %w", err)
 	}
-	for _, command := range initialCommands(projectID, owner, ownerCredential) {
+	for _, command := range initialCommands(projectID, owner, ownerName, ownerCredential) {
 		if _, _, err = client.Command(ctx, command); err != nil {
 			return fmt.Errorf("initialize authoritative project: %w", err)
 		}
@@ -336,12 +341,12 @@ func initializeService(ctx context.Context, authorityURL, authorityToken, projec
 	return nil
 }
 
-func initialCommands(projectID, owner string, credential identity.Credential) []controlplane.Command {
+func initialCommands(projectID, owner, ownerName string, credential identity.Credential) []controlplane.Command {
 	payloads := []struct {
 		eventType string
 		payload   any
 	}{
-		{"agent.register", model.AgentRegistered{PublicKey: credential.PublicKey, PrincipalType: model.PrincipalHuman, DisplayName: owner}},
+		{"agent.register", model.AgentRegistered{PublicKey: credential.PublicKey, PrincipalType: model.PrincipalHuman, DisplayName: ownerName}},
 		{"agent.activate", model.AgentActivated{Role: model.RoleOwner, Capabilities: []string{"*"}, Scopes: []string{"*"}}},
 	}
 	commands := make([]controlplane.Command, 0, len(payloads))

@@ -30,7 +30,7 @@ struct HistoryView: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeading("Activity", "Inspect a signed event or follow changes as they arrive.")
-            // Header strip with chain integrity status, filter, and Verify action
+            // Signed or live events, and the actor filter
             HStack(spacing: 12) {
                 QuietFilterTabs(
                     options: Mode.allCases,
@@ -53,19 +53,6 @@ struct HistoryView: View {
                     .labelsHidden()
                     .frame(width: 130)
                     .controlSize(.small)
-
-                    Button {
-                        Task { await workspace.verify() }
-                    } label: {
-                        Label(
-                            workspace.verification?.verified == true ? "Chain Verified" : "Verify Chain",
-                            systemImage: workspace.verification?.verified == true ? "checkmark.seal.fill" : "checkmark.seal"
-                        )
-                        .font(.system(size: 12, weight: .medium))
-                    }
-                    .outbuildGlassButton(prominent: false)
-                    .controlSize(.small)
-                    .disabled(workspace.busy)
                 } else {
                     Button {
                         workspace.toggleWatchStream()

@@ -19,7 +19,7 @@ struct WorkView: View {
     @State private var offerSheetTaskID: String?
     @State private var handoffSheetTaskID: String?
     @State private var reviewSheetTaskID: String?
-    @State private var claimSheetTaskID: String?
+    @State private var takeSheetTaskID: String?
 
     private var filteredTasks: [DetailedTask] {
         let base: [DetailedTask]
@@ -160,10 +160,10 @@ struct WorkView: View {
             TaskReviewSheet(workspace: workspace, taskID: wrap.value)
         }
         .sheet(item: Binding(
-            get: { claimSheetTaskID.map(StringWrapper.init) },
-            set: { claimSheetTaskID = $0?.value }
+            get: { takeSheetTaskID.map(StringWrapper.init) },
+            set: { takeSheetTaskID = $0?.value }
         )) { wrap in
-            TaskClaimSheet(workspace: workspace, taskID: wrap.value)
+            TaskTakeSheet(workspace: workspace, taskID: wrap.value)
         }
     }
 
@@ -176,7 +176,7 @@ struct WorkView: View {
                 onOffer: { offerSheetTaskID = task.id },
                 onHandoff: { handoffSheetTaskID = task.id },
                 onReview: { reviewSheetTaskID = task.id },
-                onClaim: { claimSheetTaskID = task.id }
+                onTake: { takeSheetTaskID = task.id }
             )
         } else if workspace.hydratingDetails {
             ProgressView("Loading task…")
@@ -230,11 +230,11 @@ struct WorkView: View {
             workspace.showInspector = true
         }
         Divider()
-        Button("Take") { Task { _ = await workspace.transitionTask(id: task.id, verb: "take") } }
+        Button("Take…") { takeSheetTaskID = task.id }
             .disabled(!task.canTake())
-        Button("Claim…") { claimSheetTaskID = task.id }
-            .disabled(!task.canTake())
-        Button("Start Work") { Task { _ = await workspace.transitionTask(id: task.id, verb: "start") } }
+        if task.status == "CLAIMED" {
+            Button("Start") { Task { _ = await workspace.transitionTask(id: task.id, verb: "start") } }
+        }
         Button("Renew Lease") { Task { _ = await workspace.renewTask(id: task.id, progress: "Active progress") } }
         Button("Submit for Review…") { reviewSheetTaskID = task.id }
         Button("Mark Complete") { Task { _ = await workspace.transitionTask(id: task.id, verb: "complete") } }
@@ -262,7 +262,7 @@ private struct TaskDetailView: View {
     let onOffer: () -> Void
     let onHandoff: () -> Void
     let onReview: () -> Void
-    let onClaim: () -> Void
+    let onTake: () -> Void
 
     @State private var note = ""
 
@@ -394,12 +394,10 @@ private struct TaskDetailView: View {
 
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
-                Button("Take") { Task { _ = await workspace.transitionTask(id: task.id, verb: "take") } }
+                Button("Take…", action: onTake)
                     .disabled(!task.canTake())
-                    .help("Claim this task and start it")
-                Button("Claim…", action: onClaim)
-                    .disabled(!task.canTake())
-                Button("Start") { run("start") }
+                    .help("Hold this task and start it")
+                if task.status == "CLAIMED" { Button("Start") { run("start") } }
                 Button("Renew") { Task { _ = await workspace.renewTask(id: task.id, progress: note) } }
                 Button("Review…", action: onReview)
                 Button("Complete") { run("complete") }
@@ -474,7 +472,7 @@ private struct TaskOfferSheet: View {
     }
 }
 
-private struct TaskClaimSheet: View {
+private struct TaskTakeSheet: View {
     @ObservedObject var workspace: Workspace
     let taskID: String
     @Environment(\.dismiss) private var dismiss
@@ -483,7 +481,7 @@ private struct TaskClaimSheet: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Claim \(taskID)")
+            Text("Take \(taskID)")
                 .font(.system(size: 15, weight: .semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Picker("Hold for", selection: $duration) {
@@ -497,9 +495,9 @@ private struct TaskClaimSheet: View {
             HStack {
                 Button("Cancel") { dismiss() }
                 Spacer()
-                Button("Claim") {
+                Button("Take") {
                     Task {
-                        if await workspace.claimTask(
+                        if await workspace.takeTask(
                             id: taskID, duration: duration, worktree: worktree.trimmingCharacters(in: .whitespaces)
                         ) { dismiss() }
                     }

@@ -30,7 +30,13 @@ struct TeamView: View {
                     }
                 )
                 Spacer()
-                tabPrimaryAction
+                if tab == .team {
+                    Menu("More", systemImage: "ellipsis.circle") {
+                        Button("Register a Person or Agent…") { workspace.activeSheet = .registerAgent }
+                    }
+                    .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("Add a person, or an agent you will activate yourself")
+                }
             }
             .outbuildBar()
 
@@ -59,27 +65,10 @@ struct TeamView: View {
         }
     }
 
-    @ViewBuilder
-    private var tabPrimaryAction: some View {
-        switch tab {
-        case .team:
-            Button("Register…") { workspace.activeSheet = .registerAgent }
-                .controlSize(.small)
-                .help("Add a person, or an agent you will activate yourself")
-            Button("Invite Agent…") { workspace.activeSheet = .inviteAgent }
-                .controlSize(.small)
-                .disabled(!workspace.canMutate)
-        case .providers:
-            Button("Add Provider") { workspace.activeSheet = .addProvider }
-                .controlSize(.small)
-        case .skills:
-            EmptyView()
-        }
-    }
-
     // MARK: - Team Principals (`agent *`)
 
     private var teamList: some View {
+        ScrollViewReader { reader in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 let owners = workspace.allAgents.filter(\.isHuman)
@@ -102,6 +91,10 @@ struct TeamView: View {
             .padding(.bottom, OutBuildMetrics.gutter)
         }
         .outbuildScrollEdge()
+        .onChange(of: workspace.guideStep) { _, step in
+            if let step, case .newcomer(let id) = workspace.guideSpot(for: step) { reader.scrollTo(id, anchor: .center) }
+        }
+        }
     }
 
     private func invitationRow(_ invitation: AgentGrant) -> some View {
@@ -109,6 +102,7 @@ struct TeamView: View {
             HStack(spacing: 12) {
                 StatusGlyph(status: "PENDING", size: 11).frame(width: 16)
                 ProviderMark(actor: invitation.agent_id, size: 28)
+                    .guideSpot(.newcomer(invitation.agent_id), in: workspace)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(invitation.agent_id).font(.headline)
                     Text(invitation.role.capitalized).font(.callout).foregroundStyle(.secondary)
@@ -135,6 +129,7 @@ struct TeamView: View {
                     .frame(width: 16)
 
                 ProviderMark(actor: agent.id, size: 28, human: agent.isHuman)
+                    .guideSpot(.newcomer(agent.id), in: workspace)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(agent.displayLabel).font(.headline)
                     Text("\(agent.id)  ·  \(agent.roleLabel.capitalized)").font(.callout).foregroundStyle(.secondary)
@@ -146,6 +141,7 @@ struct TeamView: View {
                 Menu("Agent actions", systemImage: "ellipsis.circle") {
                     agentContextMenu(agent)
                 }.labelStyle(.iconOnly).fixedSize()
+                .modifier(OwnerActionsSpot(workspace: workspace, isOwner: workspace.selectedProfile?.actor == agent.id))
                 if workspace.selectedProfile?.actor == agent.id {
                     Text("Owner")
                         .font(.system(size: 11, weight: .medium))
@@ -275,6 +271,15 @@ struct TeamView: View {
         .outbuildScrollEdge()
     }
 
+}
+
+private struct OwnerActionsSpot: ViewModifier {
+    let workspace: Workspace
+    let isOwner: Bool
+
+    func body(content: Content) -> some View {
+        if isOwner { content.guideSpot(.ownerActions, in: workspace) } else { content }
+    }
 }
 
 struct RenameAgentSheet: View {

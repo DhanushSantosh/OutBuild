@@ -87,6 +87,7 @@ func TestInitUsesTheDefaultOwner(t *testing.T) {
 		{[]string{"--owner", "sam"}, "sam", "sam"},
 	} {
 		project := t.TempDir()
+		cleanupProjectDaemon(t, project)
 		args := append([]string{"init", "--project", project, "--non-interactive", "--json"}, test.flags...)
 		if out, err := ownerTestRun(t, args...); err != nil {
 			t.Fatalf("%v: %v %s", args, err, out)

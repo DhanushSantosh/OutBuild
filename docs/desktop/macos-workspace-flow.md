@@ -8,7 +8,11 @@
 4. **Review what needs attention.** Overview shows actionable Inbox entries and open work assigned to the current actor. Open a row to go straight to its detail. Browse the full Inbox or Work queue when looking beyond those lists.
 5. **Act and confirm.** Use Inbox for acknowledgements, Work for task changes, and Approvals for governed decisions. The desktop app continues to work with the same project and command transport as the CLI.
 
-The sidebar, the Workspace menu and the toolbar's section menu list the same eight pages: Overview, Inbox, Approvals, Tasks, Documents, Agents, Activity and Project settings. The other pages, such as Drafts, Providers or Audit & health, are tabs of these and can be found with ⌘K.
+The sidebar, the Workspace menu and the toolbar's section menu list the same nine pages: Overview, OutBuild Agent, Inbox, Approvals, Tasks, Documents, Agents, Activity and Project settings. The other pages, such as Drafts, Providers or Audit & health, are tabs of these and can be found with ⌘K.
+
+## OutBuild Agent
+
+**⇧⌘A** opens a chat that reads your projects and explains them ([RFC 0056](../rfcs/0056-outbuild-agent.md)). It runs the Codex installed on the Mac, after a separate ChatGPT sign-in, and can't change anything. The menu under the message box sets which projects a chat may read. **Project settings › OutBuild Agent** keeps it out of a project altogether. Team projects start off.
 
 ## Search
 

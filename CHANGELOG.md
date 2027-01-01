@@ -52,6 +52,12 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   and points at the control for the next one. Both are in the Help menu.
 - Projects in the Mac app can have a photo, such as a logo. It is resized,
   stripped of metadata and kept on that Mac only.
+- OutBuild Agent, a chat in the Mac app (⇧⌘A) that reads tasks, messages,
+  documents, history and doctor results across your projects and explains
+  them. It can't change anything. It runs the Codex on your Mac with your own
+  ChatGPT plan, and what it reads is sent to OpenAI. Each project has a switch
+  for it in Project settings, and Team projects start off. Chats stay on your
+  Mac.
 
 ### Changed (tasks)
 - `task review` names a reviewer. For a non-ROUTINE task, or when the project
@@ -71,7 +77,7 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   as a project grows.
 - The Mac app has one Add Project command (⌘O) that opens a folder, or sets
   it up if it is new. ⌘⇧N is gone.
-- The Mac app's sidebar lists eight pages instead of seventeen. The others
+- The Mac app's sidebar lists nine pages instead of seventeen. The others
   are tabs of those pages, and stay in search. Repeated buttons, status
   lines, identity cards and the Shortcuts tab were removed.
 - Take in the Mac app asks how long to hold the task, then claims and starts

@@ -185,7 +185,7 @@ final class NativeWorkspaceTests: XCTestCase {
     func testTerminalNavigationOrderAndHistory() {
         let workspace = Workspace()
         XCTAssertEqual(ProjectPage.destinations.map(\.rawValue), [
-            "Overview", "Inbox", "Approvals", "Tasks", "Documents", "Agents", "Activity", "Project settings"
+            "Overview", "OutBuild Agent", "Inbox", "Approvals", "Tasks", "Documents", "Agents", "Activity", "Project settings"
         ])
         let pages = ProjectPage.allCases
         for page in pages {

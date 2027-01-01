@@ -10,6 +10,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
     case agents = "Agents"
     case approvals = "Approvals"
     case project = "Project"
+    case agent = "OutBuild Agent"
 
     var id: Self { self }
 
@@ -23,10 +24,12 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         case .agents: return "person.2"
         case .approvals: return "checkmark.shield"
         case .project: return "slider.horizontal.3"
+        case .agent: return "bubble.left.and.text.bubble.right"
         }
     }
 
-    var shortcutKey: KeyEquivalent {
+    /// With ⌘. The agent has ⇧⌘A instead, in the Workspace menu.
+    var shortcutKey: KeyEquivalent? {
         switch self {
         case .overview: return "8"
         case .inbox: return "1"
@@ -36,6 +39,7 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         case .agents: return "5"
         case .approvals: return "6"
         case .project: return "7"
+        case .agent: return nil
         }
     }
 }
@@ -239,9 +243,45 @@ final class Workspace: ObservableObject {
     private var discoveryGeneration = 0
     private var watchTask: Task<Void, Never>?
 
-    init() {
+    /// OutBuild Agent's chats, which carry on while the person is on other pages.
+    let agent: AgentCenter
+
+    init(agent: AgentCenter? = nil) {
+        self.agent = agent ?? AgentCenter()
         loadRecentProjects()
         setup = SetupProgress().step
+        self.agent.knownProjects = { [weak self] in self?.knownProjects ?? [] }
+        self.agent.openProjectID = { [weak self] in self?.projectID }
+    }
+
+    /// The agent's page belongs to a project's window, so Home opens the last one.
+    func openAgent() async {
+        if project == nil {
+            guard let recent = recentProjects.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+                return jump(to: .showProjectsHub)
+            }
+            await openInteractive(recent)
+        }
+        jump(to: .page(.agent))
+    }
+
+    /// Opens what a reply links to, in whichever project it is.
+    func open(_ link: AgentLink) async {
+        if link.project != projectID {
+            guard let item = knownProjects.first(where: { $0.projectID == link.project && $0.existsOnDisk }) else {
+                error = "That project isn't on this Mac any more."
+                return
+            }
+            await openInteractive(item.url)
+            guard projectID == link.project else { return }
+        }
+        jump(to: link.destination)
+    }
+
+    /// Starts a chat about this project's health.
+    func askAgentAboutDoctor() {
+        agent.ask("Run the doctor on this project. Explain what it found and what I should do first.")
+        jump(to: .page(.agent))
     }
 
     var client: OutBuildClient? {
@@ -1671,7 +1711,7 @@ final class Workspace: ObservableObject {
                 Task { await openInteractive(url) }
             }
         case .section(let sec):
-            if let primary = ProjectPage.allCases.first(where: { $0.section == sec && $0.shortcut != nil }) {
+            if let primary = ProjectPage.destinations.first(where: { $0.section == sec }) {
                 jump(to: .page(primary))
             }
         case .page(let target):

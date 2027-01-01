@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@main
 struct DesktopApp: App {
     // Immutable reference: prevents workspace publishes from invalidating the entire App/Scene graph.
     private let workspace = Workspace()
@@ -161,8 +160,13 @@ private struct OutBuildCommands: Commands {
             Divider()
 
             ForEach(ProjectPage.destinations) { page in
-                Button(page.rawValue) { workspace.jump(to: .page(page)) }
-                    .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
+                if page == .agent {
+                    Button(page.rawValue) { Task { @MainActor in await workspace.openAgent() } }
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                } else {
+                    Button(page.rawValue) { workspace.jump(to: .page(page)) }
+                        .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
+                }
             }
         }
 
@@ -560,7 +564,7 @@ struct WorkspaceRootView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .help(sec.rawValue + (sec.shortcut.map { "  ⌘\($0.character)" } ?? ""))
+        .help(sec.rawValue + (sec.shortcut.map { "  ⌘\($0.character)" } ?? (sec == .agent ? "  ⇧⌘A" : "")))
     }
 
     private var projectSidebarSubtitle: String {
@@ -812,7 +816,10 @@ struct WorkspaceRootView: View {
 
             if workspace.showInspector && !layout.inspectorAsSheet {
                 HStack(spacing: 0) {
-                    Hairline(axis: .vertical).ignoresSafeArea(.container, edges: .top)
+                    // On the pane's canvas, or the see-through window tints it.
+                    Hairline(axis: .vertical)
+                        .background(OutBuildTheme.windowCanvas)
+                        .ignoresSafeArea(.container, edges: .top)
                     InspectorPanelView(workspace: workspace)
                         .safeAreaInset(edge: .top, spacing: 0) {
                             Text("Details").font(.headline)
@@ -851,6 +858,8 @@ struct WorkspaceRootView: View {
             ApprovalsView(workspace: workspace)
         case .project:
             ProjectOpsView(workspace: workspace)
+        case .agent:
+            AgentView(workspace: workspace, center: workspace.agent)
         }
     }
 }

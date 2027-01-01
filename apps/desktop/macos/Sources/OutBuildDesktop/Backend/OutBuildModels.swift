@@ -29,22 +29,22 @@ enum AnyJSON: Decodable, Hashable, Sendable {
         }
     }
 
-    var prettyPrinted: String {
-        func toFoundation(_ value: AnyJSON) -> Any {
-            switch value {
-            case .string(let s): return s
-            case .number(let n): return n
-            case .bool(let b): return b
-            case .object(let o): return o.mapValues(toFoundation)
-            case .array(let a): return a.map(toFoundation)
-            case .null: return NSNull()
-            }
+    var foundation: Any {
+        switch self {
+        case .string(let s): return s
+        case .number(let n): return n
+        case .bool(let b): return b
+        case .object(let o): return o.mapValues(\.foundation)
+        case .array(let a): return a.map(\.foundation)
+        case .null: return NSNull()
         }
+    }
+
+    var prettyPrinted: String {
         if case .string(let s) = self { return s }
         if case .null = self { return "null" }
-        let obj = toFoundation(self)
-        guard JSONSerialization.isValidJSONObject(obj),
-              let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]),
+        guard JSONSerialization.isValidJSONObject(foundation),
+              let data = try? JSONSerialization.data(withJSONObject: foundation, options: [.prettyPrinted, .sortedKeys]),
               let text = String(data: data, encoding: .utf8) else {
             return String(describing: self)
         }
@@ -58,6 +58,11 @@ enum AnyJSON: Decodable, Hashable, Sendable {
 
     var boolValue: Bool? {
         if case .bool(let b) = self { return b }
+        return nil
+    }
+
+    var intValue: Int? {
+        if case .number(let n) = self { return Int(exactly: n.rounded()) }
         return nil
     }
 

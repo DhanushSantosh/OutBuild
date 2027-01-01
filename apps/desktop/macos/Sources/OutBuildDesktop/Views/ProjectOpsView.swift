@@ -75,6 +75,9 @@ struct ProjectOpsView: View {
                 }
             }
         } trailing: {
+            if let item = workspace.knownProjects.first(where: { $0.projectID != nil && $0.projectID == workspace.projectID }) {
+                AgentAccessCard(center: workspace.agent, project: item)
+            }
             SettingsCard("Agent Onboarding Instructions") {
                 if let guide = workspace.agentInstructionsText, !guide.isEmpty {
                     HStack {
@@ -166,6 +169,7 @@ struct ProjectOpsView: View {
                     if let schema = doc.schema_version { LabeledContent("Schema Version") { Text(schema).font(.system(.body, design: .monospaced)) } }
                     if let bin = doc.binary_version { LabeledContent("CLI Binary") { Text(bin).font(.system(.body, design: .monospaced)) } }
                     if let db = doc.database { LabeledContent("Database") { Text(db).font(.system(size: 11.5, design: .monospaced)) } }
+                    AskAboutDoctorButton(workspace: workspace, center: workspace.agent)
                     if (doc.fixable ?? 0) > 0 {
                         Button("Auto-Fix \(doc.fixable ?? 0) Safe Finding(s)") {
                             Task { await workspace.runDoctor(fix: true) }

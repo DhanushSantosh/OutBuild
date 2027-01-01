@@ -105,6 +105,11 @@ private struct OutBuildCommands: Commands {
             }
             .keyboardShortcut("0", modifiers: .command)
 
+            Button("OutBuild Agent") {
+                Task { @MainActor in workspace.openAgent() }
+            }
+            .keyboardShortcut("a", modifiers: [.command, .shift])
+
             Button("Back") {
                 Task { @MainActor in workspace.goBack() }
             }
@@ -160,13 +165,8 @@ private struct OutBuildCommands: Commands {
             Divider()
 
             ForEach(ProjectPage.destinations) { page in
-                if page == .agent {
-                    Button(page.rawValue) { Task { @MainActor in await workspace.openAgent() } }
-                        .keyboardShortcut("a", modifiers: [.command, .shift])
-                } else {
-                    Button(page.rawValue) { workspace.jump(to: .page(page)) }
-                        .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
-                }
+                Button(page.rawValue) { workspace.jump(to: .page(page)) }
+                    .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
             }
         }
 
@@ -182,7 +182,7 @@ private struct OutBuildCommands: Commands {
 private extension Workspace {
     func triggerPrimaryCreate() {
         guard setup == nil else { return }
-        if project == nil || showProjectsHub { addProject() } else { page.action?.run(self) }
+        if showsAgent { agent.newChat() } else if project == nil || showProjectsHub { addProject() } else { page.action?.run(self) }
     }
 }
 
@@ -216,7 +216,7 @@ struct WorkspaceRootView: View {
     @State private var railPendingRemoval: DiscoveredProject?
 
     private var isGlobalMode: Bool {
-        workspace.showProjectsHub || workspace.project == nil
+        !workspace.showsAgent && (workspace.showProjectsHub || workspace.project == nil)
     }
 
     private var missingCount: Int {
@@ -248,7 +248,7 @@ struct WorkspaceRootView: View {
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
             .sheet(isPresented: Binding(
-                get: { layout.inspectorAsSheet && workspace.showInspector && !isGlobalMode && workspace.setup == nil },
+                get: { layout.inspectorAsSheet && workspace.showInspector && !isGlobalMode && !workspace.showsAgent && workspace.setup == nil },
                 set: { if layout.inspectorAsSheet { workspace.showInspector = $0 } }
             )) {
                 VStack(spacing: 0) {
@@ -357,10 +357,14 @@ struct WorkspaceRootView: View {
             }
             .frame(height: OutBuildMetrics.header)
 
+            AgentRailButton(workspace: workspace, center: workspace.agent)
+                .padding(.top, 12)
+            Hairline().frame(width: 30).padding(.top, 12)
+
             ScrollView(.vertical) {
                 VStack(spacing: 10) {
                     ForEach(railProjects) { item in
-                        let selected = item.id == workspace.project?.path
+                        let selected = !workspace.showsAgent && item.id == workspace.project?.path
                         let hovered = hoveredProjectID == item.id
                         Button { workspace.show(item) } label: {
                             ZStack(alignment: .leading) {
@@ -564,7 +568,7 @@ struct WorkspaceRootView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .help(sec.rawValue + (sec.shortcut.map { "  ⌘\($0.character)" } ?? (sec == .agent ? "  ⇧⌘A" : "")))
+        .help(sec.rawValue + (sec.shortcut.map { "  ⌘\($0.character)" } ?? ""))
     }
 
     private var projectSidebarSubtitle: String {
@@ -758,7 +762,13 @@ struct WorkspaceRootView: View {
             HStack(spacing: 0) {
                 projectRail
                 if workspace.showProjectSidebar {
-                    projectSidebar
+                    Group {
+                        if workspace.showsAgent {
+                            AgentSidebar(workspace: workspace, center: workspace.agent)
+                        } else {
+                            projectSidebar
+                        }
+                    }
                         .frame(width: 244)
                         .transition(PanelMotion.transition(reduceMotion: reduceMotion, offset: -12))
                 }
@@ -766,6 +776,18 @@ struct WorkspaceRootView: View {
             .background(Color.primary.opacity(0.035).ignoresSafeArea(.container, edges: .top))
             Hairline(axis: .vertical).ignoresSafeArea(.container, edges: .top)
 
+            if workspace.showsAgent {
+                AgentView(workspace: workspace, center: workspace.agent)
+                    .transition(PanelMotion.transition(reduceMotion: reduceMotion))
+            } else {
+                projectPanes(canvas)
+            }
+        }
+        .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showsAgent)
+    }
+
+    private func projectPanes(_ canvas: Color) -> some View {
+        HStack(spacing: 0) {
             PanelSwap(selection: workspace.project?.path) {
                 GeometryReader { bounds in
                     PanelSwap(selection: workspace.status == nil ? nil : workspace.section) {
@@ -858,8 +880,6 @@ struct WorkspaceRootView: View {
             ApprovalsView(workspace: workspace)
         case .project:
             ProjectOpsView(workspace: workspace)
-        case .agent:
-            AgentView(workspace: workspace, center: workspace.agent)
         }
     }
 }

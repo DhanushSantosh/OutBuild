@@ -10,6 +10,8 @@ final class AgentCenter: ObservableObject {
         case failed(String)
     }
 
+    static let icon = "bubble.left.and.text.bubble.right"
+
     /// Tool calls one message may cause. It stops a reply that goes in circles.
     static let stepLimit = 40
 
@@ -23,6 +25,13 @@ final class AgentCenter: ObservableObject {
     @Published var drafts: [UUID?: String] = [:]
     /// The message being edited, if any.
     @Published private(set) var editing: UUID?
+    /// Text that is still appearing, by part.
+    @Published private(set) var revealing: [String: AgentReveal] = [:]
+    /// Chats with a finished reply that hasn't been seen.
+    @Published private(set) var unseen: Set<UUID> = []
+    var isOnScreen = false {
+        didSet { if isOnScreen, let selection { unseen.remove(selection) } }
+    }
     /// Choices for the chat that hasn't started yet.
     @Published private(set) var blank = AgentChat()
 
@@ -52,7 +61,6 @@ final class AgentCenter: ObservableObject {
     private var arriving: [String: [String: String]] = [:]
     private var flushing = false
     private var loaded = false
-    private var followed: String?
 
     /// Everything but `root` is for tests.
     init(root: URL = AgentChatStore.root, relay: URL? = Bundle.main.executableURL, access: AgentAccess = AgentAccess(),
@@ -92,13 +100,13 @@ final class AgentCenter: ObservableObject {
     func newChat() {
         cancelEdit()
         selection = nil
-        blank = AgentChat(scope: readable(scope: nil).first { $0.id == openProjectID() }?.id,
-                          model: chats.first?.model, effort: chats.first?.effort)
+        blank = AgentChat(model: chats.first?.model, effort: chats.first?.effort)
     }
 
     /// Starts a chat with a question already asked, or ready to send after sign-in.
-    func ask(_ question: String) {
+    func ask(_ question: String, scope: String? = nil) {
         newChat()
+        blank.scope = scope
         draft = question
         Task {
             await connect()
@@ -109,13 +117,7 @@ final class AgentCenter: ObservableObject {
     func select(_ id: UUID) {
         cancelEdit()
         selection = id
-    }
-
-    /// An unstarted chat is about the project that is open, until the person says otherwise.
-    func followProject() {
-        guard let open = openProjectID(), open != followed, !readable(scope: open).isEmpty else { return }
-        followed = open
-        if selection == nil { blank.scope = open }
+        unseen.remove(id)
     }
 
     func scopeName(_ scope: String?) -> String {
@@ -167,6 +169,7 @@ final class AgentCenter: ObservableObject {
             }
         }
         work[id] = nil
+        unseen.remove(id)
         drafts[id] = nil
         chats.removeAll { $0.id == id }
         if selection == id { newChat() }
@@ -345,7 +348,7 @@ final class AgentCenter: ObservableObject {
         chats.removeAll { $0.id == chat.id }
         chats.insert(chat, at: 0)
         selection = chat.id
-        if blank.id == chat.id { blank = AgentChat(scope: chat.scope, model: chat.model, effort: chat.effort) }
+        if blank.id == chat.id { blank = AgentChat(model: chat.model, effort: chat.effort) }
         work[chat.id] = Work()
         persist(chat)
         Task { await deliver(text, chat.id, rewind: rewind, engine) }
@@ -440,7 +443,11 @@ final class AgentCenter: ObservableObject {
             flushSoon()
         case .finishedText(let thread, let item, let text):
             arriving[thread]?[item] = nil
+            startRevealing(thread, item)
             reply(thread) { $0.edit(item, kind: .text) { ($0.text, $0.state) = (text, .done) } }
+        case .note(let thread, let item):
+            reply(thread) { $0.edit(item, kind: .text) { $0.isNote = true } }
+            revealing[item] = nil
         case .stepStarted(let thread, let step), .stepFinished(let thread, let step):
             flush()
             let finished = if case .stepFinished = event { true } else { false }
@@ -524,14 +531,27 @@ final class AgentCenter: ObservableObject {
         let words = arriving
         arriving = [:]
         for (thread, items) in words {
+            for item in items.keys { startRevealing(thread, item) }
             reply(thread) { message in
                 for (item, text) in items { message.edit(item, kind: .text) { $0.text += text } }
             }
         }
     }
 
+    /// Only text that arrives while it can be watched appears gradually.
+    private func startRevealing(_ thread: String, _ item: String) {
+        guard isOnScreen, let chat = chats.first(where: { $0.thread == thread }), chat.id == selection, work[chat.id] != nil,
+              chat.messages.last?.parts.first(where: { $0.id == item }).map({ $0.text.isEmpty && $0.isNote != true }) != false else { return }
+        revealing[item] = AgentReveal()
+    }
+
+    func finishRevealing(_ item: String) { revealing[item] = nil }
+
     private func finish(_ id: UUID, _ state: AgentMessage.State, _ problem: String? = nil) {
         work[id] = nil
+        if state != .stopped, !isOnScreen || selection != id { unseen.insert(id) }
+        // A stopped reply shows what arrived at once.
+        if state == .stopped { revealing = [:] }
         update(id) { chat in
             chat.updated = Date()
             guard let last = chat.messages.indices.last, chat.messages[last].state == .working else { return }

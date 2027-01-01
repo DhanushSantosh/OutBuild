@@ -64,6 +64,11 @@ struct MenuBarPopoverView: View {
                             openMainWindow()
                             workspace.addProject()
                         }
+                        Divider()
+                        Button("OutBuild Agent") {
+                            workspace.openAgent()
+                            openMainWindow()
+                        }
                     } label: {
                         Text(workspace.project?.lastPathComponent ?? "All Projects")
                             .font(.system(size: 13, weight: .semibold))

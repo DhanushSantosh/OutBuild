@@ -7,12 +7,11 @@ enum ProjectPage: String, Identifiable, CaseIterable {
     case artifacts = "Artifacts", drafts = "Drafts", archive = "Archive search"
     case agents = "Agents", providers = "Providers", skills = "Skills", inbox = "Inbox", activity = "Activity"
     case settings = "Project settings", audit = "Audit & health"
-    case agent = "OutBuild Agent"
 
     /// The sidebar, the menus and the toolbar's page menu. The other pages are
     /// tabs of one of these.
     static let destinations: [ProjectPage] = [
-        .overview, .agent, .inbox, .approvals, .tasks, .documents, .agents, .activity, .settings
+        .overview, .inbox, .approvals, .tasks, .documents, .agents, .activity, .settings
     ]
 
     /// The sidebar entry this page belongs to.
@@ -31,7 +30,6 @@ enum ProjectPage: String, Identifiable, CaseIterable {
         case .inbox: .inbox
         case .activity: .activity
         case .settings, .audit: .project
-        case .agent: .agent
         }
     }
 
@@ -86,7 +84,6 @@ extension ProjectPage {
         case .providers: .sheet("Add Provider", "plus", .addProvider)
         case .approvals: .sheet("Request Approval", "plus.circle", .requestApproval)
         case .settings, .audit: PageAction(label: "Run Doctor", symbol: "stethoscope") { $0.jump(to: .runDoctor) }
-        case .agent: PageAction(label: "New Chat", symbol: "square.and.pencil") { $0.agent.newChat() }
         case .activity: nil
         }
     }
@@ -120,7 +117,6 @@ extension Workspace {
         case .approvals: .approvals
         case .activity: .activity
         case .inbox: .inbox
-        case .agent: .agent
         }
     }
 }

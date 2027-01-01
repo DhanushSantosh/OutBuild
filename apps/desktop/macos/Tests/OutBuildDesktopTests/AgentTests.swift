@@ -284,6 +284,132 @@ final class AgentTests: XCTestCase {
         }
     }
 
+    func testANewChatCoversEveryProjectAndADoctorChatOne() {
+        let center = makeCenter()
+        center.newChat()
+        XCTAssertNil(center.current.scope)
+        center.ask("Why?", scope: "two")
+        XCTAssertEqual(center.current.scope, "two")
+    }
+
+    func testAReplyNobodySawIsMarked() async throws {
+        let center = try await ready()
+        let chat = try await say("hello", center)
+        XCTAssertEqual(center.unseen, [chat.id])
+        center.isOnScreen = true
+        XCTAssertEqual(center.unseen, [])
+        _ = try await say("count", center)
+        XCTAssertEqual(center.unseen, [], "It was on screen")
+        XCTAssertEqual(Array(center.revealing.keys), ["m"])
+    }
+
+    /// A note is drawn with the steps. If it waited to appear, the answer after it would never show.
+    func testNotesAreNotPartOfTheAnswer() async throws {
+        let center = try await ready()
+        center.isOnScreen = true
+        let chat = try await say("note", center)
+        XCTAssertEqual(chat.messages.last?.parts.map(\.isNote), [true, nil])
+        XCTAssertEqual(chat.messages.last?.text, "Hi")
+        XCTAssertEqual(Array(center.revealing.keys), ["m"])
+    }
+
+    func testTheAgentHasItsOwnPlaceOutsideProjects() {
+        let workspace = Workspace(agent: makeCenter())
+        workspace.hideSetupForSnapshots()
+        workspace.jump(to: .showAgent)
+        XCTAssertTrue(workspace.showsAgent, "It opens without a project")
+        XCTAssertTrue(workspace.canGoBack)
+        workspace.goBack()
+        XCTAssertFalse(workspace.showsAgent)
+        for destination in [CommandDestination.showProjectsHub, .page(.tasks), .section(.activity), .agent("x"), .task("x"), .document("x"), .inbox("x"), .approval("x")] {
+            workspace.openAgent()
+            workspace.jump(to: destination)
+            XCTAssertFalse(workspace.showsAgent, "\(destination) leaves the agent")
+        }
+    }
+
+    func testChatsAreGroupedByDay() {
+        let now = Date(timeIntervalSince1970: 1_798_800_000)
+        let chats = [0, 1, 5, 20, 400].map { days in
+            var chat = AgentChat()
+            chat.updated = now.addingTimeInterval(-86_400 * Double(days))
+            return chat
+        }
+        let groups = AgentChat.grouped(chats.reversed(), now: now)
+        XCTAssertEqual(groups.map(\.title).prefix(4), ["Today", "Yesterday", "Last 7 days", "Last 30 days"])
+        XCTAssertEqual(groups.flatMap(\.chats), chats)
+    }
+
+    // MARK: Text that appears smoothly
+
+    /// Bursts go in, and an even flow comes out.
+    func testBurstsAppearAtAnEvenPace() {
+        let reveal = AgentReveal()
+        let start = Date()
+        var steps: [Double] = [], shown = 0.0
+        for frame in 0..<600 {
+            let length = min(900, (frame / 30 + 1) * 90)
+            let now = reveal.advance(to: start.addingTimeInterval(Double(frame) / 60), length: length, complete: frame > 300)
+            XCTAssertGreaterThanOrEqual(now, shown)
+            steps.append(now - shown)
+            shown = now
+        }
+        XCTAssertLessThan(steps.max()!, 6, "A 90-letter burst never lands at once")
+        XCTAssertEqual(steps[60..<280].filter { $0 == 0 }.count, 0, "It doesn't stall between bursts")
+        XCTAssertTrue(reveal.isFinished(length: 900, complete: true))
+    }
+
+    func testALongReplyDoesNotKeepPeopleWaiting() {
+        let reveal = AgentReveal()
+        let start = Date()
+        var seconds = 0.0
+        while !reveal.isFinished(length: 4000, complete: true), seconds < 30 {
+            seconds += 1 / 60
+            _ = reveal.advance(to: start.addingTimeInterval(seconds), length: 4000, complete: true)
+        }
+        XCTAssertLessThan(seconds, 8)
+        let away = AgentReveal()
+        _ = away.advance(to: start, length: 4000, complete: true)
+        _ = away.advance(to: start.addingTimeInterval(5), length: 4000, complete: true)
+        XCTAssertTrue(away.isFinished(length: 4000, complete: true), "Nobody watched, so it is all there")
+    }
+
+    func testItFollowsTheReplyUntilTheReaderScrollsUp() async throws {
+        let follower = AgentFollower()
+        var place = AgentFollower.Place(offset: 0, end: 0), moves: [CGFloat] = []
+        func become(_ new: AgentFollower.Place) {
+            let old = place
+            place = new
+            follower.moved(from: old, to: new, smooth: true, scroll: scroll)
+        }
+        func scroll(_ offset: CGFloat) {
+            moves.append(offset - place.offset)
+            become(.init(offset: offset, end: place.end))
+        }
+        become(.init(offset: 0, end: 200))
+        try await until("the end") { place.offset > 199 }
+        XCTAssertLessThan(moves.max()!, 40, "It glides")
+        become(.init(offset: 100, end: 200))
+        XCTAssertTrue(follower.isAway)
+        become(.init(offset: 100, end: 500))
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(place.offset, 100, "The reader stays where they are")
+        follower.goToEnd(smooth: true, scroll: scroll)
+        try await until("the end again") { place.offset > 499 }
+        XCTAssertFalse(follower.isAway)
+    }
+
+    func testHalfWrittenMarksAreNeverShown() {
+        for (arrived, shown) in [
+            ("This is **bo", "This is **bo**"), ("This is **", "This is "), ("This is *", "This is "), ("Run `git", "Run `git`"),
+            ("See [the ta", "See "), ("See [the task](outbuild://ta", "See "), ("See [the task](outbuild://task/a/b)", "See [the task](outbuild://task/a/b)"),
+            ("One\n-", "One\n"), ("One\n- **Name:", "One\n- **Name:**"), ("One\n##", "One\n"), ("**Done**", "**Done**"), ("2 * 3 = 6", "2 * 3 = 6"),
+            ("| A | B |\n| -", ""), ("| A | B |\n| - | - |\n| one | t", "| A | B |\n| - | - |\n"), ("```\nlet a = **", "```\nlet a = **"), ("", ""),
+        ] {
+            XCTAssertEqual(PartialMarkdown.settled(arrived), shown, arrived)
+        }
+    }
+
     // MARK: Helpers
 
     private static let relay = Bundle(for: AgentTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("OutBuildDesktop")
@@ -323,7 +449,7 @@ final class AgentTests: XCTestCase {
                                  cli: folder.appendingPathComponent("outbuild"), engineArguments: arguments, locate: { program })
         center.knownProjects = { [self] in [discovered("one"), discovered("two")] }
         center.openProjectID = { "one" }
-        center.followProject()
+        center.setScope("one")
         centers.append(center)
         return center
     }
@@ -420,6 +546,12 @@ final class AgentTests: XCTestCase {
                 "file " + ask("item/fileChange/requestApproval", thread),
                 "permissions " + ask("item/permissions/requestApproval", thread),
                 "question " + ask("mcpServer/elicitation/request", thread)]))
+        elif text == "note":
+            item = {"type": "agentMessage", "id": "n", "phase": "commentary", "text": ""}
+            note("item/started", item=item)
+            note("item/agentMessage/delta", itemId="n", delta="Checking tasks.")
+            note("item/completed", item=dict(item, text="Checking tasks."))
+            reply("Hi")
         elif text == "slow":
             note("item/agentMessage/delta", itemId="m", delta="Working")
             stop.wait(10)
@@ -433,7 +565,8 @@ final class AgentTests: XCTestCase {
         end()
         if text == "late":
             time.sleep(0.5)
-            open(home + "/late", "w").write("refused" if tool("list_tasks", {"project": "one"}, thread)[0] else "ALLOWED")
+            answer = "refused" if tool("list_tasks", {"project": "one"}, thread)[0] else "ALLOWED"
+            open(home + "/late.new", "w").write(answer); os.rename(home + "/late.new", home + "/late")
     stops = {}
     def start(thread):
         profile = None if "--ignore-profile" in flags else {"id": json.loads(settings["default_permissions"])}

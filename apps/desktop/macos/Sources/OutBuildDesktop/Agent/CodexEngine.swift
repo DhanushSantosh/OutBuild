@@ -11,6 +11,8 @@ enum AgentEngineEvent: Sendable {
 
     case text(thread: String, item: String, delta: String)
     case finishedText(thread: String, item: String, text: String)
+    /// This text will be a note between steps, not the answer.
+    case note(thread: String, item: String)
     case stepStarted(thread: String, Step)
     case stepFinished(thread: String, Step)
     /// The program asked for something OutBuild never allows.
@@ -268,6 +270,9 @@ final class CodexEngine: @unchecked Sendable {
         case "item/started", "item/completed":
             guard let thread, let item = parameters["item"], let id = item["id"]?.stringValue else { return }
             let done = method == "item/completed"
+            if item["type"]?.stringValue == "agentMessage", item["phase"]?.stringValue == "commentary" {
+                continuation.yield(.note(thread: thread, item: id))
+            }
             switch item["type"]?.stringValue {
             case "agentMessage" where done:
                 continuation.yield(.finishedText(thread: thread, item: id, text: item["text"]?.stringValue ?? ""))

@@ -632,6 +632,7 @@ enum GlobalSearchScope: String, CaseIterable {
 enum CommandDestination: Hashable {
     case filterCurrentView(String)
     case showProjectsHub
+    case showAgent
     case switchProject(URL)
     case page(ProjectPage)
     case section(WorkspaceSection)

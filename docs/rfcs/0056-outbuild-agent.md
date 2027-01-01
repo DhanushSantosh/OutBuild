@@ -129,16 +129,19 @@ each project has a switch to keep the agent out. For Team projects it starts off
 
 ## The chat
 
-A page in the sidebar, reached with Command-Shift-A, and an "Ask OutBuild Agent" action on doctor
-findings, blocked tasks and approvals that opens a chat about that item.
+Its own place in the window, outside any project, because it works across all of them. It opens
+from the rail, Home, the menu bar, search or Command-Shift-A, with or without a project open, and
+has its own layout: saved chats beside one conversation. An "Ask OutBuild Agent" action on doctor
+findings, blocked tasks and approvals opens a chat about that item.
 
-- Replies stream, with formatting, and can be stopped, edited and sent again.
+- Replies stream, with formatting, and can be stopped, edited and sent again. Text appears at an
+  even pace, however unevenly it arrives, and unfinished formatting marks are never shown.
 - Steps show as one line each, such as "Read 14 tasks in Little Systems", and open to
   show detail. Changes show as cards with Allow and Decline.
 - Several changes arrive as one plan, which can be allowed together or one by one.
 - It can ask a question with choices instead of guessing.
 - `@` mentions a project, task, document or agent. Files and pictures can be attached.
-- A scope control picks one project or all of them.
+- A scope control picks one project or all of them. A new chat starts with all of them.
 - Provider, model and effort are chosen per chat. The list comes from the provider.
 - Chats are saved, named, searchable and can be continued or deleted.
 - Links in replies open the task, document or agent in the app.
@@ -213,6 +216,10 @@ terminal interface.
   address can carry project details away.
 - It uses Codex's permission profiles, which are marked beta. A Codex release that
   changes them stops the agent with a message, and does not loosen it.
+- A new chat covers every project the agent may read. "Projects it can read", under the
+  chats, has the switch for each one. A doctor chat covers only its own project.
+- Text that arrives while nobody is looking is shown whole. With Reduce Motion on, text
+  appears as it arrives, without the fade.
 - Doctor findings have an "Ask OutBuild Agent to Explain" button. The same button on
   tasks and approvals comes with phase 2.
 

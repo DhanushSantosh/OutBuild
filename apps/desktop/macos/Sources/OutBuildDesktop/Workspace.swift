@@ -10,7 +10,6 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
     case agents = "Agents"
     case approvals = "Approvals"
     case project = "Project"
-    case agent = "OutBuild Agent"
 
     var id: Self { self }
 
@@ -24,12 +23,10 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         case .agents: return "person.2"
         case .approvals: return "checkmark.shield"
         case .project: return "slider.horizontal.3"
-        case .agent: return "bubble.left.and.text.bubble.right"
         }
     }
 
-    /// With ⌘. The agent has ⇧⌘A instead, in the Workspace menu.
-    var shortcutKey: KeyEquivalent? {
+    var shortcutKey: KeyEquivalent {
         switch self {
         case .overview: return "8"
         case .inbox: return "1"
@@ -39,7 +36,6 @@ enum WorkspaceSection: String, CaseIterable, Identifiable, Hashable {
         case .agents: return "5"
         case .approvals: return "6"
         case .project: return "7"
-        case .agent: return nil
         }
     }
 }
@@ -149,7 +145,10 @@ final class Workspace: ObservableObject {
     @Published private(set) var liveStreamEvents: [LiveStreamEvent] = []
 
     // Navigation, Selection, Sheets & Inspector
-    @Published var showProjectsHub = false
+    /// Every navigation sets this, to either value, so each one also leaves the agent.
+    @Published var showProjectsHub = false {
+        didSet { if showsAgent { showsAgent = false } }
+    }
     @Published var showProjectSidebar = true
     // Restore navigation only. The owner is resolved independently on each open.
     private struct Stop {
@@ -254,22 +253,21 @@ final class Workspace: ObservableObject {
         self.agent.openProjectID = { [weak self] in self?.projectID }
     }
 
-    /// The agent's page belongs to a project's window, so Home opens the last one.
-    func openAgent() async {
-        if project == nil {
-            guard let recent = recentProjects.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
-                return jump(to: .showProjectsHub)
-            }
-            await openInteractive(recent)
-        }
-        jump(to: .page(.agent))
+    /// The agent has its own place in the window, outside any project.
+    @Published private(set) var showsAgent = false {
+        didSet { agent.isOnScreen = showsAgent }
+    }
+
+    func openAgent() {
+        guard setup == nil else { return }
+        showsAgent = true
     }
 
     /// Opens what a reply links to, in whichever project it is.
     func open(_ link: AgentLink) async {
         if link.project != projectID {
             guard let item = knownProjects.first(where: { $0.projectID == link.project && $0.existsOnDisk }) else {
-                error = "That project isn't on this Mac any more."
+                agent.problem = "That project isn't on this Mac any more."
                 return
             }
             await openInteractive(item.url)
@@ -280,8 +278,8 @@ final class Workspace: ObservableObject {
 
     /// Starts a chat about this project's health.
     func askAgentAboutDoctor() {
-        agent.ask("Run the doctor on this project. Explain what it found and what I should do first.")
-        jump(to: .page(.agent))
+        agent.ask("Run the doctor on this project. Explain what it found and what I should do first.", scope: projectID)
+        openAgent()
     }
 
     var client: OutBuildClient? {
@@ -323,7 +321,7 @@ final class Workspace: ObservableObject {
         return (project != nil ? totalAttentionCount : 0) + missing
     }
 
-    var canGoBack: Bool { !back.isEmpty }
+    var canGoBack: Bool { showsAgent || !back.isEmpty }
     var canGoForward: Bool { !forward.isEmpty }
 
     var selectedItemID: String? { stop(for: section).item }
@@ -384,6 +382,7 @@ final class Workspace: ObservableObject {
     }
 
     func goBack() {
+        if showsAgent { return showsAgent = false }
         guard let target = back.popLast() else { return }
         showProjectsHub = false
         forward.append(stop(for: section))
@@ -693,6 +692,7 @@ final class Workspace: ObservableObject {
         }
 
         // Workspace Commands
+        items.append(CommandPaletteItem(id: "cmd:agent", category: "Workspace", title: "OutBuild Agent", subtitle: "Ask about any of your projects", icon: AgentCenter.icon, shortcut: "⇧⌘A", destination: .showAgent))
         items.append(CommandPaletteItem(id: "cmd:add", category: "Workspace", title: "Add Project…", subtitle: "Open a project folder, or set up a new one", icon: "folder.badge.plus", shortcut: "⌘O", destination: .addProject))
         if project != nil {
             items.append(CommandPaletteItem(id: "cmd:refresh", category: "Workspace", title: "Refresh Workspace", subtitle: "Reload full control-plane state", icon: "arrow.clockwise", shortcut: "⌘R", destination: .refresh))
@@ -1704,6 +1704,8 @@ final class Workspace: ObservableObject {
             showInspector = false
             showProjectsHub = true
             Task { await refreshKnownProjects() }
+        case .showAgent:
+            openAgent()
         case .switchProject(let url):
             if project?.path == url.standardizedFileURL.resolvingSymlinksInPath().path {
                 showProjectsHub = false

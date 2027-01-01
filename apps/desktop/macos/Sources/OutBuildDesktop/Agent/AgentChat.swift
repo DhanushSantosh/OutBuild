@@ -15,6 +15,25 @@ struct AgentChat: Codable, Identifiable, Equatable {
     var model: String?
     var effort: String?
     var messages: [AgentMessage] = []
+
+    /// Newest first, under the day or month they were last used.
+    static func grouped(_ chats: [AgentChat], now: Date = Date(), calendar: Calendar = .current) -> [(title: String, chats: [AgentChat])] {
+        let today = calendar.startOfDay(for: now)
+        func title(_ date: Date) -> String {
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: today).day ?? 0
+            switch days {
+            case ...0: return "Today"
+            case 1: return "Yesterday"
+            case ...7: return "Last 7 days"
+            case ...30: return "Last 30 days"
+            default: return date.formatted(.dateTime.month(.wide).year())
+            }
+        }
+        return chats.sorted { $0.updated > $1.updated }.reduce(into: []) { groups, chat in
+            let title = title(chat.updated)
+            if groups.last?.title == title { groups[groups.count - 1].chats.append(chat) } else { groups.append((title, [chat])) }
+        }
+    }
 }
 
 struct AgentMessage: Codable, Identifiable, Equatable {
@@ -28,6 +47,8 @@ struct AgentMessage: Codable, Identifiable, Equatable {
         let id: String
         let kind: Kind
         var text: String
+        /// A short note on what it is doing, not part of the answer.
+        var isNote: Bool?
         /// What a step asked for.
         var detail: String?
         var state = State.done
@@ -46,7 +67,9 @@ struct AgentMessage: Codable, Identifiable, Equatable {
     }
 
     var text: String {
-        parts.filter { $0.kind == .text && !$0.text.isEmpty }.map(\.text).joined(separator: "\n\n")
+        let answer = parts.filter { $0.kind == .text && !$0.text.isEmpty }
+        let final = answer.filter { $0.isNote != true }
+        return (final.isEmpty ? answer : final).map(\.text).joined(separator: "\n\n")
     }
 
     mutating func edit(_ id: String, kind: Part.Kind, _ change: (inout Part) -> Void) {
@@ -167,7 +190,16 @@ enum AgentInstructions {
 
     Accuracy: look before you answer anything about a project, and say when you could not find something. Separate what the record shows from what you infer, for example that a task looks abandoned. Use list_projects first when you do not know a project's ID.
 
-    Style: answer first, in plain and short sentences. Use a short list or a table only when it helps. Call things by their titles. Link the tasks, documents, messages, agents and approvals you mention, like this: [title](outbuild://task/PROJECT_ID/ITEM_ID), with document, message, agent or approval in place of task, and the real IDs, percent-encoded. Do not write other links.
+    Writing: answer in the first sentence, then give what supports it. Use plain, short sentences and short paragraphs of one to three sentences. Write for a person who wants to know what to do, not for an engineer reading a log. Leave out what does not help them decide.
+    Format with Markdown, and only as much as the answer needs:
+    - A short answer is a sentence or two, with no heading and no list.
+    - Use a list for several separate items, one idea and at most two sentences each. Number it only when order matters.
+    - Use a table to compare things that share the same facts, with a few words in each cell.
+    - Use ## headings only when a long answer has clearly separate parts.
+    - Use bold for a few key words, never for whole sentences. Put code and identifiers in backticks.
+    Do not describe what you are about to look up.
+
+    Names and links: call things by their titles. Link the tasks, documents, messages, agents and approvals you mention, like this: [title](outbuild://task/PROJECT_ID/ITEM_ID), with document, message, agent or approval in place of task, and the real IDs, percent-encoded. Do not write other links.
     """
 
     static func context(scope: String?, openProject: String?, date: Date = Date()) -> String {

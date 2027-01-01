@@ -42,8 +42,6 @@ struct InspectorPanelView: View {
                         }
                     case .approvals:
                         approvalInspector
-                    case .agent:
-                        AgentInspector(workspace: workspace, center: workspace.agent)
                     case .overview, .project:
                         projectInspector
                     }

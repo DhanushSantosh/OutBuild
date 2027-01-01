@@ -56,11 +56,6 @@ enum AnyJSON: Decodable, Hashable, Sendable {
         return nil
     }
 
-    var intValue: Int? {
-        if case .number(let n) = self { return Int(n) }
-        return nil
-    }
-
     var boolValue: Bool? {
         if case .bool(let b) = self { return b }
         return nil
@@ -145,7 +140,6 @@ struct DetailedTask: Decodable, Identifiable, Hashable, Sendable {
 
     var isArchived: Bool { archived ?? false }
     var declaredResources: [String] { resources ?? [] }
-    var offerList: [TaskOffer] { offers ?? [] }
     var cleanSummary: String { (summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var activeLeaseDate: Date? {
@@ -257,18 +251,6 @@ struct DetailedArtifact: Decodable, Identifiable, Hashable, Sendable {
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
-}
-
-struct DeliveryEvidence: Decodable, Hashable, Sendable {
-    let stage: String
-    let at: String?
-}
-
-struct InteractiveSessionState: Decodable, Hashable, Sendable {
-    let local: Bool?
-    let alive: Bool?
-    let busy: Bool?
-    let socket_path: String?
 }
 
 struct DetailedProvider: Decodable, Identifiable, Hashable, Sendable {
@@ -498,14 +480,6 @@ struct DoctorReport: Decodable, Hashable, Sendable {
     let fix_errors: [String]?
 }
 
-struct VersionInfo: Decodable, Hashable, Sendable {
-    let version: String?
-    let build_id: String?
-    let schema_version: String?
-    let protocol_version: String?
-    let commit: String?
-}
-
 struct AgentInstructionsPayload: Decodable, Sendable {
     let instructions: String
     let binary: String?
@@ -520,10 +494,6 @@ struct GlobalProfileRecord: Decodable, Identifiable, Hashable, Sendable {
     let project_root: String
 
     var id: String { name }
-
-    var asLocalProfile: LocalProfile {
-        LocalProfile(name: name, actor: actor, project_root: project_root)
-    }
 }
 
 struct GlobalProfilesResult: Decodable, Sendable {
@@ -554,7 +524,6 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
     let owner: String?
     let schemaVersion: String?
     let isRegistered: Bool
-    let isDefaultActive: Bool
 
     var compactPath: String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -569,17 +538,6 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
             return nil
         }
         return raw.prefix(1).uppercased() + raw.dropFirst().lowercased()
-    }
-
-    var authorityHost: String? {
-        guard let raw = authorityURL?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty,
-              let parsed = URL(string: raw),
-              let host = parsed.host,
-              !host.isEmpty else {
-            return nil
-        }
-        return host
     }
 
     var monogram: String { Self.makeMonogram(from: name) }
@@ -681,8 +639,7 @@ enum CommandDestination: Hashable {
     case createTask
     case createDocument
     case requestApproval
-    case openProject
-    case initProject
+    case addProject
     case revealInFinder
     case refresh
     case verifyHistory

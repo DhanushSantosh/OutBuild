@@ -8,18 +8,16 @@ enum ProjectPage: String, Identifiable, CaseIterable {
     case agents = "Agents", providers = "Providers", skills = "Skills", inbox = "Inbox", activity = "Activity"
     case settings = "Project settings", audit = "Audit & health"
 
-    struct Hub: Identifiable {
-        let id: String
-        let pages: [ProjectPage]
-    }
-
-    static let hubs = [
-        Hub(id: "Command", pages: [.overview, .mine, .blockers, .approvals]),
-        Hub(id: "Work", pages: [.tasks, .documents, .decisions, .artifacts, .drafts, .archive]),
-        Hub(id: "Team", pages: [.agents, .providers, .skills]),
-        Hub(id: "Relay", pages: [.inbox, .activity]),
-        Hub(id: "Project", pages: [.settings, .audit])
+    /// The sidebar, the menus and the toolbar's page menu. The other pages are
+    /// tabs of one of these.
+    static let destinations: [ProjectPage] = [
+        .overview, .inbox, .approvals, .tasks, .documents, .agents, .activity, .settings
     ]
+
+    /// The sidebar entry this page belongs to.
+    var destination: ProjectPage {
+        Self.destinations.first { $0.section == section } ?? .overview
+    }
 
     var id: Self { self }
     var section: WorkspaceSection {
@@ -54,6 +52,39 @@ enum ProjectPage: String, Identifiable, CaseIterable {
         switch self {
         case .overview, .tasks, .documents, .agents, .inbox, .activity, .settings, .approvals: section.shortcutKey
         default: nil
+        }
+    }
+}
+
+/// The toolbar's main button for a page, which ⌘N also presses.
+struct PageAction {
+    let label: String
+    let symbol: String
+    let run: @MainActor (Workspace) -> Void
+
+    static func sheet(_ label: String, _ symbol: String, _ sheet: WorkspaceSheet) -> PageAction {
+        PageAction(label: label, symbol: symbol) { $0.activeSheet = sheet }
+    }
+}
+
+extension ProjectPage {
+    var action: PageAction? {
+        switch self {
+        case .overview, .tasks, .mine, .blockers: .sheet("New Task", "plus", .createTask)
+        case .archive: PageAction(label: "Search Archive", symbol: "magnifyingglass") { $0.openGlobalSearch(.currentView) }
+        case .inbox: .sheet("Compose Message", "square.and.pencil", .composeMessage())
+        case .documents: .sheet("New Document", "doc.badge.plus", .createDocument)
+        case .decisions: .sheet("Record Decision", "doc.append", .createDocument)
+        case .artifacts: PageAction(label: "Add Artifact", symbol: "paperclip") { $0.addArtifactFromPanel() }
+        case .drafts: .sheet("New Draft", "square.and.pencil", .saveDraft())
+        case .agents: .sheet("Invite Agent", "person.badge.plus", .inviteAgent)
+        case .skills: PageAction(label: "Install Skills", symbol: "square.and.arrow.down") { workspace in
+            Task { await workspace.installSkills() }
+        }
+        case .providers: .sheet("Add Provider", "plus", .addProvider)
+        case .approvals: .sheet("Request Approval", "plus.circle", .requestApproval)
+        case .settings, .audit: PageAction(label: "Run Doctor", symbol: "stethoscope") { $0.jump(to: .runDoctor) }
+        case .activity: nil
         }
     }
 }

@@ -3,17 +3,8 @@ import SwiftUI
 
 /// Global Home keeps project selection separate from the active project's requests.
 struct ProjectsHubView: View {
-    enum AttentionFilter: String, CaseIterable, Identifiable {
-        case all = "All"
-        case reviews = "Inbox"
-        case approvals = "Approvals"
-        var id: String { rawValue }
-    }
-
     @ObservedObject var workspace: Workspace
-    @State private var attentionFilter: AttentionFilter = .all
     @State private var hoveredProject: String?
-    @State private var showIdentity = false
     @State private var pendingRemoval: DiscoveredProject?
     /// Fixed when Home appears, so the page keeps its layout while projects load
     /// and while a project opens from it.
@@ -32,19 +23,6 @@ struct ProjectsHubView: View {
         workspace.knownProjects.filter { !$0.existsOnDisk }
     }
 
-    private var pendingApprovals: [DetailedApproval] {
-        workspace.project != nil ? workspace.pendingApprovals : []
-    }
-
-    private var attentionReviews: [InboxEntry] {
-        guard workspace.project != nil else { return [] }
-        return workspace.allInboxEntries.filter { entry in
-            guard entry.needsAttention else { return false }
-            if case .approval = entry.target { return false }
-            return true
-        }
-    }
-
     var body: some View {
         GeometryReader { geo in
             let welcome = isWelcomeLayout
@@ -56,12 +34,10 @@ struct ProjectsHubView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        if let error = workspace.error { errorStrip(error) }
-                        workspacesZone
-                        if !welcome && workspace.project != nil {
-                            Hairline()
-                            needsYouZone
+                        if let error = workspace.error {
+                            ErrorStrip(message: error, dismiss: workspace.dismissError)
                         }
+                        workspacesZone
                     }
                     .padding(.top, 6)
                     .padding(.bottom, 28)
@@ -88,31 +64,7 @@ struct ProjectsHubView: View {
                 await workspace.refreshKnownProjects()
             }
         }
-        .alert(
-            "Remove \"\(pendingRemoval?.name ?? "Project")\" from OutBuild?",
-            isPresented: Binding(
-                get: { pendingRemoval != nil },
-                set: { if !$0 { pendingRemoval = nil } }
-            ),
-            presenting: pendingRemoval
-        ) { target in
-            Button("Remove Project", role: .destructive) {
-                pendingRemoval = nil
-                Task { await workspace.removeProject(target) }
-            }
-            Button("Cancel", role: .cancel) {
-                pendingRemoval = nil
-            }
-        } message: { target in
-            let count = target.profiles.count
-            let profileWord = count == 1 ? "profile" : "profiles"
-            let projectID = target.projectID ?? target.name
-            if target.existsOnDisk {
-                Text("This removes \(count) local signing \(profileWord) and saved Keychain credentials for \(projectID) on this Mac. Files in \(target.compactPath) are not deleted on disk.")
-            } else {
-                Text("This removes \(count) local signing \(profileWord) and saved Keychain credentials for \(projectID) on this Mac.")
-            }
-        }
+        .removeProjectAlert($pendingRemoval, workspace: workspace)
     }
 
     // MARK: - Global navigation
@@ -151,31 +103,19 @@ struct ProjectsHubView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                OutBuildGlassContainer(spacing: 8) {
-                    HStack(spacing: 10) {
-                        Button("Open Folder…", systemImage: "folder") {
-                            workspace.chooseProject()
-                        }
-                        .outbuildGlassButton()
-                        .tint(nil)
-                        .help("Open an existing project (⌘O)")
-                        Button("New Project", systemImage: "plus") {
-                            workspace.activeSheet = .initProject
-                        }
-                        .outbuildGlassButton()
-                        .tint(OutBuildTheme.actionTint)
-                        .help("Initialize a project (⌘⇧N)")
-                    }
+                Button("Add Project…", systemImage: "plus") { workspace.addProject() }
+                    .outbuildGlassButton()
+                    .tint(OutBuildTheme.actionTint)
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
-                }
+                    .help("Open a project folder, or set up a new one (⌘O)")
             }
             .padding(.bottom, 6)
             Hairline()
 
             if workspace.hasNoProjects {
                 ContentUnavailableView("No projects yet", systemImage: "folder.badge.plus",
-                    description: Text("Open an OutBuild folder or create your first project."))
+                    description: Text("Add the folder that holds your code."))
                     .frame(maxWidth: .infinity, minHeight: 180)
             } else {
                 if !activeProjects.isEmpty {
@@ -203,9 +143,10 @@ struct ProjectsHubView: View {
         let actors = Array(Set(item.profiles.map(\.actor))).sorted()
         let modeText: String = {
             if let probe {
-                return probe.isOffline ? "Offline" : (item.runtimeModeLabel ?? (probe.verified ? "Verified" : "Unverified"))
+                if probe.isOffline { return "Offline" }
+                if !probe.verified { return "Unverified" }
             }
-            return item.hasOutBuildConfig ? (item.runtimeModeLabel ?? "Project") : "Uninitialized"
+            return item.hasOutBuildConfig ? (item.runtimeModeLabel ?? "Project") : "Not set up"
         }()
 
         return HStack(spacing: 14) {
@@ -216,10 +157,10 @@ struct ProjectsHubView: View {
                 .help("Drag to reorder projects")
                 .accessibilityHidden(true)
             Button {
-                openProject(item, isCurrent: isCurrent)
+                workspace.show(item)
             } label: {
                 HStack(spacing: 12) {
-                    ProjectMonogramTile(monogram: item.monogram, selected: isCurrent, hovered: hovered, size: 42)
+                    ProjectTile(item, selected: isCurrent, hovered: hovered, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(item.name)
@@ -228,7 +169,7 @@ struct ProjectsHubView: View {
                                 .lineLimit(1)
                             Text(modeText)
                                 .font(.caption)
-                                .foregroundStyle(probe?.isOffline == true ? OutBuildTheme.halted : .secondary)
+                                .foregroundStyle(probe.map { $0.isOffline || !$0.verified } == true ? OutBuildTheme.halted : .secondary)
                                 .lineLimit(1)
                         }
                         Text(item.compactPath)
@@ -246,16 +187,6 @@ struct ProjectsHubView: View {
                                     .background(OutBuildTheme.editorialCanvas, in: Circle())
                             }
                         }
-                    }
-
-                    if let probe {
-                        Text("\(probe.eventCount) events")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("\(item.profiles.count) \(item.profiles.count == 1 ? "profile" : "profiles")")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
                     }
 
                     Group {
@@ -280,33 +211,7 @@ struct ProjectsHubView: View {
             .buttonStyle(.plain)
 
             Menu {
-                Button("Open Project") { openProject(item, isCurrent: isCurrent) }
-                ProjectMoveCommands(workspace: workspace, item: item)
-                Button("Reveal in Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([item.url])
-                }
-                if item.isRegistered && item.projectID != nil {
-                    Button("Update Project Folder…") {
-                        workspace.relocateProject(item)
-                    }
-                }
-                Divider()
-                Button("Copy Path") {
-                    workspace.copyToClipboard(item.url.path, label: "project path")
-                }
-                if let pid = item.projectID {
-                    Button("Copy Project ID") {
-                        workspace.copyToClipboard(pid, label: "project ID")
-                    }
-                }
-                Divider()
-                if item.isRegistered && item.projectID != nil {
-                    Button("Remove from OutBuild…", role: .destructive) { pendingRemoval = item }
-                } else {
-                    Button("Remove from Recent", role: .destructive) {
-                        workspace.removeRecentProject(item.url)
-                    }
-                }
+                ProjectActions(workspace: workspace, project: item, pendingRemoval: $pendingRemoval)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 15))
@@ -347,17 +252,7 @@ struct ProjectsHubView: View {
                     .tint(OutBuildTheme.signal)
             }
             Menu {
-                Button("Copy Expected Path") {
-                    workspace.copyToClipboard(item.url.path, label: "project path")
-                }
-                Divider()
-                if item.isRegistered && item.projectID != nil {
-                    Button("Remove from OutBuild…", role: .destructive) { pendingRemoval = item }
-                } else {
-                    Button("Remove from Recent", role: .destructive) {
-                        workspace.removeRecentProject(item.url)
-                    }
-                }
+                ProjectActions(workspace: workspace, project: item, pendingRemoval: $pendingRemoval)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.title3)
@@ -372,178 +267,10 @@ struct ProjectsHubView: View {
         .overlay(alignment: .leading) { Rectangle().fill(OutBuildTheme.halted).frame(width: 2) }
     }
 
-    // MARK: - Needs You Zone
-
-    private var needsYouZone: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Needs Attention").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if let project = workspace.project {
-                        Text(project.lastPathComponent).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    }
-                }
-                Spacer()
-                Button {
-                    workspace.showProjectsHub = false
-                } label: {
-                    Label("Resume", systemImage: "arrow.uturn.backward")
-                }
-                .buttonStyle(.link)
-                .help("Return to the open workspace")
-                if !pendingApprovals.isEmpty || !attentionReviews.isEmpty {
-                    QuietFilterTabs(
-                        options: AttentionFilter.allCases,
-                        selection: $attentionFilter,
-                        label: \.rawValue,
-                        count: { opt in
-                            switch opt {
-                            case .all: return pendingApprovals.count + attentionReviews.count
-                            case .reviews: return attentionReviews.count
-                            case .approvals: return pendingApprovals.count
-                            }
-                        }
-                    )
-                }
-            }
-
-            if workspace.status == nil || workspace.hydratingDetails {
-                if workspace.busy || workspace.hydratingDetails {
-                    ProgressView("Loading requests…")
-                } else {
-                    Button("Retry loading requests") { Task { await workspace.refresh() } }
-                }
-            } else if pendingApprovals.isEmpty && attentionReviews.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(OutBuildTheme.verified)
-                    Text("All caught up in \(workspace.project?.lastPathComponent ?? "this workspace").")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 6)
-            } else {
-                let projectName = workspace.project?.lastPathComponent ?? "Workspace"
-                let visibleApprovals = attentionFilter == .reviews ? [] : pendingApprovals
-                let visibleReviews = attentionFilter == .approvals ? [] : attentionReviews
-
-                if visibleReviews.isEmpty && visibleApprovals.isEmpty {
-                    Text(attentionFilter == .approvals ? "No pending approvals." : "No inbox requests.")
-                        .foregroundStyle(.secondary)
-                }
-
-                ForEach(Array(visibleApprovals.enumerated()), id: \.element.id) { index, ap in
-                    HStack(alignment: .top, spacing: 12) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(ap.tier == "HUMAN" ? OutBuildTheme.caution : OutBuildTheme.signal)
-                            .frame(width: 3)
-                            .padding(.vertical, 2)
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(ap.action)
-                                    .font(.system(size: 15.5, weight: .semibold))
-                                    .lineLimit(1)
-                                Spacer()
-                                Text("\(projectName) · \(ap.tier)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-
-                            HStack(alignment: .center, spacing: 14) {
-                                Text(ap.reason ?? "Requested by \(ap.requester ?? "agent")")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                                Spacer()
-                                Button("Review…") { workspace.jump(to: .approval(ap.id)) }
-                                    .buttonStyle(.bordered)
-                                    .help("Inspect scope and requester before deciding")
-                            }
-                        }
-                    }
-
-                    if index + 1 < visibleApprovals.count || !visibleReviews.isEmpty {
-                        Hairline()
-                    }
-                }
-
-                ForEach(Array(visibleReviews.prefix(6).enumerated()), id: \.element.id) { index, entry in
-                    Button {
-                        workspace.jump(to: .inbox(entry.id))
-                    } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            ProviderMark(actor: entry.sender, size: 22)
-                                .padding(.top, 2)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 8) {
-                                    Text(entry.title)
-                                        .font(.system(size: 15.5, weight: .semibold))
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text("· \(projectName) · \(entry.sender)")
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Text(entry.preview)
-                                    .font(.system(size: 14.5))
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .padding(.top, 4)
-                        }
-                        .padding(.vertical, 2)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    if index + 1 < min(visibleReviews.count, 6) {
-                        Hairline()
-                    }
-                }
-                if visibleReviews.count > 6 {
-                    Button("View all requests in Inbox") {
-                        workspace.jump(to: .section(.inbox))
-                        workspace.searchQuery = ""
-                        workspace.inboxFilter = .attention
-                    }.buttonStyle(.link)
-                }
-            }
-        }
-    }
-
     // MARK: - Utility bar
 
     private var utilities: some View {
         HStack(spacing: 4) {
-            if let project = workspace.project {
-                Button {
-                    showIdentity.toggle()
-                } label: {
-                    Label(workspace.currentActor, systemImage: "person.crop.circle")
-                        .lineLimit(1)
-                        .frame(minHeight: 34)
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: 180)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .contentShape(Rectangle())
-                }
-                .help("Signing identity for \(project.lastPathComponent)")
-                .popover(isPresented: $showIdentity) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(project.lastPathComponent).font(.headline)
-                        Text(identitySubtitle).foregroundStyle(.secondary)
-                    }
-                    .padding(16)
-                    .frame(width: 300)
-                }
-                Hairline(axis: .vertical).frame(height: 16)
-            }
             Button {
                 Task { await workspace.refreshKnownProjects() }
             } label: {
@@ -566,38 +293,5 @@ struct ProjectsHubView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .outbuildFloatingGlassCapsule()
-    }
-
-    private var identitySubtitle: String {
-        if workspace.canMutate {
-            return "Signing active · Keys ready"
-        }
-        return "Writes unavailable"
-    }
-
-    private func errorStrip(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(OutBuildTheme.halted)
-            Text(message)
-                .font(.system(size: 12.5))
-                .textSelection(.enabled)
-            Spacer()
-            Button { workspace.dismissError() } label: {
-                Image(systemName: "xmark").font(.caption)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(OutBuildTheme.halted.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private func openProject(_ item: DiscoveredProject, isCurrent: Bool) {
-        if isCurrent {
-            workspace.showProjectsHub = false
-        } else {
-            Task { await workspace.openInteractive(item.url) }
-        }
     }
 }

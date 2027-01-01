@@ -427,6 +427,8 @@ type UserConfig struct {
 	ActiveProfile string             `json:"active_profile,omitempty"`
 	UpdateChannel string             `json:"update_channel"`
 	Profiles      map[string]Profile `json:"profiles"`
+	// DefaultOwner owns new projects unless init names someone else (RFC 0055).
+	DefaultOwner *DefaultOwner `json:"default_owner,omitempty"`
 	// Warnings reports what loading changed, for the caller to show.
 	Warnings []string `json:"-"`
 }

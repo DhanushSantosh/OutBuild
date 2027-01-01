@@ -13,6 +13,7 @@ struct ProjectOpsView: View {
 
     @ObservedObject var workspace: Workspace
     private var tab: Tab { workspace.projectTab }
+    @ObservedObject private var photos = ProjectPhotos.shared
     @State private var verifyFrom = ""
     @State private var verifyTo = ""
 
@@ -32,10 +33,6 @@ struct ProjectOpsView: View {
                     }
                 )
                 Spacer()
-                if tab == .doctor {
-                    Button("Re-run Doctor") { Task { await workspace.runDoctor(fix: false) } }
-                        .controlSize(.small)
-                }
             }
             .outbuildBar()
 
@@ -52,6 +49,9 @@ struct ProjectOpsView: View {
         .task {
             await workspace.loadProjectDiagnostics()
         }
+        .onChange(of: tab, initial: true) {
+            if tab == .doctor { workspace.recordHistoryCheck() }
+        }
     }
 
     // MARK: - Overview & Config
@@ -59,20 +59,14 @@ struct ProjectOpsView: View {
     private var overviewForm: some View {
         SettingsColumns {
             SettingsCard("Project") {
+                ProjectPhotoWell(name: workspace.project?.lastPathComponent ?? "Project",
+                                 photo: photos.image(for: workspace.projectID), size: 56,
+                                 onChange: workspace.changeProjectPhoto)
+                    .padding(.vertical, 6)
                 LabeledContent("Directory") {
                     Text(workspace.project?.path ?? "—")
                         .font(.system(size: 12, design: .monospaced))
                         .textSelection(.enabled)
-                }
-                if let st = workspace.status {
-                    LabeledContent("Connectivity") { Text(st.integrity.connectivity) }
-                    LabeledContent("Signed Events") { Text("\(st.integrity.event_count)").monospacedDigit() }
-                    LabeledContent("Chain Integrity") {
-                        HStack(spacing: 6) {
-                            StatusGlyph(status: st.integrity.verified ? "VERIFIED" : "FAILED", size: 11)
-                            Text(st.integrity.verified ? "Verified" : "Unverified")
-                        }
-                    }
                 }
                 if let settings = workspace.projectSettings {
                     if let lease = settings.default_lease { LabeledContent("Default Lease") { Text(lease) } }
@@ -81,14 +75,6 @@ struct ProjectOpsView: View {
                 }
             }
         } trailing: {
-            SettingsCard("Workspace") {
-                Button("Browse Agents and Access") { workspace.jump(to: .section(.agents)) }
-                Button("Review Pending Approvals") { workspace.jump(to: .section(.approvals)) }
-                SettingsLink { Text("App Settings…") }
-            }
-            SettingsCard("Identity") {
-                LabeledContent("Project owner", value: workspace.currentActor)
-            }
             SettingsCard("Agent Onboarding Instructions") {
                 if let guide = workspace.agentInstructionsText, !guide.isEmpty {
                     HStack {
@@ -139,7 +125,17 @@ struct ProjectOpsView: View {
                     LabeledContent("Integrity", value: integrity.verified ? "Verified" : "Unverified")
                     LabeledContent("Events", value: String(integrity.event_count))
                     LabeledContent("Connection", value: integrity.connectivity)
+                    if let check = workspace.verification {
+                        LabeledContent("Last check") {
+                            HStack(spacing: 6) {
+                                StatusGlyph(status: check.verified ? "VERIFIED" : "FAILED", size: 11)
+                                Text(check.verified ? "\(check.events) events verified" : "Verification failed")
+                            }
+                        }
+                    }
                     Button("Verify signed history") { workspace.jump(to: .verifyHistory) }
+                        .disabled(workspace.busy)
+                        .guideSpot(.verify, in: workspace)
                     HStack(spacing: 8) {
                         Text("Events")
                         TextField("From", text: $verifyFrom, prompt: Text("1"))

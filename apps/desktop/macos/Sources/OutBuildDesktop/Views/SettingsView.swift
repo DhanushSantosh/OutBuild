@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject var workspace: Workspace
+
     @AppStorage("dev.outbuild.desktop.appearance")
     private var appearanceRaw = OutBuildTheme.AppearancePreference.system.rawValue
 
@@ -47,6 +49,11 @@ struct SettingsView: View {
             .formStyle(.grouped).outbuildScrollEdge()
             .tabItem { Label("General", systemImage: "gearshape") }
 
+            if workspace.ownerProfile != .unsupported {
+                OwnerSettingsForm(workspace: workspace)
+                    .tabItem { Label("Owner", systemImage: "person.crop.circle") }
+            }
+
             Form {
                 Section("System Integration") {
                     Toggle("Show OutBuild in Menu Bar", isOn: $showMenuBar)
@@ -90,22 +97,6 @@ struct SettingsView: View {
                 Label("Integrations", systemImage: "puzzlepiece.extension")
             }
 
-            Form {
-                Section("Navigate") {
-                    LabeledContent("Projects", value: "⌘0")
-                    LabeledContent("Inbox, Work, Documents", value: "⌘1, ⌘2, ⌘3")
-                    LabeledContent("Agents", value: "⌘5")
-                    LabeledContent("Search", value: "⌘K")
-                    LabeledContent("Filter this view", value: "⌘F")
-                }
-                Section("Review") {
-                    LabeledContent("Expand linked evidence", value: "⌘E")
-                    LabeledContent("Inspector", value: "⌘I")
-                    LabeledContent("Review reply before sending", value: "⌘Return")
-                    LabeledContent("New item", value: "⌘N")
-                }
-            }.formStyle(.grouped).outbuildScrollEdge().tabItem { Label("Shortcuts", systemImage: "keyboard") }
-
             VStack(spacing: 14) {
                 OutwardFrameMark(size: 56, showTile: true)
                 Text("OutBuild")
@@ -126,5 +117,6 @@ struct SettingsView: View {
             }
         }
         .frame(width: 530, height: 540)
+        .task { await workspace.loadOwnerProfile() }
     }
 }

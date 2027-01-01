@@ -321,6 +321,7 @@ func classifyProjectScope(cmd *cobra.Command) projectScope {
 	case name == "version", name == "init", name == "completion", name == "command-catalog",
 		path == "outbuild skill list", path == "outbuild skill show",
 		strings.HasPrefix(path, "outbuild project upgrade"),
+		strings.HasPrefix(path, "outbuild profile owner"),
 		path == "outbuild daemon serve",
 		cmd.HasParent() && cmd.Parent() == cmd.Root() && removedCommandGroups[name] != "",
 		path == "outbuild message resolve":

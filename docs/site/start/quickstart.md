@@ -23,6 +23,10 @@ outbuild status
 outbuild --actor owner doctor
 ```
 
+To use one owner for every new project, save it once with
+`outbuild profile owner set --id owner --display-name "Your Name"` and leave
+`--owner` out. The owner of an existing project can't be changed.
+
 This starts in Personal mode. It stores signed events in a per-project SQLite
 authority. Follow the terminal prompt to enroll an elevated passphrase
 for the owner. You can open the same project in the terminal control room

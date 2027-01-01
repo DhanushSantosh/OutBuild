@@ -37,10 +37,6 @@ struct ApprovalsView: View {
                     }
                 )
                 Spacer()
-                Button("Request Approval") {
-                    workspace.activeSheet = .requestApproval
-                }
-                .controlSize(.small)
             }
             .outbuildBar()
 
@@ -152,6 +148,7 @@ struct ApprovalsView: View {
                     .outbuildGlassButton(prominent: true)
                     .disabled(!workspace.canMutate)
                     .controlSize(.small)
+                    .guideSpot(.approval(ap.id), in: workspace, edge: .leading)
                 }
             } else {
                 Text(ap.status.capitalized)

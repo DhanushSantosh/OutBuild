@@ -2,18 +2,13 @@
 
 ## Workspace flow
 
-1. **Open a project.** The Projects view is the entry point for opening, creating, and switching projects. Each project restores its own navigation history.
-2. **Check the owner.** The app automatically uses the project owner. Agent identities remain visible in Team for administration. Offline Team projects retain verified history with writes disabled.
-3. **Review what needs attention.** Overview shows actionable Inbox entries and open work assigned to the current actor. Open a row to go straight to its detail. Browse the full Inbox or Work queue when looking beyond those lists.
-4. **Act and confirm.** Use Inbox for acknowledgements, Work for task changes, and Approvals for governed decisions. The desktop app continues to work with the same project and command transport as the CLI.
+1. **Set up once.** The first launch checks the command-line tool and saves an owner profile, which new projects use. It resumes where it stopped, and **Help › Set Up OutBuild…** reopens it ([RFC 0055](../rfcs/0055-owner-profile-and-onboarding.md)).
+2. **Open a project.** Home is the entry point for adding and switching projects. **Add Project…** (⌘O) opens a folder, or sets it up if it is new. Each project restores its own navigation history, and its **Get Started** guide stays in the sidebar until its steps are done or it is closed.
+3. **Check the owner.** The app automatically uses the project owner. Agent identities remain visible in Team for administration. Offline Team projects retain verified history with writes disabled.
+4. **Review what needs attention.** Overview shows actionable Inbox entries and open work assigned to the current actor. Open a row to go straight to its detail. Browse the full Inbox or Work queue when looking beyond those lists.
+5. **Act and confirm.** Use Inbox for acknowledgements, Work for task changes, and Approvals for governed decisions. The desktop app continues to work with the same project and command transport as the CLI.
 
-The sidebar and section menu follow the terminal workspace in order.
-
-- **Command** — Overview, My work, Blockers, Approvals
-- **Work** — Tasks, Documents, Contracts & decisions, Artifacts, Drafts, Archive search
-- **Team** — Agents, Providers, Skills
-- **Relay** — Inbox, Activity
-- **Project** — Project settings, Audit & health
+The sidebar, the Workspace menu and the toolbar's section menu list the same eight pages: Overview, Inbox, Approvals, Tasks, Documents, Agents, Activity and Project settings. The other pages, such as Drafts, Providers or Audit & health, are tabs of these and can be found with ⌘K.
 
 ## Search
 

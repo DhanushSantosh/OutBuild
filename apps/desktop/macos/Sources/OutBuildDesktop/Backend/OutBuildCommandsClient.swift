@@ -270,14 +270,6 @@ extension OutBuildClient {
         try await request(["archive"])
     }
 
-    func searchHistory(actor: String = "", keyFingerprint: String = "", grep: String = "") async throws -> [HistoryEntry] {
-        var args = ["history", "--all"]
-        if !actor.isEmpty { args += ["--actor", actor] }
-        if !keyFingerprint.isEmpty { args += ["--key-fingerprint", keyFingerprint] }
-        if !grep.isEmpty { args += ["--grep", grep] }
-        let page: SignedHistoryPage = try await request(args)
-        return (page.items ?? []).sorted { $0.event.sequence > $1.event.sequence }
-    }
 }
 
 // MARK: - Operations outside an open project (`init`, `version`, `update`, `export`)
@@ -348,12 +340,13 @@ enum OutBuildSystemClient {
         }
     }
 
-    static func initProject(at directory: URL, owner: String, mode: String, authorityURL: String, servicePublicKey: String) async throws {
-        var args = ["--project", directory.path, "--json", "--non-interactive", "init", "--yes", "--owner", owner, "--mode", mode]
-        if mode == "service" {
-            args += ["--authority-url", authorityURL, "--service-public-key", servicePublicKey]
-        }
-        let result = try await runRaw(arguments: args, workingDirectory: directory)
+    static func initProject(
+        at directory: URL, owner: String, server: TeamServer?, executable: URL = OutBuildClient.installedCLI
+    ) async throws {
+        var args = ["--project", directory.path, "--json", "--non-interactive", "init", "--yes", "--owner=\(owner)",
+                    "--mode", server == nil ? "personal" : "service"]
+        if let server { args += ["--authority-url", server.url, "--service-public-key", server.publicKey] }
+        let result = try await runRaw(executable: executable, arguments: args, workingDirectory: directory)
         if result.status != 0 {
             // Throws the CLI's own message instead of showing its JSON.
             let _: (value: AnyJSON, nextCursor: String?) = try OutBuildClient.decode(result)

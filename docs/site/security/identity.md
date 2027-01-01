@@ -29,6 +29,8 @@ Scopes bound the resources an actor may claim or affect. A command must satisfy 
 
 Keys live in the platform credential store. The CLI, terminal workspace and Mac app use the project owner for human sessions. A saved profile for another human or agent cannot replace the owner. The owner can manage agents without using their signing keys.
 
+The owner profile saved by `outbuild profile owner set` is a default name for new projects. It holds no keys and gives no access: each project creates its own signing key and elevated key for its owner. Agent processes cannot change it.
+
 Every agent write requires both `OUTBUILD_ACTOR` and `OUTBUILD_PROJECT_ID`. Launch each agent in a separate process with the values printed by `outbuild agent env --id <agent-id>`. MCP and recognized agent processes without a binding cannot write. A binding to the owner or another project is refused.
 
 `--actor` only confirms the session identity. The deprecated `--profile` flag can only name the matching owner profile in a human session. The history command's local actor filter still searches events by any participant.

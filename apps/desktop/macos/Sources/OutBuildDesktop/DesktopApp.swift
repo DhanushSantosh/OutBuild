@@ -53,7 +53,7 @@ struct DesktopApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView()
+            SettingsView(workspace: workspace)
                 .preferredColorScheme(preferredScheme)
         }
     }
@@ -82,15 +82,10 @@ private struct OutBuildCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Open OutBuild Project…") {
-                Task { @MainActor in workspace.chooseProject() }
+            Button("Add Project…") {
+                Task { @MainActor in workspace.addProject() }
             }
             .keyboardShortcut("o", modifiers: .command)
-
-            Button("Initialize New Project…") {
-                Task { @MainActor in workspace.activeSheet = .initProject }
-            }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
 
             Divider()
 
@@ -165,38 +160,25 @@ private struct OutBuildCommands: Commands {
 
             Divider()
 
-            ForEach(ProjectPage.hubs) { hub in
-                Section(hub.id) {
-                    ForEach(hub.pages) { page in
-                        Button(page.rawValue) { workspace.jump(to: .page(page)) }
-                            .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
-                    }
-                }
+            ForEach(ProjectPage.destinations) { page in
+                Button(page.rawValue) { workspace.jump(to: .page(page)) }
+                    .keyboardShortcut(page.shortcut.map { KeyboardShortcut($0, modifiers: .command) })
             }
+        }
+
+        CommandGroup(replacing: .help) {
+            Button("OutBuild Guide") { workspace.reopenGuide() }
+            Button("Set Up OutBuild…") { workspace.goToSetup(.welcome) }
+            Divider()
+            Link("OutBuild Documentation", destination: URL(string: "https://docs.outbuild.dev")!)
         }
     }
 }
 
 private extension Workspace {
     func triggerPrimaryCreate() {
-        guard project != nil && !showProjectsHub else {
-            activeSheet = .initProject
-            return
-        }
-        switch page {
-        case .drafts: activeSheet = .saveDraft()
-        case .artifacts: addArtifactFromPanel()
-        case .providers: activeSheet = .addProvider
-        case .archive: openGlobalSearch(.currentView)
-        case .inbox: activeSheet = .composeMessage()
-        case .overview, .tasks, .mine, .blockers: activeSheet = .createTask
-        case .documents, .decisions: activeSheet = .createDocument
-        case .activity: Task { await verify() }
-        case .agents: activeSheet = .inviteAgent
-        case .skills: Task { await installSkills() }
-        case .approvals: activeSheet = .requestApproval
-        case .settings, .audit: jump(to: .runDoctor)
-        }
+        guard setup == nil else { return }
+        if project == nil || showProjectsHub { addProject() } else { page.action?.run(self) }
     }
 }
 
@@ -215,36 +197,6 @@ struct WorkspaceLayout {
     }
 }
 
-/// The system style clips its content to the chevron's edge, which cuts off the
-/// selected row's fill. This keeps the heading on the column gutter and lets rows
-/// reach past it, and the whole heading toggles the group.
-private struct SidebarGroupStyle: DisclosureGroupStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { configuration.isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    configuration.label
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, OutBuildMetrics.rowInset)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
-            if configuration.isExpanded { configuration.content }
-        }
-    }
-}
-
 struct WorkspaceRootView: View {
     @ObservedObject var workspace: Workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -253,11 +205,9 @@ struct WorkspaceRootView: View {
         WorkspaceLayout(window: windowWidth, sidebar: workspace.showProjectSidebar)
     }
     private var compactToolbar: Bool { layout.useSectionMenu(inspecting: workspace.showInspector) }
-    @State private var collapsedHubs = Set<String>()
     @State private var hoveredHome = false
     @State private var hoveredProjectID: String?
     @State private var hoveredAdd = false
-    @State private var showAddMenu = false
     @State private var showProfilePopover = false
     @State private var railPendingRemoval: DiscoveredProject?
 
@@ -276,7 +226,10 @@ struct WorkspaceRootView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             ZStack {
-                if isGlobalMode {
+                if let step = workspace.setup {
+                    SetupView(workspace: workspace, step: step)
+                        .transition(reduceMotion ? .identity : .opacity)
+                } else if isGlobalMode {
                     ProjectsHubView(workspace: workspace)
                         .transition(reduceMotion ? .identity : .opacity)
                 } else {
@@ -285,12 +238,13 @@ struct WorkspaceRootView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isGlobalMode)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: workspace.setup == nil)
             .background { WorkspaceBackdrop() }
             .modifier(TravelingBrand(home: isGlobalMode))
             .tint(OutBuildTheme.signal)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
             .sheet(isPresented: Binding(
-                get: { layout.inspectorAsSheet && workspace.showInspector && !isGlobalMode },
+                get: { layout.inspectorAsSheet && workspace.showInspector && !isGlobalMode && workspace.setup == nil },
                 set: { if layout.inspectorAsSheet { workspace.showInspector = $0 } }
             )) {
                 VStack(spacing: 0) {
@@ -328,26 +282,9 @@ struct WorkspaceRootView: View {
             WorkspaceSheetRouter(workspace: workspace, sheet: sheet)
         }
         .signingSheet(workspace, over: false)
-        .alert(
-            "Remove \"\(railPendingRemoval?.name ?? "Project")\" from OutBuild?",
-            isPresented: Binding(
-                get: { railPendingRemoval != nil },
-                set: { if !$0 { railPendingRemoval = nil } }
-            ),
-            presenting: railPendingRemoval
-        ) { target in
-            Button("Remove Project", role: .destructive) {
-                railPendingRemoval = nil
-                Task { await workspace.removeProject(target) }
-            }
-            Button("Cancel", role: .cancel) {
-                railPendingRemoval = nil
-            }
-        } message: { target in
-            let count = target.profiles.count
-            let profileWord = count == 1 ? "profile" : "profiles"
-            let projectID = target.projectID ?? target.name
-            Text("This removes \(count) local signing \(profileWord) and saved Keychain credentials for \(projectID) on this Mac. Files in \(target.compactPath) are not deleted on disk.")
+        .removeProjectAlert($railPendingRemoval, workspace: workspace)
+        .onChange(of: workspace.page, initial: true) {
+            if workspace.guideStep.map({ $0.page != workspace.page }) == true { workspace.guideStep = nil }
         }
         .task {
             if let directory = ProcessInfo.processInfo.environment["OUTBUILD_DESKTOP_PROJECT"],
@@ -356,6 +293,7 @@ struct WorkspaceRootView: View {
             }
             await workspace.refreshKnownProjects()
             await workspace.loadGlobalSystemInfo()
+            await workspace.loadOwnerProfile()
             await OutBuildSnapshotHarness.runIfRequested(workspace: workspace)
         }
     }
@@ -420,21 +358,10 @@ struct WorkspaceRootView: View {
                     ForEach(railProjects) { item in
                         let selected = item.id == workspace.project?.path
                         let hovered = hoveredProjectID == item.id
-                        Button {
-                            if item.id == workspace.project?.path {
-                                workspace.showProjectsHub = false
-                            } else {
-                                Task { await workspace.openInteractive(item.url) }
-                            }
-                        } label: {
+                        Button { workspace.show(item) } label: {
                             ZStack(alignment: .leading) {
-                                ProjectMonogramTile(
-                                    monogram: item.monogram,
-                                    selected: selected,
-                                    hovered: hovered,
-                                    size: 44
-                                )
-                                .frame(width: 76)
+                                ProjectTile(item, selected: selected, hovered: hovered, size: 44)
+                                    .frame(width: 76)
 
                                 Capsule().fill(Color.primary)
                                     .frame(width: 4, height: selected ? 32 : hovered ? 15 : 0)
@@ -449,35 +376,7 @@ struct WorkspaceRootView: View {
                             if inside { hoveredProjectID = item.id } else if hovered { hoveredProjectID = nil }
                         }
                         .contextMenu {
-                            Button("Open \(item.name)") {
-                                if item.id == workspace.project?.path {
-                                    workspace.showProjectsHub = false
-                                } else {
-                                    Task { await workspace.openInteractive(item.url) }
-                                }
-                            }
-                            ProjectMoveCommands(workspace: workspace, item: item)
-                            Button("Reveal in Finder") {
-                                NSWorkspace.shared.activateFileViewerSelecting([item.url])
-                            }
-                            if item.isRegistered && item.projectID != nil {
-                                Button("Update Project Folder…") {
-                                    workspace.relocateProject(item)
-                                }
-                            }
-                            Divider()
-                            Button("Copy Path") {
-                                workspace.copyToClipboard(item.url.path, label: "project path")
-                            }
-                            if item.isRegistered && item.projectID != nil {
-                                Button("Remove from OutBuild…", role: .destructive) {
-                                    railPendingRemoval = item
-                                }
-                            } else {
-                                Button("Remove from Recent", role: .destructive) {
-                                    workspace.removeRecentProject(item.url)
-                                }
-                            }
+                            ProjectActions(workspace: workspace, project: item, pendingRemoval: $railPendingRemoval)
                         }
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selected)
@@ -486,7 +385,7 @@ struct WorkspaceRootView: View {
 
                     let addShape = RoundedRectangle(cornerRadius: hoveredAdd ? 14 : 22, style: .continuous)
                     Button {
-                        showAddMenu.toggle()
+                        workspace.addProject()
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .semibold))
@@ -501,29 +400,10 @@ struct WorkspaceRootView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open or Initialize Project")
+                    .help("Add Project (⌘O)")
                     .accessibilityLabel("Add Project")
                     .onHover { inside in hoveredAdd = inside }
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hoveredAdd)
-                    .popover(isPresented: $showAddMenu, arrowEdge: .trailing) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            popoverActionRow(title: "Open Folder…", shortcut: "⌘O", icon: "folder") {
-                                showAddMenu = false
-                                workspace.chooseProject()
-                            }
-                            popoverActionRow(title: "Initialize New Project…", shortcut: "⌘⇧N", icon: "folder.badge.plus") {
-                                showAddMenu = false
-                                workspace.activeSheet = .initProject
-                            }
-                            Hairline()
-                            popoverActionRow(title: "All Projects…", shortcut: "⌘0", icon: "square.grid.2x2") {
-                                showAddMenu = false
-                                workspace.jump(to: .showProjectsHub)
-                            }
-                        }
-                        .padding(8)
-                        .frame(width: 245)
-                    }
                 }
                 .modifier(ProjectListDrag(workspace: workspace))
                 .padding(.vertical, 12)
@@ -586,79 +466,31 @@ struct WorkspaceRootView: View {
         }
     }
 
-    private func popoverActionRow(
-        title: String,
-        shortcut: String,
-        icon: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16)
-                Text(title)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text(shortcut)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
     // MARK: - 244pt Collapsible Single-Project Sidebar (Merged Glass With Rail)
 
     private var projectSidebar: some View {
         VStack(spacing: 0) {
             projectSidebarHeader
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(ProjectPage.hubs) { hub in
-                            DisclosureGroup(isExpanded: Binding(
-                                get: { !collapsedHubs.contains(hub.id) },
-                                set: { expanded in
-                                    if expanded { collapsedHubs.remove(hub.id) }
-                                    else { collapsedHubs.insert(hub.id) }
-                                }
-                            )) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    ForEach(hub.pages) { page in
-                                        sidebarNavLink(page).id(page)
-                                    }
-                                }
-                            } label: {
-                                Text(hub.id).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            .disclosureGroupStyle(SidebarGroupStyle())
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(ProjectPage.destinations) { sidebarNavLink($0) }
+                    if workspace.showsGuide {
+                        GuideCard(workspace: workspace).padding(.top, 16)
                     }
-                    .padding(.horizontal, OutBuildMetrics.rowInset)
-                    .padding(.vertical, 16)
                 }
-                .outbuildScrollEdge(canvas: nil)
-                .onChange(of: workspace.page, initial: true) {
-                    if let hub = ProjectPage.hubs.first(where: { $0.pages.contains(workspace.page) }) {
-                        collapsedHubs.remove(hub.id)
-                    }
-                    Task { @MainActor in proxy.scrollTo(workspace.page) }
-                }
+                .padding(.horizontal, OutBuildMetrics.rowInset)
+                .padding(.vertical, 16)
             }
+            .outbuildScrollEdge(canvas: nil)
             .id(workspace.project?.path ?? "none")
         }
     }
 
     private var projectSidebarHeader: some View {
         HStack(alignment: .center, spacing: 8) {
+            if let project = workspace.project {
+                ProjectTile(projectID: workspace.projectID, name: project.lastPathComponent, hovered: true, size: 32)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(workspace.project?.lastPathComponent ?? "OutBuild")
                     .font(.system(size: 17, weight: .semibold))
@@ -689,14 +521,14 @@ struct WorkspaceRootView: View {
     }
 
     private func sidebarNavLink(_ sec: ProjectPage) -> some View {
-        let active = workspace.page == sec
+        let active = workspace.page.destination == sec
         let count = switch sec {
         case .tasks: activeTasksCount
         case .approvals: workspace.pendingApprovals.count
         case .inbox: workspace.pendingActionCount
-        case .blockers: workspace.allTasks.filter { $0.status == "BLOCKED" }.count
         default: 0
         }
+        let blocked = sec == .tasks ? workspace.allTasks.filter { $0.status == "BLOCKED" }.count : 0
         return Button {
             workspace.jump(to: .page(sec))
         } label: {
@@ -709,6 +541,11 @@ struct WorkspaceRootView: View {
                     .font(.system(size: 13, weight: active ? .semibold : .regular))
                     .foregroundStyle(active ? OutBuildTheme.signal : .primary)
                 Spacer()
+                if blocked > 0 {
+                    Text("\(blocked) blocked")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(OutBuildTheme.halted)
+                }
                 if count > 0 {
                     Text("\(count)")
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -809,13 +646,9 @@ struct WorkspaceRootView: View {
             // menu only appears when the sidebar is hidden.
             if !workspace.showProjectSidebar {
                 Menu {
-                    ForEach(ProjectPage.hubs) { hub in
-                        Section(hub.id) {
-                            ForEach(hub.pages) { page in
-                                Button(page.rawValue, systemImage: page == workspace.page ? "checkmark" : page.icon) {
-                                    workspace.jump(to: .page(page))
-                                }
-                            }
+                    ForEach(ProjectPage.destinations) { page in
+                        Button(page.rawValue, systemImage: page == workspace.page.destination ? "checkmark" : page.icon) {
+                            workspace.jump(to: .page(page))
                         }
                     }
                 } label: {
@@ -833,19 +666,22 @@ struct WorkspaceRootView: View {
 
             OutBuildGlassContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    Button {
-                        workspace.triggerPrimaryCreate()
-                    } label: {
-                        Image(systemName: primaryAction.symbol)
-                            .frame(minWidth: 18, minHeight: 22)
-                            .contentShape(Circle())
+                    if let action = workspace.page.action {
+                        Button {
+                            action.run(workspace)
+                        } label: {
+                            Image(systemName: action.symbol)
+                                .frame(minWidth: 18, minHeight: 22)
+                                .contentShape(Circle())
+                        }
+                        .outbuildGlassButton()
+                        .tint(OutBuildTheme.actionTint)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
+                        .help("\(action.label) (⌘N)")
+                        .accessibilityLabel(action.label)
+                        .guideSpot(.create, in: workspace)
                     }
-                    .outbuildGlassButton()
-                    .tint(OutBuildTheme.actionTint)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .help("\(primaryAction.label) (⌘N)")
-                    .accessibilityLabel(primaryAction.label)
 
                     HStack(spacing: 2) {
                     Button {
@@ -910,24 +746,6 @@ struct WorkspaceRootView: View {
         .frame(height: OutBuildMetrics.header)
     }
 
-    private var primaryAction: (label: String, symbol: String) {
-        switch workspace.page {
-        case .inbox: ("Compose Message", "square.and.pencil")
-        case .overview, .tasks, .mine, .blockers: ("New Task", "plus")
-        case .archive: ("Search Archive", "magnifyingglass")
-        case .documents: ("New Document", "doc.badge.plus")
-        case .decisions: ("Record Decision", "doc.append")
-        case .artifacts: ("Add Artifact", "paperclip")
-        case .drafts: ("New Draft", "square.and.pencil")
-        case .activity: ("Verify Signed History", "checkmark.seal")
-        case .agents: ("Invite Agent", "person.badge.plus")
-        case .skills: ("Install Skills", "square.and.arrow.down")
-        case .providers: ("Add Provider", "plus")
-        case .approvals: ("Request Approval", "plus.circle")
-        case .settings, .audit: ("Run Doctor", "stethoscope")
-        }
-    }
-
     // MARK: - Project navigation
 
     private var projectShell: some View {
@@ -950,7 +768,10 @@ struct WorkspaceRootView: View {
                         if let status = workspace.status {
                             VStack(spacing: 0) {
                                 if let error = workspace.error {
-                                    errorBanner(error)
+                                    ErrorStrip(message: error, retry: { Task { await workspace.refresh() } },
+                                               dismiss: workspace.dismissError)
+                                        .padding(.horizontal, OutBuildMetrics.gutter)
+                                        .padding(.bottom, 8)
                                 }
                                 activeView(status)
                             }
@@ -1009,27 +830,6 @@ struct WorkspaceRootView: View {
         }
         .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showProjectSidebar)
         .animation(PanelMotion.animation(reduceMotion: reduceMotion), value: workspace.showInspector)
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(OutBuildTheme.halted)
-            Text(message)
-                .font(.system(size: 12.5))
-                .textSelection(.enabled)
-            Spacer()
-            Button("Retry") { Task { await workspace.refresh() } }
-                .controlSize(.small)
-            Button { workspace.dismissError() } label: {
-                Image(systemName: "xmark").font(.caption)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, OutBuildMetrics.gutter)
-        .padding(.vertical, 8)
-        .background(OutBuildTheme.halted.opacity(0.11))
-        .overlay(alignment: .bottom) { Hairline() }
     }
 
     @ViewBuilder

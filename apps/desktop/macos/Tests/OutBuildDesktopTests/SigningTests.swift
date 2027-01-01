@@ -296,13 +296,42 @@ final class SigningTests: XCTestCase {
         XCTAssertTrue(withdrawn, workspace.error ?? "")
         try await eventually { workspace.openInvitations.isEmpty ? true : nil }
 
+        // OutBuild Agent joins with the owner's passphrase, then signs as itself (RFC 0056).
+        let suite = "AgentJoin-\(UUID().uuidString)"
+        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            settings.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: .libraryDirectory.appendingPathComponent("Preferences/\(suite).plist"))
+        }
+        let desk = AgentDesk(cli: OutBuildClient.installedCLI, access: AgentAccess(defaults: settings))
+        let agentWork = workspace.agent.desk
+        var card: AgentCard?
+        desk.sign = agentWork.sign
+        desk.show = { _, _, new in card = new }
+        desk.edit = { _, _, change in if card != nil { change(&card!) } }
+        desk.card = { _, _ in card }
+        let profile = try XCTUnwrap(client.profile)
+        let home = AgentProject(id: try XCTUnwrap(workspace.projectID), name: "signing", folder: client.project, profile: profile)
+        let preparation = AgentPreparation(project: home, look: { _, command in try await client.request(command) }, upgradePlan: { _ in throw CancellationError() })
+        let task = try await preparation.prepare(.createTask, ["title": "From the agent", "id": "agent-task", "resources": ["docs"], "branch": "main"])
+        let chat = UUID()
+        let proposing = Task { try await desk.propose(.init(changes: [task]), chat: chat) }
+        let waiting = try await eventually { desk.waiting(in: chat) }
+        let allowing = Task { await desk.allow(waiting) }
+        await answer(try await eventually { workspace.elevatedRequest }, [Self.secret])
+        await allowing.value
+        let told = try await proposing.value
+        XCTAssertEqual(card?.steps.map(\.state), [.done, .done], told)
+        let history: SignedHistoryPage = try await client.request(["history", "--all"])
+        XCTAssertTrue((history.items ?? []).contains { $0.event.type == "task.create" && $0.event.actor == "codex-outbuild" })
+
         let replaced = try await sign(elevate, ["second value", "second value", Self.secret])
         XCTAssertTrue(replaced, workspace.error ?? "")
         struct KeyStatus: Decodable, Sendable { let registered: Bool, ready: Bool, public_key: String? }
         let key: KeyStatus = try await client.request(["agent", "elevate-key", "--check"])
         XCTAssertTrue(key.registered && key.ready)
         let finalCount = try await events()
-        XCTAssertEqual(finalCount, before + 7)
+        XCTAssertEqual(finalCount, before + 7 + 3, "The agent's invitation, joining and task")
 
         let delete = SigningRequest(title: "Delete", summary: "", impact: "", command: ["project", "delete"], action: "project.delete", target: nil, destructive: true)
         let deleted = try await sign(delete, [client.project.lastPathComponent, "second value"])

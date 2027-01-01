@@ -6,6 +6,8 @@ struct InviteAgentSheet: View {
     @ObservedObject var workspace: Workspace
     /// Shown at the end of adding a project, where it can be skipped.
     var isFirst = false
+    /// What OutBuild Agent suggested. The person can change any of it.
+    var draft: AgentInviteDraft?
     @Environment(\.dismiss) private var dismiss
 
     @State private var provider = "claude"
@@ -25,8 +27,11 @@ struct InviteAgentSheet: View {
         }
         .frame(width: 500, height: 440)
         .interactiveDismissDisabled(invitation != nil)
-        .onAppear { id = workspace.suggestedAgentID(for: provider) }
-        .onChange(of: provider) { id = workspace.suggestedAgentID(for: provider) }
+        .onAppear {
+            guard let draft else { return id = workspace.suggestedAgentID(for: provider) }
+            (provider, id, role, scopes) = (draft.provider, draft.id, draft.role, draft.scopes.joined(separator: ", "))
+        }
+        .onChange(of: provider) { if provider != draft?.provider { id = workspace.suggestedAgentID(for: provider) } }
     }
 
     @ViewBuilder private var form: some View {

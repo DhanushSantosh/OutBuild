@@ -169,6 +169,14 @@ final class OwnerControlsTests: XCTestCase {
         ])
     }
 
+    func testListsKeepTheirLevelsAndQuotesStayTogether() {
+        let source = "1. one\n   - inner\n     more\n      - deeper\n2) two\n\n- [x] done\n- [ ] open\n> first\n> second\n>\n> third"
+        XCTAssertEqual(MarkdownDocumentView(markdown: source).parseBlocks(source), [
+            .numbered(prefix: "1.", text: "one"), .bullet("inner more", indent: 1), .bullet("deeper", indent: 2),
+            .numbered(prefix: "2.", text: "two"), .task("done", done: true), .task("open", done: false), .quote("first second\nthird"),
+        ])
+    }
+
     // MARK: Tasks and invitations
 
     func testTakeAndReleaseFollowTheTasksState() throws {

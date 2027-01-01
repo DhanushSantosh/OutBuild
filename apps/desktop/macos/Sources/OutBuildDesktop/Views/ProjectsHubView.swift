@@ -103,6 +103,11 @@ struct ProjectsHubView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button("OutBuild Agent", systemImage: AgentCenter.icon) { workspace.openAgent() }
+                    .outbuildGlassButton()
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
+                    .help("Ask about any of your projects (⇧⌘A)")
                 Button("Add Project…", systemImage: "plus") { workspace.addProject() }
                     .outbuildGlassButton()
                     .tint(OutBuildTheme.actionTint)

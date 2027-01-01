@@ -77,7 +77,7 @@ extension ProjectPage {
         case .decisions: .sheet("Record Decision", "doc.append", .createDocument)
         case .artifacts: PageAction(label: "Add Artifact", symbol: "paperclip") { $0.addArtifactFromPanel() }
         case .drafts: .sheet("New Draft", "square.and.pencil", .saveDraft())
-        case .agents: .sheet("Invite Agent", "person.badge.plus", .inviteAgent)
+        case .agents: .sheet("Invite Agent", "person.badge.plus", .inviteAgent())
         case .skills: PageAction(label: "Install Skills", symbol: "square.and.arrow.down") { workspace in
             Task { await workspace.installSkills() }
         }

@@ -36,8 +36,8 @@ struct WorkspaceSheetRouter: View {
             SaveDraftSheet(workspace: workspace, existing: workspace.drafts.first(where: { $0.id == id }))
         case .registerAgent:
             RegisterAgentSheet(workspace: workspace)
-        case .inviteAgent:
-            InviteAgentSheet(workspace: workspace)
+        case .inviteAgent(let draft):
+            InviteAgentSheet(workspace: workspace, draft: draft)
         case .inviteFirstAgent:
             InviteAgentSheet(workspace: workspace, isFirst: true)
         case .addProvider:

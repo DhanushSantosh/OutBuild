@@ -199,22 +199,10 @@ struct TeamView: View {
         }
         Divider()
         Button("Revoke Principal (Privileged)…", role: .destructive) {
-            workspace.promptElevated(SigningRequest(
-                title: "Revoke \(agent.displayLabel)",
-                summary: "Permanently revoke \(agent.id)'s access to this project.",
-                impact: "Blocks all future signatures from \(agent.id).",
-                command: ["agent", "revoke", "--id", agent.id, "--reason", "Revoked via OutBuild Desktop"],
-                action: "agent.revoke", target: agent.id, destructive: true
-            ))
+            workspace.promptElevated(.revoke(id: agent.id, name: agent.displayLabel))
         }
         Button("Delete Principal (Privileged)…", role: .destructive) {
-            workspace.promptElevated(SigningRequest(
-                title: "Delete \(agent.displayLabel)",
-                summary: "Delete unactivated/candidate principal \(agent.id).",
-                impact: "Removes principal record from active state.",
-                command: ["agent", "delete", "--id", agent.id, "--reason", "Deleted via OutBuild Desktop"],
-                action: "agent.delete", target: agent.id, destructive: true
-            ))
+            workspace.promptElevated(.deletePrincipal(id: agent.id, name: agent.displayLabel))
         }
     }
 
@@ -346,19 +334,15 @@ private struct SwitchRoleSheet: View {
                 Button("Review") {
                     let role = role.trimmingCharacters(in: .whitespacesAndNewlines)
                     let agent = change.agent
-                    var args = ["agent", "switch-role", "--role", role]
-                    if change.activate {
-                        args = ["agent", "activate", "--id", agent.id, "--role", role]
-                        for scope in entries(scopes) { args += ["--scope", scope] }
-                        for capability in entries(capabilities) { args += ["--capability", capability] }
-                    }
                     dismiss()
-                    workspace.promptElevated(SigningRequest(
-                        title: title,
-                        summary: "\(agent.displayLabel) will use the role \(role).",
-                        impact: "Changes authorization for future signed events.",
-                        command: args, action: change.activate ? "agent.activate" : "agent.switch-role", target: agent.id
-                    ))
+                    workspace.promptElevated(change.activate
+                        ? .activate(id: agent.id, name: agent.displayLabel, role: role, scopes: entries(scopes), capabilities: entries(capabilities))
+                        : SigningRequest(
+                            title: title,
+                            summary: "\(agent.displayLabel) will use the role \(role).",
+                            impact: "Changes authorization for future signed events.",
+                            command: ["agent", "switch-role", "--role", role], action: "agent.switch-role", target: agent.id
+                        ))
                 }
                 .outbuildGlassButton(prominent: true)
                 .disabled(!workspace.canMutate || role.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

@@ -73,6 +73,10 @@ final class CodexEngine: @unchecked Sendable {
         var extraArguments: [String] = []
     }
 
+    /// The ID that signs what it does in a project. It names the program behind it (RFC 0039).
+    static let agentID = "codex-outbuild"
+    /// A change waits this many seconds for the person's answer.
+    static let patience = 86_400
     static let permissionProfile = "outbuild"
     /// Built-in abilities the agent has no use for.
     static let disabledFeatures = [
@@ -90,6 +94,7 @@ final class CodexEngine: @unchecked Sendable {
     private let writing = NSLock()
     private var nextID = 0
     private var waiting: [Int: CheckedContinuation<AnyJSON, Error>] = [:]
+    private var closed = false
     private var ended = false
 
     init(_ setup: Setup) {
@@ -141,7 +146,7 @@ final class CodexEngine: @unchecked Sendable {
             "\(server).args=[\(quoted(AgentRelay.argument))]",
             "\(server).env_vars=[\(quoted(AgentRelay.socketVariable)),\(quoted(AgentRelay.secretVariable))]",
             "\(server).required=true",
-            "\(server).tool_timeout_sec=120"
+            "\(server).tool_timeout_sec=\(Self.patience)"
         ]
         return ["app-server"] + settings.flatMap { ["-c", $0] }
             + Self.disabledFeatures.flatMap { ["--disable", $0] } + setup.extraArguments
@@ -172,8 +177,13 @@ final class CodexEngine: @unchecked Sendable {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        try process.run()
+        // `stop` can come from the main thread at any moment, and nothing may
+        // touch the pipe or launch the program after it.
+        try lock.withLock {
+            guard !closed else { throw AgentProblem(message: "Codex stopped.") }
+            _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            try process.run()
+        }
         Thread.detachNewThread { [self] in
             var reader = LineReader()
             while true {
@@ -189,8 +199,11 @@ final class CodexEngine: @unchecked Sendable {
     }
 
     func stop() {
-        try? input.fileHandleForWriting.close()
-        if process.isRunning { process.terminate() }
+        lock.withLock {
+            closed = true
+            try? input.fileHandleForWriting.close()
+            if process.isRunning { process.terminate() }
+        }
     }
 
     private func end() {
@@ -246,7 +259,7 @@ final class CodexEngine: @unchecked Sendable {
     }
 
     /// Codex asks before it runs a command, changes a file or reaches further.
-    /// The answer is always no: OutBuild's own tools never need to ask.
+    /// The answer is always no: OutBuild asks the person itself, with its own cards.
     private func refuse(_ id: AnyJSON, _ method: String, _ parameters: AnyJSON) {
         var answer: [String: Any] = ["id": id.foundation is Double ? id.intValue as Any : id.foundation]
         switch method {

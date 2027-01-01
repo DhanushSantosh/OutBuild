@@ -2,8 +2,8 @@
 
 ## Status and owners
 
-- Status: accepted by the owner on 2026-12-31. Phase 1 is approved and built. Phases 2
-  and 3 each wait for the owner's word.
+- Status: accepted by the owner on 2026-12-31. Phases 1 and 2 are approved and built.
+  Phase 3 waits for the owner's word.
 - Author: claude (2026-12-31), at the owner's direction
 - Builds on: RFC 0039 (provider-scoped actor IDs), RFC 0051 (agent identity
   isolation), RFC 0054 (full control in the Mac app)
@@ -216,7 +216,7 @@ terminal interface.
   address can carry project details away.
 - It uses Codex's permission profiles, which are marked beta. A Codex release that
   changes them stops the agent with a message, and does not loosen it.
-- A new chat covers every project the agent may read. "Projects it can read", under the
+- A new chat covers every project the agent may read. "Projects it works in", under the
   chats, has the switch for each one. A doctor chat covers only its own project.
 - Text that arrives while nobody is looking is shown whole. With Reduce Motion on, text
   appears as it arrives, without the fade.
@@ -225,6 +225,47 @@ terminal interface.
 
 Tried with codex-cli 0.171.0 on this project: it explained which work was stuck in 26
 reads, declined to cancel a task, and the project's history did not grow.
+
+### Phase 2 as built
+
+- Two tools were added: `propose_changes` and `ask_person`. Each waits for the person and
+  returns what happened. Neither can run anything by itself. The reading tools are
+  unchanged.
+- Every change is a case in `Agent/AgentActions.swift` with its lane, its fields and the
+  card's words, which come from the change and the project, not from the model. The
+  model's reason is shown apart, marked as its words. A field an action doesn't use is
+  refused, and so is text with hidden or reordering characters.
+- **Its own work:** create a task, offer an open task, send a message, answer a message
+  sent to it, create a document, edit a document.
+- **Your work:** release, complete or cancel a task, answer a message sent to you, replace
+  a document, change, rename or suspend an agent, withdraw an invitation, add or retire a
+  provider, repair or upgrade a project, install skills, archive finished work. If the CLI
+  wants the passphrase for one of these, the app's passphrase window opens after Allow.
+- **Protected:** invite an agent, answer an approval, set up a passphrase, revoke or delete
+  an agent, delete a project. The card only opens the app's own window, and the agent isn't
+  told what happens there.
+- A card runs the same call as the app's button for that change. Just before, the app reads
+  the item again. If it differs from what the card was made from, nothing runs.
+- A plan has at most 12 changes. Allow All runs them in order and skips the rest after one
+  that fails. Each can also be allowed or declined alone.
+- The agent joins a project the first time it has work of its own there. Joining is a step
+  on the same card: the owner signs a ten-minute invitation with the role Assistant and no
+  scopes, and the agent joins with its own key. Joining also installs OutBuild's skills in
+  the project's folder.
+- "Allow in this chat" covers one kind of its own work in one project. It is listed in the
+  message box, where it can be taken back, and is never saved.
+- A card lasts as long as the reply that made it. Stopping the reply or quitting the app
+  ends it, and a saved card can't run. Words typed while a card waits answer a question, or
+  decline a change and pass the words on.
+- Blocked tasks and waiting approvals have an "Ask OutBuild Agent" button.
+
+Two things differ from the design. "Change settings" isn't an action, because the CLI has
+no command that changes a project's settings. Events don't carry the chat's ID, because
+that needs a change to events. The card keeps the event's number instead.
+
+Tried with codex-cli on a made-up project: it released a stuck task, offered it to another
+agent and told them, as one plan that waited 143 seconds for an answer. It did not propose
+changes that a planted message asked for, and reported them when asked about messages.
 
 ## Alternatives considered
 

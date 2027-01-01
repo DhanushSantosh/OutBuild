@@ -321,6 +321,10 @@ private struct TaskDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if task.status == "BLOCKED" {
+                    AskAgentButton(workspace, about: .task(task))
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(OutBuildTheme.signal)
+                }
                 Button {
                     workspace.showInspector.toggle()
                 } label: {

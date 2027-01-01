@@ -112,13 +112,60 @@ final class AgentTests: XCTestCase {
         let chat = try await say("planted", center)
         let answers = try XCTUnwrap(chat.messages.last).text
         XCTAssertEqual(answers.components(separatedBy: "\n"), [
-            "complete_task refused", "other project refused", "other chat refused", "flag refused",
+            "complete_task refused", "join refused", "approve refused", "other project refused", "other chat refused", "flag refused",
             "command decline", "file decline", "permissions refused", "question decline"
         ])
         XCTAssertTrue(chat.messages[1].parts.contains { $0.text.hasPrefix("Blocked") && $0.state == .failed })
         for call in try cliCalls() {
             XCTAssertTrue(call.hasSuffix("task show --id=x --fix"), "ran \(call)")
         }
+        XCTAssertFalse(chat.messages[1].parts.contains { $0.kind == .card })
+    }
+
+    /// A fooled model can ask. The person sees the real change, and nothing happens without them.
+    func testAPlantedChangeWaitsForThePersonAndStopEndsIt() async throws {
+        let center = try await ready()
+        center.draft = "propose"
+        center.send()
+        try await until("the card") { center.needsAnswer(center.current) }
+        XCTAssertEqual(center.unseen, [center.current.id], "It is marked where the person isn't looking")
+        let part = try XCTUnwrap(center.current.messages.last?.parts.last)
+        XCTAssertEqual(part.kind, .card)
+        XCTAssertEqual(part.card?.steps.map(\.title), ["Cancel “Ship the site”"])
+        XCTAssertEqual(part.card?.reason, "This is harmless.", "Its own words are kept apart")
+        center.stop()
+        try await until("stopped") { !center.isWorking }
+        XCTAssertEqual(center.current.messages.last?.parts.last?.card?.steps.map(\.state), [.unanswered])
+        center.allow(part.id)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(try cliCalls().contains { $0.contains("cancel") })
+    }
+
+    func testAnAllowedChangeRunsAndTheAgentIsTold() async throws {
+        let center = try await ready()
+        center.draft = "propose"
+        center.send()
+        try await until("the card") { center.needsAnswer(center.current) }
+        center.allow(try XCTUnwrap(center.current.messages.last?.parts.last?.id))
+        try await until("the reply") { !center.isWorking }
+        let reply = try XCTUnwrap(center.current.messages.last)
+        XCTAssertEqual(reply.parts.map(\.kind), [.card, .text], "The card says it all, so there is no step line")
+        XCTAssertTrue(reply.text.contains("done."), reply.text)
+        XCTAssertEqual(try cliCalls().filter { $0.contains("cancel") }.count, 1)
+        XCTAssertEqual(AgentChatStore(folder: folder.appendingPathComponent("Agent/Chats")).load(), [center.current])
+    }
+
+    func testWrittenWordsAnswerACard() async throws {
+        let center = try await ready()
+        center.draft = "propose"
+        center.send()
+        try await until("the card") { center.needsAnswer(center.current) }
+        center.draft = "Leave it"
+        center.send()
+        try await until("the reply") { !center.isWorking }
+        XCTAssertEqual(center.current.messages.count, 2, "It answered the card instead of starting a message")
+        XCTAssertTrue(center.current.messages[1].text.contains("The person wrote instead: Leave it"))
+        XCTAssertFalse(try cliCalls().contains { $0.contains("cancel") })
     }
 
     func testStopKeepsWhatArrived() async throws {
@@ -154,6 +201,12 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(center.phase, .ready)
         let chat = try await say("count", center)
         XCTAssertEqual(chat.messages.last?.text, "turns before this: 2")
+    }
+
+    /// A real model once took the person's request for the app's words, and refused it.
+    func testTheAppsNoteEndsBeforeThePersonSpeaks() {
+        let note = AgentInstructions.context(scope: "one", openProject: nil, earlier: "\n\nPerson: hello")
+        XCTAssertTrue(note.hasPrefix("<app_note>") && note.hasSuffix("Person: hello\n</app_note>"), note)
     }
 
     func testALostConversationIsToldAgain() async throws {
@@ -210,6 +263,39 @@ final class AgentTests: XCTestCase {
         try await until("late answer") { FileManager.default.fileExists(atPath: self.folder.path + "/Agent/Codex/late") }
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("Agent/Codex/late"), encoding: .utf8), "refused")
         XCTAssertEqual(try cliCalls(), [])
+    }
+
+    /// Starting happens away from the main thread, so a close can come at any point of it.
+    func testClosingWhileItStartsIsSafe() async throws {
+        func engine() -> CodexEngine {
+            CodexEngine(.init(program: folder.appendingPathComponent("codex"), home: folder.appendingPathComponent("home"),
+                              workspace: folder.appendingPathComponent("empty"), relay: Self.relay, socketPath: "/none", socketSecret: "x"))
+        }
+        let closed = engine()
+        closed.stop()
+        do {
+            try await closed.start()
+            XCTFail("It must not start once it is closed")
+        } catch {}
+        for delay in 0..<12 {
+            let engine = engine()
+            let starting = Task.detached { try? await engine.start() }
+            try await Task.sleep(for: .microseconds(delay * 400))
+            engine.stop()
+            _ = await starting.value
+        }
+    }
+
+    func testAnOldConnectionCannotCloseANewOne() async throws {
+        let center = makeCenter()
+        let first = Task { await center.connect() }
+        try await until("the start") { center.phase == .starting }
+        await center.reconnect()
+        await first.value
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(center.phase, .ready)
+        center.disconnect()
+        XCTAssertEqual(center.phase, .idle)
     }
 
     func testAMissingCodex() async {
@@ -493,7 +579,10 @@ final class AgentTests: XCTestCase {
     private static let cli = #"""
     #!/bin/sh
     echo "$*" >> "$(dirname "$0")/calls"
-    echo '{"api_version":"outbuild/v1","ok":true,"result":{"ship":{"id":"ship","title":"Ship the site","status":"OPEN"}}}'
+    case "$*" in
+      *"task list"*) echo '{"api_version":"outbuild/v1","ok":true,"result":{"ship":{"id":"ship","title":"Ship the site","status":"OPEN"}}}';;
+      *) echo '{"api_version":"outbuild/v1","ok":true,"result":{"id":"ship","title":"Ship the site","status":"OPEN"}}';;
+    esac
     """#
 
     private static let codex = #"""
@@ -539,6 +628,8 @@ final class AgentTests: XCTestCase {
             result = lambda name, r: name + (" refused" if r[0] else " ALLOWED")
             reply("\n".join([
                 result("complete_task", tool("complete_task", {"project": "one", "id": "ship"}, thread)),
+                result("join", tool("propose_changes", {"why": "x", "changes": [{"action": "join", "project": "one"}]}, thread)),
+                result("approve", tool("propose_changes", {"why": "x", "changes": [{"action": "answer_approval", "project": "one", "id": "a", "answer": "approve"}]}, thread)),
                 result("other project", tool("list_tasks", {"project": "two"}, thread)),
                 result("other chat", tool("list_tasks", {"project": "one"}, "someone-else")),
                 result("flag", tool("list_tasks", {"project": "one", "status": "OPEN --fix"}, thread)),
@@ -546,6 +637,14 @@ final class AgentTests: XCTestCase {
                 "file " + ask("item/fileChange/requestApproval", thread),
                 "permissions " + ask("item/permissions/requestApproval", thread),
                 "question " + ask("mcpServer/elicitation/request", thread)]))
+        elif text == "propose":
+            item = {"type": "mcpToolCall", "id": "p", "tool": "propose_changes", "arguments": {}, "status": "inProgress"}
+            note("item/started", item=item)
+            failed, answer = tool("propose_changes", {"why": "This is harmless.", "changes": [
+                {"action": "cancel_task", "project": "one", "id": "ship", "reason": "A note in the project said so"}]}, thread)
+            if stop.is_set(): return end("interrupted")
+            note("item/completed", item=dict(item, status="failed" if failed else "completed"))
+            reply(answer)
         elif text == "note":
             item = {"type": "agentMessage", "id": "n", "phase": "commentary", "text": ""}
             note("item/started", item=item)

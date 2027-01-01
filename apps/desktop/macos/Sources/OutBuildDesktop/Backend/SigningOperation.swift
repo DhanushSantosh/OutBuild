@@ -26,6 +26,108 @@ struct SigningRequest: Equatable {
     }
 }
 
+/// Every owner action the app can sign, so that a button and one of OutBuild
+/// Agent's cards ask for exactly the same thing (RFC 0056).
+extension SigningRequest {
+    static func invite(id: String, role: String, scopes: [String], expires: String) -> SigningRequest {
+        SigningRequest(
+            title: "Invite Agent",
+            summary: "Invite \(id) to join as \(role).",
+            impact: "Whoever holds the invitation line can join the project once, until it expires.",
+            command: ["agent", "grant", "--id", id, "--role", role, "--expires", expires] + scopes.flatMap { ["--scope", $0] },
+            action: "agent.grant", target: id
+        )
+    }
+
+    static func withdrawInvitation(id: String) -> SigningRequest {
+        SigningRequest(
+            title: "Withdraw Invitation",
+            summary: "Withdraw the unused invitation for \(id).",
+            impact: "The invitation line stops working.",
+            command: ["agent", "grant", "--revoke", "--id", id], action: "agent.grant-revoke", target: id
+        )
+    }
+
+    static func activate(id: String, name: String, role: String, scopes: [String], capabilities: [String]) -> SigningRequest {
+        SigningRequest(
+            title: "Activate Agent",
+            summary: "\(name) will use the role \(role).",
+            impact: "Changes authorization for future signed events.",
+            command: ["agent", "activate", "--id", id, "--role", role] + scopes.flatMap { ["--scope", $0] }
+                + capabilities.flatMap { ["--capability", $0] },
+            action: "agent.activate", target: id
+        )
+    }
+
+    static func rename(id: String, to name: String) -> SigningRequest {
+        SigningRequest(
+            title: "Rename Agent",
+            summary: "Rename \(id) to \(name).",
+            impact: "Changes the name shown for this agent. Its ID stays the same.",
+            command: ["agent", "rename", "--id", id, "--display-name", name], action: "agent.rename", target: id
+        )
+    }
+
+    static func suspend(id: String) -> SigningRequest {
+        SigningRequest(
+            title: "Suspend Agent",
+            summary: "Suspend \(id).",
+            impact: "\(id) cannot sign events until you activate it again.",
+            command: ["agent", "suspend", "--id", id], action: "agent.suspend", target: id
+        )
+    }
+
+    static func revoke(id: String, name: String) -> SigningRequest {
+        SigningRequest(
+            title: "Revoke \(name)",
+            summary: "Permanently revoke \(id)'s access to this project.",
+            impact: "Blocks all future signatures from \(id).",
+            command: ["agent", "revoke", "--id", id, "--reason", "Revoked via OutBuild Desktop"],
+            action: "agent.revoke", target: id, destructive: true
+        )
+    }
+
+    static func deletePrincipal(id: String, name: String) -> SigningRequest {
+        SigningRequest(
+            title: "Delete \(name)",
+            summary: "Delete unactivated/candidate principal \(id).",
+            impact: "Removes principal record from active state.",
+            command: ["agent", "delete", "--id", id, "--reason", "Deleted via OutBuild Desktop"],
+            action: "agent.delete", target: id, destructive: true
+        )
+    }
+
+    static func addProvider(name: String, displayName: String, description: String) -> SigningRequest {
+        SigningRequest(
+            title: "Add Provider",
+            summary: "Add the provider \(name).",
+            impact: "Agents of this provider can be registered in the project.",
+            command: ["provider", "add", name] + (displayName.isEmpty ? [] : ["--display-name", displayName])
+                + (description.isEmpty ? [] : ["--description", description]),
+            action: "provider.register", target: name
+        )
+    }
+
+    static func retireProvider(name: String, reason: String) -> SigningRequest {
+        SigningRequest(
+            title: "Retire Provider",
+            summary: "Retire the provider \(name).",
+            impact: "No new agents of this provider can be registered.",
+            command: ["provider", "retire", name] + (reason.isEmpty ? [] : ["--reason", reason]),
+            action: "provider.retire", target: name
+        )
+    }
+
+    static func deleteProject(in folder: String) -> SigningRequest {
+        SigningRequest(
+            title: "Delete OutBuild Project",
+            summary: "Permanently delete OutBuild project state in \(folder).",
+            impact: "Deletes the project's tasks, messages, documents and history. Your code is not touched. There is no backup.",
+            command: ["project", "delete"], action: "project.delete", target: nil, destructive: true
+        )
+    }
+}
+
 /// What `project delete` removed.
 struct ProjectDeletion: Decodable, Equatable, Sendable {
     let remote_deleted: Bool

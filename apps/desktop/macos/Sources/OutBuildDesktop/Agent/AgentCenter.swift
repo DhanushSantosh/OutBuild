@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 
-/// OutBuild Agent for the whole app: its connection, its chats and what it may
-/// read. It lives as long as the app, so a reply continues on other pages.
+/// OutBuild Agent for the whole app: its connection, its chats and where it may
+/// work. It lives as long as the app, so a reply continues on other pages.
 @MainActor
 final class AgentCenter: ObservableObject {
     enum Phase: Equatable {
@@ -45,6 +45,9 @@ final class AgentCenter: ObservableObject {
         var stopping = false
     }
 
+    /// Holds what it proposes until the person answers.
+    let desk: AgentDesk
+
     private let store: AgentChatStore
     private let access: AgentAccess
     private let root: URL
@@ -74,6 +77,20 @@ final class AgentCenter: ObservableObject {
         self.engineHome = engineHome
         self.engineArguments = engineArguments
         store = AgentChatStore(folder: root.appendingPathComponent("Chats", isDirectory: true))
+        desk = AgentDesk(cli: cli, access: access)
+        desk.show = { [weak self] in self?.show($0, $1, $2) }
+        desk.edit = { [weak self] chat, id, change in
+            self?.update(chat) { chat in
+                for index in chat.messages.indices {
+                    guard let part = chat.messages[index].parts.firstIndex(where: { $0.id == id && $0.card != nil }) else { continue }
+                    change(&chat.messages[index].parts[part].card!)
+                    chat.messages[index].parts[part].text = chat.messages[index].parts[part].card!.summary
+                }
+            }
+        }
+        desk.card = { [weak self] chat, id in
+            self?.chats.first { $0.id == chat }?.messages.lazy.flatMap(\.parts).first { $0.id == id }?.card
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.disconnect() }
         }
@@ -168,6 +185,8 @@ final class AgentCenter: ObservableObject {
                 await forgetDeleted()
             }
         }
+        desk.close(chat: id)
+        desk.forget(chat: id)
         work[id] = nil
         unseen.remove(id)
         drafts[id] = nil
@@ -190,7 +209,7 @@ final class AgentCenter: ObservableObject {
         }
     }
 
-    // MARK: What it may read
+    // MARK: Where it may work
 
     func readable(scope: String?) -> [AgentProject] {
         knownProjects().compactMap { item in
@@ -199,7 +218,7 @@ final class AgentCenter: ObservableObject {
                   let owner = LocalProfile.owner(in: item.url, among: item.profiles.map {
                       LocalProfile(name: $0.name, actor: $0.actor, project_root: $0.project_root)
                   }) else { return nil }
-            return AgentProject(id: id, name: item.name, folder: item.url, profile: owner, isTeam: item.isTeam)
+            return AgentProject(id: id, name: item.name, folder: item.url, profile: owner, isTeam: item.isTeam, agentID: access.identity(in: id))
         }
     }
 
@@ -211,7 +230,16 @@ final class AgentCenter: ObservableObject {
         guard let id = item.projectID else { return }
         objectWillChange.send()
         access.set(allowed, for: id)
-        if !allowed, blank.scope == id { blank.scope = nil }
+        if !allowed {
+            if blank.scope == id { blank.scope = nil }
+            desk.forget(project: id)
+        }
+    }
+
+    /// A project that left this Mac took the agent's key for it along.
+    func forgetIdentity(in projectID: String) {
+        access.setIdentity(nil, in: projectID)
+        desk.forget(project: projectID)
     }
 
     /// The gate for every tool call. Only a chat that is writing a reply may read,
@@ -230,6 +258,45 @@ final class AgentCenter: ObservableObject {
         return readable(scope: chat.scope)
     }
 
+    private func chat(for thread: String?) throws -> UUID {
+        guard let thread, let chat = chats.first(where: { $0.thread == thread }), let job = work[chat.id], !job.stopping else {
+            throw AgentTool.Refusal(message: "No chat is waiting for this.")
+        }
+        return chat.id
+    }
+
+    // MARK: What it asks for
+
+    /// A card goes into the reply that is being written, where it waits.
+    private func show(_ id: UUID, _ name: String, _ card: AgentCard) {
+        flush()
+        update(id) { chat in
+            guard let last = chat.messages.indices.last else { return }
+            chat.messages[last].parts.append(.init(id: name, kind: .card, text: card.summary, card: card))
+        }
+        guard !card.wasAllowed, !isOnScreen || selection != id || !NSApplication.shared.isActive else { return }
+        if !isOnScreen || selection != id { unseen.insert(id) }
+        NSApplication.shared.requestUserAttention(.informationalRequest)
+    }
+
+    /// Whether the chat waits for the person, not the other way round.
+    func needsAnswer(_ chat: AgentChat) -> Bool { work[chat.id] != nil && desk.waiting(in: chat.id) != nil }
+
+    func allow(_ card: String, step: String? = nil) { Task { await desk.allow(card, step: step) } }
+    func allowForChat(_ card: String) { Task { await desk.allowForChat(card) } }
+    func decline(_ card: String, step: String? = nil) { desk.decline(card, step: step) }
+    func answer(_ card: String, _ text: String) { desk.reply(card, text) }
+    func skipQuestion(_ card: String) { desk.skipQuestion(card) }
+
+    var allowances: [AgentAllowance] {
+        (desk.allowed[current.id] ?? []).sorted { ($0.projectName, $0.action.plural) < ($1.projectName, $1.action.plural) }
+    }
+
+    func stopAllowing(_ allowance: AgentAllowance) {
+        objectWillChange.send()
+        desk.stopAllowing(allowance, chat: current.id)
+    }
+
     private func name(of project: AnyJSON?) -> String? {
         guard let value = project?.stringValue else { return nil }
         return knownProjects().first { $0.projectID == value }?.name ?? value
@@ -241,30 +308,38 @@ final class AgentCenter: ObservableObject {
         loadChats()
         guard engine == nil, phase != .starting else { return }
         phase = .starting
+        var started: CodexEngine?
         guard let program = locate() else {
             phase = .missing
             return
         }
         do {
             guard let relay else { throw AgentProblem(message: "OutBuild could not find its own program.") }
-            let toolbox = AgentToolbox.live(cli: cli) { [weak self] thread in
+            let toolbox = AgentToolbox.live(cli: cli, projects: { [weak self] thread in
                 guard let self else { throw CancellationError() }
                 return try await self.projects(for: thread)
-            }
+            }, proposed: { [weak self] thread, proposal in
+                guard let self else { throw CancellationError() }
+                return try await self.desk.propose(proposal, chat: self.chat(for: thread))
+            }, asked: { [weak self] thread, question in
+                guard let self else { throw CancellationError() }
+                return try await self.desk.ask(question, chat: self.chat(for: thread))
+            })
             let socket = try AgentSocket { await toolbox.respond(to: $0) }
             let engine = CodexEngine(.init(
                 program: program, home: engineHome ?? root.appendingPathComponent("Codex", isDirectory: true),
                 workspace: root.appendingPathComponent("Empty", isDirectory: true), relay: relay,
                 socketPath: socket.path, socketSecret: socket.secret, extraArguments: engineArguments
             ))
-            (self.engine, self.socket) = (engine, socket)
+            (self.engine, self.socket, started) = (engine, socket, engine)
             try await engine.start()
             Task { [weak self] in
                 for await event in engine.events { self?.receive(event, from: engine) }
             }
             try await loadAccount(engine)
         } catch {
-            guard phase == .starting else { return }
+            // It was closed, or replaced by a newer connection, in the meantime.
+            guard phase == .starting, self.engine === started else { return }
             disconnect()
             phase = .failed(error.localizedDescription)
         }
@@ -285,7 +360,9 @@ final class AgentCenter: ObservableObject {
     }
 
     private func loadAccount(_ engine: CodexEngine) async throws {
-        guard try await engine.isSignedIn() else {
+        let isSignedIn = try await engine.isSignedIn()
+        guard self.engine === engine else { return }
+        guard isSignedIn else {
             phase = .signedOut
             return
         }
@@ -330,6 +407,10 @@ final class AgentCenter: ObservableObject {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty, let card = desk.waiting(in: current.id) {
+            draft = ""
+            return desk.reply(card, text)
+        }
         guard phase == .ready, !text.isEmpty, !isWorking, let engine else { return }
         var chat = current
         var rewind: String?
@@ -379,8 +460,8 @@ final class AgentCenter: ObservableObject {
             func label(_ project: String?) -> String? {
                 project.flatMap { id in known.first { $0.projectID == id }.map { "\($0.name) (ID \(id))" } }
             }
-            let context = AgentInstructions.context(scope: chat.scope.map { label($0) ?? $0 }, openProject: label(openProjectID()))
-            let turn = try await engine.send(text, context: context + earlier, thread: thread,
+            let context = AgentInstructions.context(scope: chat.scope.map { label($0) ?? $0 }, openProject: label(openProjectID()), earlier: earlier)
+            let turn = try await engine.send(text, context: context, thread: thread,
                                              model: models.first { $0.id == chat.model }?.id, effort: chat.effort)
             update(id) { chat in
                 for index in chat.messages.indices.suffix(2) { chat.messages[index].turn = turn }
@@ -397,7 +478,10 @@ final class AgentCenter: ObservableObject {
 
     private static func transcript(_ messages: ArraySlice<AgentMessage>) -> String {
         guard !messages.isEmpty else { return "" }
-        let lines = messages.map { ($0.role == .person ? "Person: " : "You: ") + $0.text }.joined(separator: "\n\n")
+        let lines = messages.map { message in
+            let cards = message.parts.compactMap(\.card).map { "\n[\($0.summary)]" }.joined()
+            return (message.role == .person ? "Person: " : "You: ") + message.text + cards
+        }.joined(separator: "\n\n")
         return "\n\nThis chat continues an earlier one. What was said before:\n\n" + lines.suffix(20_000)
     }
 
@@ -406,6 +490,7 @@ final class AgentCenter: ObservableObject {
     private func stop(_ id: UUID) {
         guard work[id] != nil else { return }
         work[id]?.stopping = true
+        desk.close(chat: id)
         guard let turn = work[id]?.turn, let thread = chats.first(where: { $0.id == id })?.thread else { return }
         Task { await engine?.interrupt(thread: thread, turn: turn) }
     }
@@ -451,6 +536,11 @@ final class AgentCenter: ObservableObject {
         case .stepStarted(let thread, let step), .stepFinished(let thread, let step):
             flush()
             let finished = if case .stepFinished = event { true } else { false }
+            if [AgentToolbox.propose, AgentToolbox.ask].contains(step.tool) {
+                // Its card says everything. Only one that never became a card is worth a line.
+                guard finished, step.failed, let chat = chats.first(where: { $0.thread == thread }), work[chat.id]?.stopping == false else { return }
+                return reply(thread) { $0.edit(step.id, kind: .step) { ($0.text, $0.state) = ("Prepared a change that can't be made", .failed) } }
+            }
             let title = AgentTool(rawValue: step.tool)?.title(project: name(of: step.arguments["project"]),
                                                               id: step.arguments["id"]?.stringValue) ?? "Used a tool"
             let detail = Self.detail(step.arguments)
@@ -496,7 +586,11 @@ final class AgentCenter: ObservableObject {
     private static func detail(_ arguments: AnyJSON) -> String? {
         guard case .object(let values) = arguments else { return nil }
         let words = values.filter { !["project", "id", "cursor"].contains($0.key) }.sorted { $0.key < $1.key }
-            .map { "\($0.key.replacingOccurrences(of: "_", with: " ")): \($0.value.intValue.map(String.init) ?? $0.value.prettyPrinted)" }
+            .compactMap { key, value -> String? in
+                let key = key.replacingOccurrences(of: "_", with: " ")
+                if case .bool(let isOn) = value { return isOn ? key : nil }
+                return "\(key): \(value.intValue.map(String.init) ?? value.prettyPrinted)"
+            }
         return words.isEmpty ? nil : words.joined(separator: ", ")
     }
 
@@ -548,6 +642,7 @@ final class AgentCenter: ObservableObject {
     func finishRevealing(_ item: String) { revealing[item] = nil }
 
     private func finish(_ id: UUID, _ state: AgentMessage.State, _ problem: String? = nil) {
+        desk.close(chat: id)
         work[id] = nil
         if state != .stopped, !isOnScreen || selection != id { unseen.insert(id) }
         // A stopped reply shows what arrived at once.

@@ -93,6 +93,8 @@ struct OutBuildClient {
     var executable: URL
     var project: URL
     var profile: LocalProfile?
+    /// Binds one command to an agent's identity (RFC 0051). Empty for the owner.
+    var environment: [String: String] = [:]
 
     private struct Envelope<T: Decodable>: Decodable {
         struct CommandError: Decodable {
@@ -155,7 +157,7 @@ struct OutBuildClient {
         let arguments = ["--project", project.path, "--json", "--non-interactive", "--timeout", "8s"]
             + (profile?.identityArguments(for: command) ?? []) + command
         let output = try await OutBuildSystemClient.runRaw(
-            executable: executable, arguments: arguments, workingDirectory: project, timeout: 15
+            executable: executable, arguments: arguments, workingDirectory: project, environment: environment, timeout: 15
         )
         return try Self.decode(output)
     }

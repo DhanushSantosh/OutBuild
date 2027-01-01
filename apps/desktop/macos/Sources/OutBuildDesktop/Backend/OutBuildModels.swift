@@ -374,6 +374,9 @@ struct AgentInvitation: Decodable, Equatable, Sendable {
     let role: String
     let expires_at: String
     let env: [String]
+    var token: String? = nil
+    /// For a Team project: the token with the authority's address.
+    var join_grant: String? = nil
 
     var expiresDate: Date? { OutBuildDates.parse(expires_at) }
     var launchLine: String { "export " + env.joined(separator: " ") }

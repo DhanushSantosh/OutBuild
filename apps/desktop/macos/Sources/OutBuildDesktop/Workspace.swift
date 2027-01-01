@@ -48,7 +48,7 @@ enum WorkspaceSheet: Identifiable, Hashable {
     case editDocument(id: String)
     case saveDraft(existingID: String? = nil)
     case registerAgent
-    case inviteAgent
+    case inviteAgent(AgentInviteDraft? = nil)
     /// The last step of adding a project; it can be skipped.
     case inviteFirstAgent
     case addProvider
@@ -251,6 +251,14 @@ final class Workspace: ObservableObject {
         setup = SetupProgress().step
         self.agent.knownProjects = { [weak self] in self?.knownProjects ?? [] }
         self.agent.openProjectID = { [weak self] in self?.projectID }
+        self.agent.desk.sign = { [weak self] in
+            await self?.sign($0, in: $1) ?? (.failed("OutBuild closed."), nil)
+        }
+        self.agent.desk.handOver = { [weak self] in await self?.show($0, in: $1) }
+        self.agent.desk.changed = { [weak self] project in
+            guard let self, project.id == projectID else { return }
+            await refresh()
+        }
     }
 
     /// The agent has its own place in the window, outside any project.
@@ -265,20 +273,80 @@ final class Workspace: ObservableObject {
 
     /// Opens what a reply links to, in whichever project it is.
     func open(_ link: AgentLink) async {
-        if link.project != projectID {
-            guard let item = knownProjects.first(where: { $0.projectID == link.project && $0.existsOnDisk }) else {
-                agent.problem = "That project isn't on this Mac any more."
-                return
-            }
-            await openInteractive(item.url)
-            guard projectID == link.project else { return }
+        if let problem = await openProject(id: link.project) {
+            agent.problem = problem
+        } else {
+            jump(to: link.destination)
         }
-        jump(to: link.destination)
     }
 
-    /// Starts a chat about this project's health.
-    func askAgentAboutDoctor() {
-        agent.ask("Run the doctor on this project. Explain what it found and what I should do first.", scope: projectID)
+    /// Nil once the project with this ID is the open one.
+    private func openProject(id: String) async -> String? {
+        if id == projectID { return nil }
+        guard let item = knownProjects.first(where: { $0.projectID == id && $0.existsOnDisk }) else {
+            return "That project isn't on this Mac any more."
+        }
+        await openInteractive(item.url)
+        return projectID == id ? nil : "OutBuild couldn't open that project."
+    }
+
+    // MARK: What OutBuild Agent asks the owner to do (RFC 0056)
+
+    /// Signs an owner action the person just allowed on a card, in whichever
+    /// project it is. The passphrase window opens only if the CLI asks.
+    private func sign(
+        _ request: SigningRequest, in project: AgentProject
+    ) async -> (outcome: SigningOperation.Outcome, invitation: AgentInvitation?) {
+        guard activeSigning == nil, elevatedRequest == nil else {
+            return (.failed("Finish the owner action that is open first, then ask again."), nil)
+        }
+        let operation = SigningOperation(
+            request: request,
+            client: OutBuildClient(executable: OutBuildClient.installedCLI, project: project.folder, profile: project.profile),
+            context: SigningContext(projectID: project.id, actor: project.profile.actor, action: request.action, target: request.target ?? project.id)
+        )
+        operation.onPrompt = { [weak self, weak operation] in
+            guard let self, let operation, activeSigning === operation else { return }
+            elevatedRequest = operation
+        }
+        activeSigning = operation
+        let outcome = await operation.run()
+        if activeSigning === operation { activeSigning = nil }
+        if elevatedRequest === operation { elevatedRequest = nil }
+        return (outcome, operation.invitation)
+    }
+
+    /// Opens the app's own window for something the person finishes there.
+    /// Returns why it couldn't.
+    private func show(_ window: AgentHandOver, in project: AgentProject) async -> String? {
+        if let problem = await openProject(id: project.id) { return problem }
+        guard canMutate, activeSheet == nil, elevatedRequest == nil else {
+            return error ?? "The project isn't ready for changes. Check its page, then ask again."
+        }
+        switch window {
+        case .approval(let id): jump(to: .approval(id))
+        case .sheet(let request): promptElevated(request)
+        case .invite(let draft):
+            jump(to: .page(.agents))
+            activeSheet = .inviteAgent(draft)
+        }
+        return nil
+    }
+
+    enum AgentTopic {
+        case doctor
+        case task(DetailedTask)
+        case approval(DetailedApproval)
+    }
+
+    /// Starts a chat about one thing in this project.
+    func askAgent(about topic: AgentTopic) {
+        let question = switch topic {
+        case .doctor: "Run the doctor on this project. Explain what it found, what I should do first, and offer to fix what you can."
+        case .task(let task): "Why is the task “\(task.title)” (\(task.id)) stuck, and what would get it moving again?"
+        case .approval(let approval): "Explain the approval request “\(approval.action)” (\(approval.id)). Who wants it and why, and what should I check before I answer?"
+        }
+        agent.ask(question, scope: projectID)
         openAgent()
     }
 
@@ -479,6 +547,7 @@ final class Workspace: ObservableObject {
 
     /// Drops what only this app keeps about a removed project.
     private func forget(projectID: String) {
+        agent.forgetIdentity(in: projectID)
         ProjectPhotos.shared.remove(for: projectID)
         GuideMemory().forget(projectID)
     }
@@ -1354,24 +1423,10 @@ final class Workspace: ObservableObject {
 
     /// Returns the invitation once. Nothing else keeps its token.
     func inviteAgent(id: String, role: String, scopes: [String], expires: String) async -> AgentInvitation? {
-        var command = ["agent", "grant", "--id", id, "--role", role, "--expires", expires]
-        for scope in scopes { command += ["--scope", scope] }
-        return await sign(SigningRequest(
-            title: "Invite Agent",
-            summary: "Invite \(id) to join as \(role).",
-            impact: "Whoever holds the invitation line can join the project once, until it expires.",
-            command: command, action: "agent.grant", target: id
-        ))?.invitation
+        await sign(.invite(id: id, role: role, scopes: scopes, expires: expires))?.invitation
     }
 
-    func withdrawInvitation(id: String) async -> Bool {
-        await runSigned(SigningRequest(
-            title: "Withdraw Invitation",
-            summary: "Withdraw the unused invitation for \(id).",
-            impact: "The invitation line stops working.",
-            command: ["agent", "grant", "--revoke", "--id", id], action: "agent.grant-revoke", target: id
-        ))
-    }
+    func withdrawInvitation(id: String) async -> Bool { await runSigned(.withdrawInvitation(id: id)) }
 
     func checkSkills() async {
         guard let client else { return }
@@ -1386,48 +1441,15 @@ final class Workspace: ObservableObject {
         await checkSkills()
     }
 
-    func renameAgent(id: String, displayName: String) async -> Bool {
-        await runSigned(SigningRequest(
-            title: "Rename Agent",
-            summary: "Rename \(id) to \(displayName).",
-            impact: "Changes the name shown for this agent. Its ID stays the same.",
-            command: ["agent", "rename", "--id", id, "--display-name", displayName],
-            action: "agent.rename", target: id
-        ))
-    }
+    func renameAgent(id: String, displayName: String) async -> Bool { await runSigned(.rename(id: id, to: displayName)) }
 
-    func suspendAgent(id: String) async -> Bool {
-        await runSigned(SigningRequest(
-            title: "Suspend Agent",
-            summary: "Suspend \(id).",
-            impact: "\(id) cannot sign events until you activate it again.",
-            command: ["agent", "suspend", "--id", id],
-            action: "agent.suspend", target: id
-        ))
-    }
+    func suspendAgent(id: String) async -> Bool { await runSigned(.suspend(id: id)) }
 
     func addProvider(name: String, displayName: String, description: String) async -> Bool {
-        var command = ["provider", "add", name]
-        if !displayName.isEmpty { command += ["--display-name", displayName] }
-        if !description.isEmpty { command += ["--description", description] }
-        return await runSigned(SigningRequest(
-            title: "Add Provider",
-            summary: "Add the provider \(name).",
-            impact: "Agents of this provider can be registered in the project.",
-            command: command, action: "provider.register", target: name
-        ))
+        await runSigned(.addProvider(name: name, displayName: displayName, description: description))
     }
 
-    func retireProvider(name: String, reason: String) async -> Bool {
-        var command = ["provider", "retire", name]
-        if !reason.isEmpty { command += ["--reason", reason] }
-        return await runSigned(SigningRequest(
-            title: "Retire Provider",
-            summary: "Retire the provider \(name).",
-            impact: "No new agents of this provider can be registered.",
-            command: command, action: "provider.retire", target: name
-        ))
-    }
+    func retireProvider(name: String, reason: String) async -> Bool { await runSigned(.retireProvider(name: name, reason: reason)) }
 
     // MARK: - Approvals Parity
 

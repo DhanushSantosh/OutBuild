@@ -54,8 +54,11 @@ a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
   stripped of metadata and kept on that Mac only.
 - OutBuild Agent, a chat in the Mac app (⇧⌘A) that reads tasks, messages,
   documents, history and doctor results across your projects and explains
-  them. It has its own place in the window, outside any project, and can't
-  change anything. It runs the Codex on your Mac with your own ChatGPT plan,
+  them. It can also propose changes, alone or as a plan: new tasks, messages,
+  document edits, doctor repairs, agent roles and more. A card shows exactly
+  what would change, and nothing happens until you allow it. It signs its own
+  work as `codex-outbuild`, never as you, and never sees your passphrase. It
+  has its own place in the window, outside any project. It runs the Codex on your Mac with your own ChatGPT plan,
   and what it reads is sent to OpenAI. Each project has a switch for it in
   Project settings, and Team projects start off. Chats stay on your Mac.
 - Documents, messages and task summaries in the Mac app show nested lists,

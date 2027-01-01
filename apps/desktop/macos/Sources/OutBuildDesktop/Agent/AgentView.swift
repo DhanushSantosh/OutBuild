@@ -150,7 +150,10 @@ struct AgentSidebar: View {
             HStack(spacing: 8) {
                 Text(chat.title).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 0)
-                if center.isWorking(chat) {
+                if center.needsAnswer(chat) {
+                    Image(systemName: "questionmark.circle.fill").foregroundStyle(OutBuildTheme.caution)
+                        .accessibilityLabel("Waiting for your answer")
+                } else if center.isWorking(chat) {
                     ProgressView().controlSize(.mini).accessibilityLabel("Writing a reply")
                 } else if center.unseen.contains(chat.id) {
                     Circle().fill(OutBuildTheme.signal).frame(width: 7, height: 7).accessibilityLabel("New reply")
@@ -174,7 +177,7 @@ struct AgentSidebar: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
             Button { choosing = true } label: {
-                footerLabel("Projects it can read", "folder",
+                footerLabel("Projects it works in", "folder",
                             detail: "\(center.readable(scope: nil).count) of \(workspace.knownProjects.filter(\.canBeRead).count)")
             }
             .buttonStyle(.plain)
@@ -232,7 +235,7 @@ private struct AgentProjectsChooser: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Projects it can read").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Projects it works in").font(.headline).accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(spacing: 10) {
                     ForEach(workspace.knownProjects.filter(\.canBeRead)) { item in
@@ -243,7 +246,7 @@ private struct AgentProjectsChooser: View {
                                 if item.isTeam { Text("Team project").font(.caption).foregroundStyle(.secondary) }
                             }
                             Spacer()
-                            Toggle("Let OutBuild Agent read \(item.name)", isOn: Binding(
+                            Toggle("Let OutBuild Agent work in \(item.name)", isOn: Binding(
                                 get: { center.allows(item) }, set: { center.setAllowed($0, item) }
                             ))
                             .labelsHidden().toggleStyle(.switch).controlSize(.small)
@@ -253,7 +256,7 @@ private struct AgentProjectsChooser: View {
             }
             .frame(maxHeight: 280)
             .fixedSize(horizontal: false, vertical: true)
-            Text("What it reads to answer you is sent to OpenAI. Team projects include your teammates' work, so they start off.")
+            Text("It asks you before every change. What it reads to answer you is sent to OpenAI. Team projects include your teammates' work, so they start off.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(OutBuildMetrics.columnGutter)
@@ -360,8 +363,8 @@ private struct AgentConversation: View {
 
     private var welcome: some View {
         VStack(spacing: 8) {
-            Text("What do you want to know?").font(.system(size: 28, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            Text("It can read your projects, but can't change anything.").font(.system(size: 15)).foregroundStyle(.secondary)
+            Text("What do you want to do?").font(.system(size: 28, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text("It reads your projects, and asks you before it changes anything.").font(.system(size: 15)).foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -578,7 +581,12 @@ private struct AgentTranscript: View {
             message: message, reveals: message.role == .agent && isLast ? center.revealing : [:],
             canEdit: center.canEdit(message),
             canRetry: message.role == .agent && isLast && message.state != .working && center.phase == .ready,
-            edit: { center.edit(message) }, retry: { center.tryAgain() }, revealed: { center.finishRevealing($0) }
+            edit: { center.edit(message) }, retry: { center.tryAgain() }, revealed: { center.finishRevealing($0) },
+            actions: { card in
+                AgentCardActions(allow: { center.allow(card, step: $0) }, allowForChat: { center.allowForChat(card) },
+                                 decline: { center.decline(card, step: $0) }, answer: { center.answer(card, $0) },
+                                 skip: { center.skipQuestion(card) })
+            }
         )
         .equatable()
     }
@@ -594,6 +602,7 @@ private struct AgentMessageView: View, Equatable {
     let edit: () -> Void
     let retry: () -> Void
     let revealed: (String) -> Void
+    let actions: (String) -> AgentCardActions
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.message == b.message && a.canEdit == b.canEdit && a.canRetry == b.canRetry
@@ -607,7 +616,7 @@ private struct AgentMessageView: View, Equatable {
     private var question: some View {
         HStack(alignment: .center, spacing: 6) {
             // Beside the message, so the reply below doesn't move when it appears.
-            if canEdit { AgentAction(title: "Edit", symbol: "pencil", run: edit) }
+            if canEdit { AgentIconButton(title: "Edit", symbol: "pencil", run: edit) }
             Text(message.text)
                 .font(.system(size: 15)).lineSpacing(4)
                 .textSelection(.enabled)
@@ -626,14 +635,16 @@ private struct AgentMessageView: View, Equatable {
         let shown = groups.prefix(appearing.map { $0 + 1 } ?? groups.count)
         return VStack(alignment: .leading, spacing: 16) {
             ForEach(shown, id: \.first!.id) { parts in
-                if Self.isWork(parts[0]) {
+                if let card = parts[0].card {
+                    AgentCardView(card: card, actions: actions(parts[0].id))
+                } else if Self.isWork(parts[0]) {
                     AgentSteps(steps: parts, working: message.state == .working && parts.last?.id == message.parts.last?.id)
                 } else {
                     AgentText(text: parts[0].text, complete: parts[0].state != .running, reveal: reveals[parts[0].id],
                               copy: Self.copy) { revealed(parts[0].id) }
                 }
             }
-            if message.state == .working, message.parts.allSatisfy({ $0.text.isEmpty }) {
+            if message.state == .working, appearing == nil, isThinking {
                 AgentWorking(title: "Thinking")
             }
             if appearing == nil, message.state != .working {
@@ -645,9 +656,9 @@ private struct AgentMessageView: View, Equatable {
                 }
                 HStack(spacing: 2) {
                     if !message.text.isEmpty {
-                        AgentAction(title: "Copy", symbol: "doc.on.doc", done: "Copied") { Self.copy(message.text) }
+                        AgentIconButton(title: "Copy", symbol: "doc.on.doc", done: "Copied") { Self.copy(message.text) }
                     }
-                    if canRetry { AgentAction(title: "Try Again", symbol: "arrow.clockwise", run: retry) }
+                    if canRetry { AgentIconButton(title: "Try Again", symbol: "arrow.clockwise", run: retry) }
                 }
                 .padding(.leading, -7)
                 .transition(.opacity)
@@ -656,6 +667,12 @@ private struct AgentMessageView: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.easeOut(duration: 0.2), value: appearing == nil)
         .accessibilityElement(children: .contain).accessibilityLabel("OutBuild Agent")
+    }
+
+    /// Nothing has arrived yet, or nothing since the person answered a card.
+    private var isThinking: Bool {
+        guard let last = message.parts.last(where: { !$0.text.isEmpty }) else { return true }
+        return last.card.map { !$0.isWaiting && !$0.isRunning } ?? false
     }
 
     private static func isWork(_ part: AgentMessage.Part) -> Bool { part.kind == .step || part.isNote == true }
@@ -736,7 +753,7 @@ private final class MarkdownReader {
     }
 }
 
-private struct AgentAction: View {
+private struct AgentIconButton: View {
     let title: String
     let symbol: String
     var done: String?
@@ -861,7 +878,7 @@ private struct AgentComposer: View {
                 }
                 .font(.callout)
             }
-            TextField(chat.messages.isEmpty ? "Ask about your projects" : "Reply", text: $center.draft, axis: .vertical)
+            TextField(prompt, text: $center.draft, axis: .vertical)
                 .font(.system(size: 15))
                 .lineLimit(1...10).textFieldStyle(.plain)
                 .focused($focused)
@@ -876,6 +893,7 @@ private struct AgentComposer: View {
             HStack(spacing: 14) {
                 scopeMenu
                 if !center.models.isEmpty { modelMenu }
+                if !center.allowances.isEmpty { allowanceMenu }
                 Spacer(minLength: 0)
                 sendButton
             }
@@ -889,8 +907,29 @@ private struct AgentComposer: View {
         .onChange(of: center.editing) { focused = true }
     }
 
+    private var prompt: String {
+        if center.needsAnswer(chat) { return "Or answer in your own words" }
+        return chat.messages.isEmpty ? "Ask, or say what you want done" : "Reply"
+    }
+
+    /// What it may do without asking, and the way to take that back.
+    private var allowanceMenu: some View {
+        Menu {
+            Section("Allowed in this chat") {
+                ForEach(center.allowances) { allowance in
+                    Button("Ask Again About \(allowance.action.plural.capitalized) in \(allowance.projectName)") { center.stopAllowing(allowance) }
+                }
+            }
+        } label: {
+            Label("\(center.allowances.count) allowed", systemImage: "checkmark.shield").lineLimit(1)
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .help("What this chat may do without asking").accessibilityLabel("Allowed without asking")
+    }
+
     private var sendButton: some View {
-        let working = center.isWorking
+        // Words can answer a card while the reply waits for it.
+        let working = center.isWorking && !(center.needsAnswer(chat) && !isEmpty)
         return Button { working ? center.stop() : center.send() } label: {
             Image(systemName: working ? "stop.fill" : "arrow.up")
                 .font(.system(size: working ? 11 : 14, weight: .bold))
@@ -958,24 +997,31 @@ struct AgentAccessCard: View {
 
     var body: some View {
         SettingsCard("OutBuild Agent") {
-            Toggle("Let OutBuild Agent read this project", isOn: Binding(
+            Toggle("Let OutBuild Agent work in this project", isOn: Binding(
                 get: { center.allows(project) }, set: { center.setAllowed($0, project) }
             ))
             Text(project.isTeam
                  ? "What it reads is sent to OpenAI, including your teammates' work. Check that your team agrees first."
-                 : "What it reads to answer you is sent to OpenAI.")
+                 : "What it reads to answer you is sent to OpenAI. It asks you before every change.")
                 .font(.system(size: 12.5)).foregroundStyle(.secondary)
         }
     }
 }
 
-struct AskAboutDoctorButton: View {
+/// Starts a chat about something on screen, where the agent may look at it.
+struct AskAgentButton: View {
     @ObservedObject var workspace: Workspace
     @ObservedObject var center: AgentCenter
+    let topic: Workspace.AgentTopic
+    var title = "Ask OutBuild Agent"
+
+    init(_ workspace: Workspace, about topic: Workspace.AgentTopic, title: String = "Ask OutBuild Agent") {
+        (self.workspace, center, self.topic, self.title) = (workspace, workspace.agent, topic, title)
+    }
 
     var body: some View {
-        if let id = workspace.projectID, center.readable(scope: id).isEmpty == false {
-            Button("Ask OutBuild Agent to Explain", systemImage: AgentCenter.icon) { workspace.askAgentAboutDoctor() }
+        if let id = workspace.projectID, !center.readable(scope: id).isEmpty {
+            Button(title, systemImage: AgentCenter.icon) { workspace.askAgent(about: topic) }
         }
     }
 }

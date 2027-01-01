@@ -286,7 +286,7 @@ enum OutBuildSystemClient {
 
     static func runRaw(
         executable: URL = OutBuildClient.installedCLI,
-        arguments: [String], workingDirectory: URL? = nil, timeout: TimeInterval? = nil
+        arguments: [String], workingDirectory: URL? = nil, environment: [String: String] = [:], timeout: TimeInterval? = nil
     ) async throws -> RawOutput {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw OutBuildClient.Failure(message: "OutBuild CLI not found at \(executable.path).")
@@ -297,6 +297,9 @@ enum OutBuildSystemClient {
                 process.executableURL = executable
                 process.arguments = arguments
                 process.standardInput = FileHandle.nullDevice
+                if !environment.isEmpty {
+                    process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+                }
                 if let workingDirectory {
                     process.currentDirectoryURL = workingDirectory
                 }

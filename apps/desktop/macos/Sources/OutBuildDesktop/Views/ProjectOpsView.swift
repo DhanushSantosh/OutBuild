@@ -169,7 +169,7 @@ struct ProjectOpsView: View {
                     if let schema = doc.schema_version { LabeledContent("Schema Version") { Text(schema).font(.system(.body, design: .monospaced)) } }
                     if let bin = doc.binary_version { LabeledContent("CLI Binary") { Text(bin).font(.system(.body, design: .monospaced)) } }
                     if let db = doc.database { LabeledContent("Database") { Text(db).font(.system(size: 11.5, design: .monospaced)) } }
-                    AskAboutDoctorButton(workspace: workspace, center: workspace.agent)
+                    AskAgentButton(workspace, about: .doctor)
                     if (doc.fixable ?? 0) > 0 {
                         Button("Auto-Fix \(doc.fixable ?? 0) Safe Finding(s)") {
                             Task { await workspace.runDoctor(fix: true) }
@@ -240,13 +240,7 @@ struct ProjectOpsView: View {
                     }
                     Spacer()
                     Button("Delete Project…", role: .destructive) {
-                        workspace.promptElevated(SigningRequest(
-                            title: "Delete OutBuild Project",
-                            summary: "Permanently delete OutBuild project state in \(workspace.project?.lastPathComponent ?? "this folder").",
-                            impact: "Deletes the project's tasks, messages, documents and history. Your code is not touched. There is no backup.",
-                            command: ["project", "delete"], action: "project.delete", target: nil,
-                            destructive: true
-                        ))
+                        workspace.promptElevated(.deleteProject(in: workspace.project?.lastPathComponent ?? "this folder"))
                     }
                     .outbuildGlassButton(prominent: true, tint: OutBuildTheme.dangerTint)
                 }

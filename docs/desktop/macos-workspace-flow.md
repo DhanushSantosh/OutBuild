@@ -12,7 +12,7 @@ The sidebar, the Workspace menu and the toolbar's section menu list the same eig
 
 ## OutBuild Agent
 
-OutBuild Agent sits outside the projects, at the top of the rail. **⇧⌘A**, Home, the menu bar and ⌘K open it too, with or without a project open. It is a chat that reads your projects and explains them ([RFC 0056](../rfcs/0056-outbuild-agent.md)). It runs the Codex installed on the Mac, after a separate ChatGPT sign-in, and can't change anything. A new chat covers all your projects; the menu in the message box narrows it to one. **Projects it can read**, under the chats, keeps it out of a project altogether, as does **Project settings › OutBuild Agent**. Team projects start off. **⌘N** starts a new chat here, and **⌘\** hides the chats.
+OutBuild Agent sits outside the projects, at the top of the rail. **⇧⌘A**, Home, the menu bar and ⌘K open it too, with or without a project open. It is a chat that reads your projects, explains them and proposes changes ([RFC 0056](../rfcs/0056-outbuild-agent.md)). It runs the Codex installed on the Mac, after a separate ChatGPT sign-in. A change appears as a card in the reply, with what it does, who signs it, and **Allow** and **Decline**. Several changes arrive as one plan. Changes that need the app's own window, such as an invitation or an approval, open it filled in. A chat that waits for an answer has a question mark in the list. A new chat covers all your projects; the menu in the message box narrows it to one. **Projects it works in**, under the chats, keeps it out of a project altogether, as does **Project settings › OutBuild Agent**. Team projects start off. **⌘N** starts a new chat here, and **⌘\** hides the chats.
 
 ## Search
 

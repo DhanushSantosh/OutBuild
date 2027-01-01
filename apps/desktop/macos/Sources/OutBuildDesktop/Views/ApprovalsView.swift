@@ -131,6 +131,9 @@ struct ApprovalsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if ap.status == "PENDING" {
+                AskAgentButton(workspace, about: .approval(ap))
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help("Ask OutBuild Agent about this request")
                 VStack(spacing: 8) {
                     Button("Reject…") { rejecting = ap }
                     .controlSize(.small)
